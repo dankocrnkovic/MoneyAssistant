@@ -6,8 +6,7 @@ Your data is one local SQLite file and never leaves your computer. There is no s
 
 Windows desktop first, Android later. Built with Tauri 2, React, TypeScript and SQLite. The interface is in English and Croatian.
 
-- Home page: <https://dankocrnkovic.github.io/MoneyAssistant/>
-- [Privacy policy](privacy.html) · [Terms of use](terms.html) · [MIT License](LICENSE)
+[Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md) · [MIT License](LICENSE)
 
 ## Features
 
@@ -29,7 +28,7 @@ Windows desktop first, Android later. Built with Tauri 2, React, TypeScript and 
 - **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in Windows Credential Manager. Bill PDFs are saved in a `bills/` folder next to your database.
 - **Portfolio prices** go to Yahoo Finance and send only ticker symbols. ECB exchange rates send nothing.
 
-Details are in the [privacy policy](privacy.html).
+Details are in the [privacy policy](PRIVACY.md).
 
 ## Install (Windows)
 
@@ -115,11 +114,13 @@ Reading bills from Gmail needs a Google Cloud project that represents the app. *
 1. **Project.** In the [Google Cloud Console](https://console.cloud.google.com/projectcreate), create a project, for example "Money Assistant".
 2. **Gmail API.** Enable the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
 3. **Consent screen** ([Google Auth Platform](https://console.cloud.google.com/auth/overview)):
-   - **Branding:** set the app name to "Money Assistant" and add your e-mail address. For publishing you also need these, all served from this repository through GitHub Pages:
-     - home page: `https://dankocrnkovic.github.io/MoneyAssistant/`;
-     - privacy policy: `…/privacy.html`;
-     - terms: `…/terms.html`;
-     - authorized domain: `dankocrnkovic.github.io`.
+   - **Branding:** set the app name to "Money Assistant" and add your e-mail address. For publishing you also need these pages from this repository:
+     - home page: `https://github.com/dankocrnkovic/MoneyAssistant`;
+     - privacy policy: `https://github.com/dankocrnkovic/MoneyAssistant/blob/main/PRIVACY.md`;
+     - terms: `https://github.com/dankocrnkovic/MoneyAssistant/blob/main/TERMS.md`;
+     - authorized domain: `github.com`.
+
+     If Google does not accept `github.com`, turn on GitHub Pages (*Settings → Pages*, branch `main`, folder `/`). It renders the same Markdown files at `https://dankocrnkovic.github.io/MoneyAssistant/` (`PRIVACY.html`, `TERMS.html`), and the authorized domain becomes `dankocrnkovic.github.io`.
    - **Audience:** External.
    - **Data access:** add the scope `https://www.googleapis.com/auth/gmail.readonly`.
 4. **Client.** Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client and download its JSON. Save it as `apps/money/src-tauri/google-client.json`; `build.rs` builds it into the app. The file is git-ignored and must never be committed. Without it, the Client ID and secret can be entered in Settings.

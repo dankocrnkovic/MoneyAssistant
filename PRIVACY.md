@@ -1,0 +1,68 @@
+# Privacy policy
+
+**Money Assistant** · Effective 20 December 2026
+
+> **In short:** Money Assistant runs on your computer and keeps your data there. The developer does not collect, receive or store any of your data. The app has no servers, no accounts, no analytics and no advertising.
+
+## Who we are
+
+Money Assistant is a free, open-source personal finance desktop app by Danko Crnković, published under the [MIT License](LICENSE). Its source code is public at [github.com/dankocrnkovic/MoneyAssistant](https://github.com/dankocrnkovic/MoneyAssistant), so you can check everything this policy describes.
+
+## Data stored on your computer
+
+- **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose, and it is not encrypted by the app, so keep it somewhere safe.
+- **Backups:** copies of the database are saved to a folder you choose. This happens only if you turn on backups in Settings, and the app makes a copy before upgrading a database.
+- **Settings:** the recent databases, the backup folder and the interface language, stored in the app's local storage on your computer.
+- **Bill PDFs:** saved in a `bills` folder next to your database.
+
+None of this is sent to the developer or to anyone else. To delete it, delete the database file, its `bills` folder and any backups.
+
+## Gmail (optional)
+
+If you choose to connect Gmail, Money Assistant asks Google for one permission: `https://www.googleapis.com/auth/gmail.readonly`, which allows reading mail but not sending, changing or deleting it.
+
+The app uses that access only to find bills you receive by e-mail:
+
+- It reads the **names of your Gmail labels**, so that you can choose the ones that hold your bills.
+- In those labels only, it looks for **messages with PDF attachments**. From each one it reads the sender, the subject, the date received and the PDF attachments. It does not read other mail.
+- On your computer, it reads the payment details in each PDF: the payee, amount, IBAN, payment reference, due date and payment barcode. It saves the PDF and those details in your local database and links the bill to a recurring item.
+
+The app connects directly from your computer to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`). No other server is involved. The sign-in token is stored in the Windows Credential Manager of your user account. It is never saved in the database or sent anywhere else.
+
+**Limited Use.** Money Assistant's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. In particular, your Gmail data:
+
+- is used only to show your bills and their payment details to you in the app;
+- is not transferred to anyone, and is never sold;
+- is never used for advertising, never read by people, and never used to train AI or machine learning models.
+
+You can disconnect Gmail at any time in the app (*Settings → Bills from Gmail → Disconnect Gmail*). This revokes the token at Google and deletes it from your computer. You can also remove access in your [Google account](https://myaccount.google.com/connections). Bills already saved stay in your database until you delete them.
+
+## Other online services
+
+The app connects to the internet only for the following, and only directly from your computer:
+
+- **Yahoo Finance** (`query1/query2.finance.yahoo.com`), for portfolio prices. It receives the ticker symbols of your stocks and funds, and the search text you type when adding one, but never amounts or quantities.
+- **European Central Bank** (`www.ecb.europa.eu`), for daily exchange rates. Nothing about you is sent.
+- **Google**, for Gmail, as described above.
+
+Like any website, these services see your IP address and handle requests under their own privacy policies. If you don't use the portfolio or Gmail, the app makes no network requests for them.
+
+## Microsoft Money import
+
+Importing a `.mny` file happens entirely on your computer. The Money file is only read, never changed, and its data goes only into the new local database.
+
+## Children
+
+Money Assistant is not directed at children under 16 and does not knowingly process their data.
+
+## Changes
+
+If this policy changes, the new version will be published here with a new effective date. Its history is kept in the public repository.
+
+## Contact
+
+Questions about privacy: open an issue at [github.com/dankocrnkovic/MoneyAssistant/issues](https://github.com/dankocrnkovic/MoneyAssistant/issues).
+
+---
+
+[Home](README.md) · [Terms of use](TERMS.md) · © 2026 Danko Crnković
