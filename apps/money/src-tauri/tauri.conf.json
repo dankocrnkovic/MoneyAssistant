@@ -54,6 +54,18 @@
         ],
         "displayLanguageSelector": true
       }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZGN0FCNDhCNTY5RTgzQjIKUldTeWc1NVdpN1I2L3orUy83bG4ycGRtb0pIMHNhby9WSW9MSUVQMWNTMGRmd1hmRmR3bEpqaVEK",
+      "endpoints": [
+        "https://github.com/dankocrnkovic/MoneyAssistant/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

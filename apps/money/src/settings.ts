@@ -13,10 +13,12 @@ export interface AppSettings {
   backupKeep: number;
   /** Recently opened database files, newest first. */
   recentDbs: string[];
+  /** Look for a newer version on GitHub when the app starts. */
+  checkUpdates: boolean;
 }
 
 const KEY = "money.settings";
-const DEFAULTS: AppSettings = { backupOnClose: false, backupDir: null, backupKeep: 10, recentDbs: [] };
+const DEFAULTS: AppSettings = { backupOnClose: false, backupDir: null, backupKeep: 10, recentDbs: [], checkUpdates: true };
 
 export function loadSettings(): AppSettings {
   try {

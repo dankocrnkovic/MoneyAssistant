@@ -729,3 +729,8 @@ button.home-list-row:hover { background: var(--row-hover); }
   border: 0; border-radius: 4px; background: transparent; color: var(--accent);
 }
 .pdf-link:hover { background: var(--accent-soft); }
+/* Settings: release notes of an available update. */
+.release-notes {
+  margin: 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font: inherit; font-size: 13px;
+  color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+}

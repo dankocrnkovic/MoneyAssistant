@@ -5,6 +5,7 @@ import { inTauri, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
 import { Modal } from "../components/Modal.tsx";
 import { MnyImport } from "../components/MnyImport.tsx";
 import { GmailSettings } from "../components/GmailSettings.tsx";
+import { UpdateSettings } from "../components/UpdateSettings.tsx";
 import { backupDatabase, lastBackup, loadSettings, saveSettings, type BackupResult } from "../settings.ts";
 
 interface Props {
@@ -162,6 +163,9 @@ export function Settings({ db, dbPath, onSwitchDb }: Props) {
         </div>
 
         <GmailSettings db={db} dbPath={dbPath} />
+
+        <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
+          onCheckOnStart={(on) => update({ checkUpdates: on })} />
       </div>
       {importing && (
         <Modal title={t("Uvoz iz Microsoft Money (.mny)")} onClose={() => setImporting(false)} width={620}>
