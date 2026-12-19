@@ -1,0 +1,12 @@
+{
+  "name": "@money/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "dependencies": { "@money/core": "workspace:*" },
+  "scripts": { "typecheck": "tsc -p ." }
+}

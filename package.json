@@ -1,0 +1,25 @@
+{
+  "name": "money-assistant",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "app": "pnpm --filter money tauri dev",
+    "app:build": "pnpm --filter money tauri build",
+    "import-mny": "pnpm --filter @money/import-mny start",
+    "test": "vitest run",
+    "typecheck": "pnpm -r typecheck",
+    "app:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^4.0.0",
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0"
+  },
+  "description": "Money Assistant: personal finance desktop app, a replacement for Microsoft Money",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dankocrnkovic/MoneyAssistant.git"
+  }
+}

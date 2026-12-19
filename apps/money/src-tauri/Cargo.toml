@@ -1,0 +1,45 @@
+[package]
+name = "money"
+version = "0.1.0"
+description = "Money Assistant: personal finances"
+authors = []
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "money_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-dialog = "2"
+# Same sqlx as tauri-plugin-sql, used by the atomic db_batch command.
+sqlx = { version = "0.9.1", default-features = false, features = ["sqlite"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Price quotes (Yahoo Finance) and exchange rates (ECB), see src/quotes.rs.
+# Import from Microsoft Money (src/mny.rs).
+base64 = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Gmail for bills (src/gmail.rs): token in the OS credential store, PKCE, browser for sign-in.
+keyring = { version = "3", features = ["windows-native", "apple-native"] }
+open = "5"
+sha2 = "0.11"
+getrandom = "0.3"
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

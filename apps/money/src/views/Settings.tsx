@@ -1,0 +1,173 @@
+import { useState } from "react";
+import type { Db } from "@money/db";
+import { getLang, LANGUAGES, setLang, t, tError, textLocale } from "../i18n/index.ts";
+import { inTauri, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
+import { Modal } from "../components/Modal.tsx";
+import { MnyImport } from "../components/MnyImport.tsx";
+import { GmailSettings } from "../components/GmailSettings.tsx";
+import { backupDatabase, lastBackup, loadSettings, saveSettings, type BackupResult } from "../settings.ts";
+
+interface Props {
+  db: Db;
+  dbPath: string;
+  /** Opens another database file (created when it does not exist yet). */
+  onSwitchDb: (path: string) => void;
+}
+
+/** Settings of this installation: language, which database is open, backups on close. */
+export function Settings({ db, dbPath, onSwitchDb }: Props) {
+  const [settings, setSettings] = useState(loadSettings);
+  const [dirText, setDirText] = useState(settings.backupDir ?? "");
+  const [keepText, setKeepText] = useState(String(settings.backupKeep));
+  const [backup, setBackup] = useState<BackupResult | null>(lastBackup);
+  const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const update = (patch: Parameters<typeof saveSettings>[0]) => setSettings(saveSettings(patch));
+  const timeFmt = new Intl.DateTimeFormat(textLocale(), { dateStyle: "medium", timeStyle: "short" });
+  const recent = settings.recentDbs.filter((p) => p !== dbPath);
+
+  const chooseDb = async (create: boolean) => {
+    setError(null);
+    try {
+      const path = create ? await pickNewDbFile() : await pickDbFile();
+      if (path) onSwitchDb(path);
+    } catch (e) {
+      setError(tError(e));
+    }
+  };
+
+  const chooseFolder = async () => {
+    const dir = await pickFolder();
+    if (dir) {
+      setDirText(dir);
+      update({ backupDir: dir });
+    }
+  };
+
+  const backupNow = async () => {
+    if (!settings.backupDir) return setError(t("Odaberi mapu za kopije."));
+    setBusy(true);
+    setError(null);
+    try {
+      setBackup(await backupDatabase(db, dbPath, settings.backupDir, settings.backupKeep));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="view">
+      <header className="view-header">
+        <div>
+          <h1>{t("Postavke")}</h1>
+          <div className="sub">{t("Vrijede za ovo računalo, ne spremaju se u bazu.")}</div>
+        </div>
+      </header>
+      <div className="scroll settings">
+        {error && <div className="form-error">{error}</div>}
+
+        <div className="card">
+          <h2>{t("Jezik sučelja")}</h2>
+          <div className="settings-row">
+            <div className="seg">
+              {LANGUAGES.map((l) => (
+                <button key={l.id} className={getLang() === l.id ? "on" : ""} onClick={() => setLang(l.id)}>{l.label}</button>
+              ))}
+            </div>
+          </div>
+          <p className="muted small-note">
+            {t("Iznosi i datumi i dalje se pišu u obliku 1.234,56 i 19.12.2026., bez obzira na jezik.")}
+          </p>
+        </div>
+
+        <div className="card">
+          <h2>{t("Baza podataka")}</h2>
+          <div className="settings-row">
+            <span className="settings-label">{t("Otvorena baza")}</span>
+            <code className="path-box" title={dbPath}>{dbPath}</code>
+          </div>
+          {inTauri ? (
+            <>
+              <div className="settings-row">
+                <span className="settings-label" />
+                <div className="form-inline">
+                  <button className="btn" onClick={() => void chooseDb(false)}>{t("Otvori drugu bazu…")}</button>
+                  <button className="btn" onClick={() => void chooseDb(true)}>{t("Nova prazna baza…")}</button>
+                  <button className="btn" onClick={() => setImporting(true)}>{t("Uvoz iz Microsoft Money…")}</button>
+                </div>
+              </div>
+              {recent.length > 0 && (
+                <div className="settings-row top">
+                  <span className="settings-label">{t("Nedavno otvarane")}</span>
+                  <div className="recent-list">
+                    {recent.map((p) => (
+                      <button key={p} className="link recent-db" title={p} onClick={() => onSwitchDb(p)}>{p}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="muted small-note">{t("U pregledniku (razvojni način) baza se zadaje pri pokretanju razvojnog poslužitelja.")}</p>
+          )}
+        </div>
+
+        <div className="card">
+          <h2>{t("Sigurnosna kopija")}</h2>
+          <div className="settings-row">
+            <span className="settings-label" />
+            <label className="check settings-check">
+              <input type="checkbox" checked={settings.backupOnClose} onChange={(e) => update({ backupOnClose: e.target.checked })} />
+              {t("Napravi kopiju baze pri zatvaranju aplikacije")}
+            </label>
+          </div>
+          <div className="settings-row">
+            <label className="settings-label" htmlFor="backup-dir">{t("Mapa za kopije")}</label>
+            <div className="form-inline grow">
+              <input id="backup-dir" className="cell path-input" value={dirText} placeholder={t("npr. D:\\Backup\\Money ili mapa na OneDriveu")}
+                onChange={(e) => setDirText(e.target.value)}
+                onBlur={() => update({ backupDir: dirText.trim() || null })} />
+              {inTauri && <button className="btn" onClick={() => void chooseFolder()}>{t("Odaberi mapu…")}</button>}
+            </div>
+          </div>
+          <div className="settings-row">
+            <label className="settings-label" htmlFor="backup-keep">{t("Čuvaj")}</label>
+            <div className="form-inline">
+              <input id="backup-keep" className="cell num narrow" value={keepText} inputMode="numeric"
+                onChange={(e) => setKeepText(e.target.value.replace(/\D/g, ""))}
+                onBlur={() => {
+                  const n = Math.min(Math.max(Number(keepText) || 1, 1), 999);
+                  setKeepText(String(n));
+                  update({ backupKeep: n });
+                }} />
+              <span className="muted">{t("zadnjih kopija (starije se brišu)")}</span>
+            </div>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label" />
+            <div className="form-inline">
+              <button className="btn" onClick={() => void backupNow()} disabled={busy || !settings.backupDir}>
+                {busy ? t("Spremam…") : t("Napravi kopiju sada")}
+              </button>
+              {backup && (backup.error
+                ? <span className="amt neg">{t("Kopija nije uspjela: {error}", { error: backup.error })}</span>
+                : <span className="muted">{t("Zadnja kopija: {time}", { time: timeFmt.format(new Date(backup.at)) })}
+                  {backup.path && <code className="path-inline" title={backup.path}> {backup.path.split(/[\\/]/).pop()}</code>}</span>)}
+            </div>
+          </div>
+          <p className="muted small-note">
+            {t("Kopija je cijela baza u jednoj datoteci (naziv-datum-vrijeme.db). Otvara se kao i svaka baza: Otvori drugu bazu…")}
+          </p>
+        </div>
+
+        <GmailSettings db={db} dbPath={dbPath} />
+      </div>
+      {importing && (
+        <Modal title={t("Uvoz iz Microsoft Money (.mny)")} onClose={() => setImporting(false)} width={620}>
+          <MnyImport onOpen={(p) => { setImporting(false); onSwitchDb(p); }} onCancel={() => setImporting(false)} />
+        </Modal>
+      )}
+    </section>
+  );
+}

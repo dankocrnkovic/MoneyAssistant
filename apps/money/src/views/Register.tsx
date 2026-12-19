@@ -1,0 +1,364 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { todayIso, type IsoDate } from "@money/core";
+import {
+  billsByTransaction,
+  deleteTransaction,
+  getRegister,
+  getTransaction,
+  listCategoryOptions,
+  listPayees,
+  type AccountSummary,
+  type Db,
+  type RegisterRow,
+  type TransactionBill,
+  type TransactionInput,
+} from "@money/db";
+import { Amount, formatDate } from "../format.tsx";
+import { useAsync } from "../useAsync.ts";
+import { TransactionEditor } from "../components/TransactionEditor.tsx";
+import { ConfirmDialog, rich } from "../components/Modal.tsx";
+import { t, tError, tn, tx } from "../i18n/index.ts";
+import { inTauri, storedDbPath } from "../db.ts";
+import { openBillPdf } from "../gmail.ts";
+import { Icon } from "../components/Icon.tsx";
+
+/** Height of the sticky column header inside the scroll area (see .register .grid-head). */
+const HEADER_HEIGHT = 30;
+const NEW_ROW = "__new__";
+
+interface Props {
+  db: Db;
+  account: AccountSummary;
+  accounts: AccountSummary[];
+  version: number;
+  onChanged: () => void;
+  /** Opens the portfolio, where buying, selling and savings entries are edited. */
+  onOpenPortfolio?: () => void;
+}
+
+export function Register({ db, account, accounts, version, onChanged, onOpenPortfolio }: Props) {
+  const { data: rows, error } = useAsync(() => getRegister(db, account.id), [db, account.id, version]);
+  const { data: payees } = useAsync(() => listPayees(db), [db, version]);
+  const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
+  /** Bills from mail paid by these transactions: their PDF opens from the row. */
+  const { data: bills } = useAsync(() => billsByTransaction(db, account.id), [db, account.id, version]);
+  const [filter, setFilter] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; initial: TransactionInput } | null>(null);
+  const [newKey, setNewKey] = useState(0);
+  const [defaultDate, setDefaultDate] = useState<IsoDate>(todayIso());
+  const [confirmDelete, setConfirmDelete] = useState<RegisterRow | null>(null);
+  /** Pending scroll: to the end and/or to a row; waits until that row is loaded. */
+  const [scrollTarget, setScrollTarget] = useState<{ id?: string; end?: boolean } | null>({ end: true });
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  const visible = useMemo(() => {
+    if (!rows) return [];
+    const f = filter.trim().toLowerCase();
+    if (!f) return rows;
+    return rows.filter((r) =>
+      [r.payee, r.category, r.memo, r.number, ...r.splits.map((s) => s.category)]
+        .some((v) => v?.toLowerCase().includes(f)));
+  }, [rows, filter]);
+  const keys = useMemo(() => [...visible.map((r) => r.id), NEW_ROW], [visible]);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: keys.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 34,
+    scrollMargin: HEADER_HEIGHT,
+    overscan: 12,
+    getItemKey: (i) => keys[i],
+  });
+
+  // Reset when switching accounts; Money shows the newest transactions at the bottom.
+  useEffect(() => {
+    setEditing(null);
+    setSelected(null);
+    setScrollTarget({ end: true });
+  }, [account.id]);
+  useEffect(() => setScrollTarget({ end: true }), [filter]);
+
+  useEffect(() => {
+    if (!rows || scrollTarget === null) return;
+    if (scrollTarget.id && !keys.includes(scrollTarget.id)) return; // not reloaded yet
+    if (scrollTarget.end) virtualizer.scrollToIndex(keys.length - 1, { align: "end" });
+    else if (scrollTarget.id) virtualizer.scrollToIndex(keys.indexOf(scrollTarget.id), { align: "auto" });
+    setScrollTarget(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, keys, scrollTarget]);
+
+  const [notice, setNotice] = useState<string | null>(null);
+  const startEdit = useCallback(async (id: string) => {
+    if (rows?.find((r) => r.id === id)?.isPortfolio) {
+      setNotice(t("Ova transakcija pripada portfelju (kupnja, prodaja ili štednja) pa se uređuje na ekranu Portfelj."));
+      return;
+    }
+    setNotice(null);
+    const initial = await getTransaction(db, id);
+    if (initial) setEditing({ id, initial });
+  }, [db, rows]);
+
+  const afterSave = (id: string, date: IsoDate, isNew: boolean) => {
+    setEditing(null);
+    setSelected(id);
+    if (isNew) {
+      setDefaultDate(date);
+      setNewKey((k) => k + 1);
+      setScrollTarget({ id, end: true });
+    } else {
+      setScrollTarget({ id });
+    }
+    onChanged();
+    if (!isNew) gridRef.current?.focus();
+  };
+
+  const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (editing) return;
+    const idx = selected ? visible.findIndex((r) => r.id === selected) : -1;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = Math.max(0, Math.min(visible.length - 1, idx < 0 ? visible.length - 1 : idx + (e.key === "ArrowDown" ? 1 : -1)));
+      if (visible[next]) {
+        setSelected(visible[next].id);
+        virtualizer.scrollToIndex(next, { align: "auto" });
+      }
+    } else if (e.key === "Enter" && selected) {
+      e.preventDefault();
+      void startEdit(selected);
+    } else if (e.key === "Delete" && idx >= 0) {
+      e.preventDefault();
+      setConfirmDelete(visible[idx]);
+    }
+  };
+
+  const toggle = (id: string) =>
+    setExpanded((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  const ready = payees && categories;
+  return (
+    <section className="view register">
+      <header className="view-header">
+        <div>
+          <h1>{account.name}</h1>
+          <div className="sub">
+            {/* Number with thousands separators, noun from tn() (English plural: "transakcija#pl"). */}
+            {account.transactionCount.toLocaleString("hr-HR")}{" "}
+            {tn(account.transactionCount, "transakcija", "transakcije", "transakcija").replace(/^\d+ /, "")} · {account.currency}
+            {account.closed && ` · ${t("zatvoren")}`}
+            <span className="hint-keys">{t("Dvoklik ili Enter za uređivanje · Del za brisanje · zadnji red za novu transakciju")}</span>
+          </div>
+        </div>
+        <div className="header-right">
+          <input
+            className="search"
+            placeholder={t("Traži primatelja, kategoriju, bilješku…")}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <div className="balance-box">
+            <span className="label">{t("Saldo")}</span>
+            <Amount cents={account.balance} currency={account.currency} />
+          </div>
+        </div>
+      </header>
+
+      {error ? <p className="error">{tError(error)}</p> : null}
+      {notice && (
+        <div className="banner notice-banner">
+          <span>{notice}</span>
+          <span className="banner-actions">
+            {onOpenPortfolio && <button className="btn primary" onClick={onOpenPortfolio}>{t("Otvori Portfelj")}</button>}
+            <button className="btn" onClick={() => setNotice(null)}>{t("Zatvori")}</button>
+          </span>
+        </div>
+      )}
+
+      <div className="grid-body" ref={scrollRef}>
+        <div className="grid-head reg-cols">
+          <span>{t("Datum")}</span>
+          <span>{t("Br.")}</span>
+          <span>{t("Primatelj")}</span>
+          <span>{t("Kategorija")}</span>
+          <span>{t("Bilješka")}</span>
+          <span className="num">{t("Isplata")}</span>
+          <span className="num">{t("Uplata")}</span>
+          <span className="num">{t("Saldo")}</span>
+          <span />
+        </div>
+        <div
+          ref={gridRef}
+          tabIndex={0}
+          className="grid-rows"
+          onKeyDown={onGridKey}
+          style={{ height: virtualizer.getTotalSize(), position: "relative" }}
+        >
+          {virtualizer.getVirtualItems().map((vi) => {
+            const key = keys[vi.index];
+            const style = { position: "absolute" as const, top: 0, left: 0, right: 0, transform: `translateY(${vi.start - HEADER_HEIGHT}px)` };
+            if (key === NEW_ROW) {
+              return (
+                <div key={vi.key} data-index={vi.index} ref={virtualizer.measureElement} className="row new-row" style={style}>
+                  {ready && (
+                    <TransactionEditor
+                      key={`new-${account.id}-${newKey}`}
+                      db={db}
+                      accountId={account.id}
+                      accounts={accounts}
+                      payees={payees}
+                      categories={categories}
+                      initial={null}
+                      defaultDate={defaultDate}
+                      autoFocus={newKey > 0}
+                      onSaved={(id, date) => afterSave(id, date, true)}
+                      onCancel={() => setNewKey((k) => k + 1)}
+                    />
+                  )}
+                </div>
+              );
+            }
+            const r = visible[vi.index];
+            const isEditing = editing?.id === r.id;
+            return (
+              <div
+                key={vi.key}
+                data-index={vi.index}
+                ref={virtualizer.measureElement}
+                className={"row" + (vi.index % 2 ? " odd" : "") + (selected === r.id ? " selected" : "") + (isEditing ? " editing" : "")}
+                style={style}
+                onClick={() => setSelected(r.id)}
+                onDoubleClick={() => !isEditing && void startEdit(r.id)}
+              >
+                {isEditing && ready ? (
+                  <TransactionEditor
+                    db={db}
+                    accountId={account.id}
+                    accounts={accounts}
+                    payees={payees}
+                    categories={categories}
+                    initial={editing.initial}
+                    defaultDate={r.date}
+                    autoFocus
+                    onDelete={() => {
+                      setEditing(null);
+                      setConfirmDelete(r);
+                    }}
+                    onSaved={(id, date) => afterSave(id, date, false)}
+                    onCancel={() => {
+                      setEditing(null);
+                      gridRef.current?.focus();
+                    }}
+                  />
+                ) : (
+                  <RegisterLine row={r} expanded={expanded.has(r.id)} onToggle={() => toggle(r.id)} showBalance={!filter}
+                    onEdit={() => { setSelected(r.id); void startEdit(r.id); }} bill={bills?.get(r.id)} />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title={t("Brisanje transakcije")}
+          message={
+            <>
+              {rich(t("Obrisati transakciju {payee} od {date} na iznos {amount}?"), {
+                payee: <b>{confirmDelete.payee ?? t("(bez primatelja)")}</b>,
+                date: formatDate(confirmDelete.date),
+                amount: <Amount cents={confirmDelete.amount} />,
+              })}
+              {confirmDelete.isPortfolio && <p>{t("Ovo je transakcija portfelja, pa će se obrisati i zapis u portfelju ({label}).", {
+                label: tx(confirmDelete.category ?? "").replace(/^(Portfelj|Portfolio): /, ""),
+              })}</p>}
+              {confirmDelete.isTransfer && <p>{t("Ovo je prijenos, pa će se obrisati i odgovarajuća transakcija na računu {account}.", {
+                account: confirmDelete.category?.replace(/^\[|\]$/g, "") ?? "",
+              })}</p>}
+            </>
+          }
+          confirmLabel={t("Obriši")}
+          onCancel={() => {
+            setConfirmDelete(null);
+            gridRef.current?.focus();
+          }}
+          onConfirm={async () => {
+            const id = confirmDelete.id;
+            const idx = visible.findIndex((r) => r.id === id);
+            setConfirmDelete(null);
+            await deleteTransaction(db, id);
+            setSelected(visible[idx + 1]?.id ?? visible[idx - 1]?.id ?? null);
+            onChanged();
+            gridRef.current?.focus();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, bill }: {
+  row: RegisterRow; expanded: boolean; onToggle: () => void; showBalance: boolean; onEdit: () => void;
+  /** The bill from mail this transaction paid, if any. */
+  bill?: TransactionBill;
+}) {
+  const dbPath = storedDbPath();
+  const billPdf = inTauri && dbPath && bill?.filePath ? bill.filePath : null;
+  return (
+    <>
+      <div className="reg-cols line">
+        <span className="date">{formatDate(r.date)}</span>
+        <span className="muted">{r.number}</span>
+        <span className="ellipsis">{r.payee}</span>
+        <span className={"ellipsis" + (r.isTransfer || r.isPortfolio ? " transfer" : "")}>
+          {r.isSplit ? (
+            <button className="split-toggle" onClick={(e) => { e.stopPropagation(); onToggle(); }}>
+              {expanded ? "▾" : "▸"} {t("Split ({n})", { n: r.splits.length })}
+            </button>
+          ) : (
+            r.category && tx(r.category)
+          )}
+        </span>
+        <span className="ellipsis muted">{r.memo}</span>
+        <span className="num">{r.amount < 0 ? <Amount cents={-r.amount} signed={false} /> : null}</span>
+        <span className="num">{r.amount > 0 ? <Amount cents={r.amount} signed={false} /> : null}</span>
+        <span className="num">{showBalance ? <Amount cents={r.runningBalance} /> : null}</span>
+        <span className="row-tools">
+          {/* Paid with a bill from mail: its PDF is always one click away. */}
+          {billPdf && (
+            <button className="pdf-link" title={t("Otvori račun (PDF)")} aria-label={t("Otvori račun (PDF)")}
+              onClick={(e) => { e.stopPropagation(); void openBillPdf(dbPath!, billPdf); }}
+              onDoubleClick={(e) => e.stopPropagation()}>
+              <Icon name="pdf" size={16} />
+            </button>
+          )}
+          <span className="row-edit">
+            <button className="mini" title={t("Uredi (Enter ili dvoklik)")} onClick={(e) => { e.stopPropagation(); onEdit(); }}>{t("Uredi")}</button>
+          </span>
+        </span>
+      </div>
+      {expanded &&
+        r.splits.map((s, i) => (
+          <div key={i} className="reg-cols line split-line">
+            <span />
+            <span />
+            <span />
+            <span className="ellipsis">{s.category}</span>
+            <span className="ellipsis muted">{s.memo}</span>
+            <span className="num">{s.amount < 0 ? <Amount cents={-s.amount} signed={false} /> : null}</span>
+            <span className="num">{s.amount > 0 ? <Amount cents={s.amount} signed={false} /> : null}</span>
+            <span />
+            <span />
+          </div>
+        ))}
+    </>
+  );
+}

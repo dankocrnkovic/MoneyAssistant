@@ -1,0 +1,21 @@
+{
+  "name": "@money/import-mny",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/import.ts",
+    "./verify": "./src/verify.ts"
+  },
+  "bin": {
+    "money-import": "./src/cli.ts"
+  },
+  "dependencies": {
+    "@money/core": "workspace:*",
+    "@money/db": "workspace:*"
+  },
+  "scripts": {
+    "start": "tsx src/cli.ts",
+    "typecheck": "tsc -p ."
+  }
+}

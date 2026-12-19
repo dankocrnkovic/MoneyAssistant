@@ -1,0 +1,21 @@
+# Personal financial data - never commit
+*.mny
+data/
+
+# Portable tooling (re-downloadable)
+tools/jdk/
+tools/lib/
+tools/dl/
+tools/mny-export/classes/
+
+# Node / build
+node_modules/
+dist/
+apps/money/src-tauri/target/
+apps/money/src-tauri/gen/
+tools/mny-export/dist/
+
+# Google OAuth client for Gmail: built into the app by src-tauri/build.rs, never commit
+apps/money/src-tauri/google-client.json
+client_secret_*.json
+apps/money/src-tauri/tauri.sign.conf.json
