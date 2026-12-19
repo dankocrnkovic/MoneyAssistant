@@ -23,6 +23,7 @@ import { CashFlow } from "./views/CashFlow.tsx";
 import { Home } from "./views/Home.tsx";
 import { Portfolio } from "./views/Portfolio.tsx";
 import { refreshPricesIfStale } from "./quotes.ts";
+import { checkForUpdateOnce } from "./updates.ts";
 import { Categories } from "./views/Categories.tsx";
 import { Analytics } from "./views/Analytics.tsx";
 import { Payees } from "./views/Payees.tsx";
@@ -75,6 +76,7 @@ export default function App() {
   const [billsToHandle, setBillsToHandle] = useState(0);
   const [addingAccount, setAddingAccount] = useState(false);
   const [billsFound, setBillsFound] = useState<{ found: number; linked: number } | null>(null);
+  const [newVersion, setNewVersion] = useState<string | null>(null);
   const setView = useCallback((v: View) => {
     setViewState(v);
     if (dbPath) lastView = { path: dbPath, view: v };
@@ -121,6 +123,10 @@ export default function App() {
           if (found) setBillsFound({ found, linked });
         });
         setViewState(lastView?.path === dbPath ? lastView.view : { kind: "home" });
+        // A newer version on GitHub (Settings: check on start); installed from Settings.
+        if (inTauri && loadSettings().checkUpdates) {
+          void checkForUpdateOnce().then((u) => alive && u && setNewVersion(u.version));
+        }
       })
       .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
     return () => {
@@ -203,6 +209,15 @@ export default function App() {
           onChanged();
           setView({ kind: "account", id });
         }} />
+      )}
+      {newVersion && !billsFound && autoEntered.length === 0 && (
+        <div className="toast" role="status">
+          <div className="toast-head">
+            <b>{t("Dostupna je nova verzija {version}", { version: newVersion })}</b>
+            <button className="link" onClick={() => setNewVersion(null)}>{t("Zatvori")}</button>
+          </div>
+          <button className="link" onClick={() => { setView({ kind: "settings" }); setNewVersion(null); }}>{t("Ažuriraj u Postavkama")}</button>
+        </div>
       )}
       {billsFound && autoEntered.length === 0 && (
         <div className="toast" role="status">

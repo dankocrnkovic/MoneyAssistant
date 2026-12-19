@@ -99,4 +99,24 @@ export const shell: Record<string, string> = {
   "Zadnja kopija: {time}": "Last backup: {time}",
   "Kopija je cijela baza u jednoj datoteci (naziv-datum-vrijeme.db). Otvara se kao i svaka baza: Otvori drugu bazu…":
     "A backup is the whole database in one file (name-date-time.db). Open it like any database: Open another database…",
+
+  // Updates
+  "Ažuriranja": "Updates",
+  "Ažuriranja se provjeravaju samo u desktop aplikaciji.": "Updates are checked only in the desktop app.",
+  "Verzija": "Version",
+  "Provjeri ima li nove verzije pri pokretanju": "Check for a new version on start",
+  "Preuzmi i instaliraj verziju {version}": "Download and install version {version}",
+  "Provjeravam…": "Checking…",
+  "Provjeri ažuriranja": "Check for updates",
+  "Imaš najnoviju verziju.": "You have the latest version.",
+  "Nova verzija {version} od {date}.": "New version {version} from {date}.",
+  "Nova verzija {version}.": "New version {version}.",
+  "Pokrećem instalaciju; aplikacija će se zatvoriti i otvoriti nova verzija.": "Starting the installer; the app will close and the new version will open.",
+  "Preuzimam…": "Downloading…",
+  "Ažuriranje nije uspjelo: {error}": "Update failed: {error}",
+  "Što je novo": "What's new",
+  "Nove verzije dolaze s GitHuba (dankocrnkovic/MoneyAssistant). Instaliraju se samo potpisane verzije; baza se pri tome ne mijenja.":
+    "New versions come from GitHub (dankocrnkovic/MoneyAssistant). Only signed versions are installed, and your database is not changed.",
+  "Dostupna je nova verzija {version}": "New version {version} is available",
+  "Ažuriraj u Postavkama": "Update in Settings",
 };

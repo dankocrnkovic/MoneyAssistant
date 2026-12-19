@@ -6,9 +6,16 @@
 # or run it by hand from the Actions tab (Release -> Run workflow), which builds the current
 # version and creates the draft release v<version>.
 #
-# Optional repository secret GOOGLE_CLIENT_JSON: the contents of google-client.json (the
-# Desktop OAuth client). With it the installer has the Gmail client built in; without it,
-# users enter their own Client ID and secret in Settings.
+# Repository secrets:
+# - TAURI_SIGNING_PRIVATE_KEY (required for updates): the contents of the update signing key
+#   (%USERPROFILE%\.tauri\money-assistant.key). The installer is signed with it, and the app
+#   installs only updates that match the public key in tauri.conf.json.
+# - GOOGLE_CLIENT_JSON (optional): the contents of google-client.json (the Desktop OAuth
+#   client). With it the installer has the Gmail client built in; without it, users enter
+#   their own Client ID and secret in Settings.
+#
+# Assets: MoneyAssistant_<version>_x64-setup.exe (+ .sig), the .msi, and latest.json, which
+# the app's updater reads from the latest published release.
 name: Release
 
 on:
@@ -33,7 +40,10 @@ jobs:
       - name: Version
         id: version
         shell: pwsh
+        env:
+          HAS_UPDATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
+          if ($env:HAS_UPDATE_KEY -ne 'true') { throw 'Secret TAURI_SIGNING_PRIVATE_KEY is not set (Settings -> Secrets and variables -> Actions).' }
           $version = (Get-Content apps/money/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           $tag = "v$version"
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) {
@@ -83,7 +93,41 @@ jobs:
 
       - name: Build installers
         shell: pwsh
-        run: ./scripts/build-installer.ps1
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          ./scripts/build-installer.ps1
+
+      - name: Release files and latest.json
+        shell: pwsh
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          $bundle = 'apps/money/src-tauri/target/release/bundle'
+          $out = New-Item -ItemType Directory -Force release
+          # Names without spaces, so the download URLs are predictable.
+          $setup = Get-ChildItem "$bundle/nsis/*-setup.exe" | Select-Object -First 1
+          $msi = Get-ChildItem "$bundle/msi/*.msi" | Select-Object -First 1
+          if (-not $setup -or -not $msi -or -not (Test-Path "$($setup.FullName).sig")) { throw 'Installer or its .sig is missing.' }
+          $setupName = "MoneyAssistant_${env:VERSION}_x64-setup.exe"
+          Copy-Item $setup.FullName "$out/$setupName"
+          Copy-Item "$($setup.FullName).sig" "$out/$setupName.sig"
+          Copy-Item $msi.FullName "$out/MoneyAssistant_${env:VERSION}_x64_en-US.msi"
+          $latest = [ordered]@{
+            version = $env:VERSION
+            notes = "Money Assistant $env:VERSION"
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = [ordered]@{
+              'windows-x86_64' = [ordered]@{
+                signature = (Get-Content "$($setup.FullName).sig" -Raw).Trim()
+                url = "https://github.com/$env:REPO/releases/download/$env:TAG/$setupName"
+              }
+            }
+          }
+          $latest | ConvertTo-Json -Depth 5 | Set-Content "$out/latest.json" -Encoding utf8NoBOM
+          Get-ChildItem $out | Format-Table Name, Length
 
       - name: Draft release
         shell: pwsh
@@ -92,9 +136,7 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $files = Get-ChildItem -Recurse apps/money/src-tauri/target/release/bundle -Include *.exe, *.msi |
-            ForEach-Object FullName
-          if (-not $files) { throw 'No installers found.' }
+          $files = Get-ChildItem release | ForEach-Object FullName
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG @files --clobber

@@ -20,19 +20,22 @@ Windows desktop first, Android later. Built with Tauri 2, React, TypeScript and 
 - **Portfolio.** Stocks and funds use prices from Yahoo Finance and ECB exchange rates. Savings accounts are tracked too. Buying and selling picks the cash account that pays or receives.
 - **Categories and payees.** Add, rename, move, hide, merge, or delete with transactions moved elsewhere.
 - **Microsoft Money import.** Reads a `.mny` file, including password-protected ones, into a new database. Balances, recurring items and the budget are then checked against Money's own figures.
-- **Settings.** Pick the database, keep a list of recent ones, back up to a folder of your choice when the app closes, and choose the interface language.
+- **Settings.** Pick the database, keep a list of recent ones, back up to a folder of your choice when the app closes, choose the interface language, and install updates from GitHub Releases.
 
 ## Privacy
 
 - All data is stored in a SQLite file that you choose. Nothing is uploaded anywhere.
 - **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in Windows Credential Manager. Bill PDFs are saved in a `bills/` folder next to your database.
 - **Portfolio prices** go to Yahoo Finance and send only ticker symbols. ECB exchange rates send nothing.
+- **Update checks** read the latest release from GitHub and send nothing about you; they can be turned off in Settings.
 
 Details are in the [privacy policy](PRIVACY.md).
 
 ## Install (Windows)
 
-Download the installer from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases): `Money.Assistant_<version>_x64-setup.exe`. It installs for your user only and needs no administrator rights. The installers are not code-signed yet, so Windows SmartScreen may warn about an unknown publisher: click *More info → Run anyway*.
+Download the installer from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases): `MoneyAssistant_<version>_x64-setup.exe`. It installs for your user only and needs no administrator rights. The installers are not code-signed yet, so Windows SmartScreen may warn about an unknown publisher: click *More info → Run anyway*.
+
+Later versions install from the app: *Settings → Updates → Check for updates*. By default the app also checks when it starts and shows a notice when a new version is out.
 
 ### Build the installer yourself
 
@@ -50,11 +53,13 @@ The database is not part of the installation, so uninstalling or upgrading never
 
 ### Releases
 
-`.github/workflows/release.yml` builds the installers on GitHub Actions (Windows runner). It builds the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`) and attaches the `.exe` and `.msi` to a **draft** release. To release:
+`.github/workflows/release.yml` builds the installers on GitHub Actions (Windows runner). It builds the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`) and attaches the installers, their update signature and `latest.json` to a **draft** release. To release:
 
 1. bump `version` in `apps/money/src-tauri/tauri.conf.json` and commit;
 2. push a matching tag: `git tag v0.2.0` and `git push origin v0.2.0` (or run *Release* by hand in the Actions tab);
 3. when the workflow finishes, open the draft under Releases, check it and click *Publish release*.
+
+**Updates.** The app's updater (Tauri) reads `latest.json` from the latest *published* release and installs only an installer signed with the update key; its public half is `plugins.updater.pubkey` in `tauri.conf.json`. The private key is `%USERPROFILE%\.tauri\money-assistant.key` (no password) and must never be committed. Add its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; the release workflow fails without it. Keep a copy of the key somewhere safe: without it, installed apps cannot be updated anymore. A local `pnpm app:installer` uses the same key file if it exists and otherwise builds without update files.
 
 For the Gmail client to be built in, add the repository secret `GOOGLE_CLIENT_JSON` (*Settings → Secrets and variables → Actions*) with the contents of `google-client.json`. Without it, users enter their own Client ID and secret in Settings.
 

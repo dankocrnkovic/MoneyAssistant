@@ -44,8 +44,9 @@ The app connects to the internet only for the following, and only directly from 
 - **Yahoo Finance** (`query1/query2.finance.yahoo.com`), for portfolio prices. It receives the ticker symbols of your stocks and funds, and the search text you type when adding one, but never amounts or quantities.
 - **European Central Bank** (`www.ecb.europa.eu`), for daily exchange rates. Nothing about you is sent.
 - **Google**, for Gmail, as described above.
+- **GitHub** (`github.com`), to check for and download new versions of the app: on start (unless you turn this off in Settings) and when you click *Check for updates*. Only the release file is requested; nothing about you or your data is sent.
 
-Like any website, these services see your IP address and handle requests under their own privacy policies. If you don't use the portfolio or Gmail, the app makes no network requests for them.
+Like any website, these services see your IP address and handle requests under their own privacy policies. If you don't use the portfolio or Gmail, the app makes no network requests for them, and with the update check turned off it makes none to GitHub.
 
 ## Microsoft Money import
 

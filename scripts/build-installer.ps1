@@ -28,6 +28,24 @@ if (-not (Test-Path (Join-Path $tauri 'google-client.json'))) {
 }
 
 $buildArgs = @('--filter', 'money', 'tauri', 'build')
+
+# Update signatures (.sig next to the installers, checked by the app's updater against the
+# public key in tauri.conf.json). The private key: TAURI_SIGNING_PRIVATE_KEY (GitHub secret),
+# or locally %USERPROFILE%\.tauri\money-assistant.key. Without it, no update files are made.
+$updaterKey = Join-Path $env:USERPROFILE '.tauri\money-assistant.key'
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY -and (Test-Path $updaterKey)) {
+    $env:TAURI_SIGNING_PRIVATE_KEY = $updaterKey
+}
+if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+    # The key has no password; CI makes tauri use the empty one instead of asking.
+    $env:CI = 'true'
+} else {
+    Write-Warning 'No update signing key: building without update files (.sig).'
+    # A file, not inline JSON: Windows PowerShell drops the quotes from native arguments.
+    $noUpdater = Join-Path $env:TEMP 'money-assistant-no-updater.json'
+    Set-Content -LiteralPath $noUpdater -Value '{"bundle":{"createUpdaterArtifacts":false}}' -Encoding ascii
+    $buildArgs += @('--config', $noUpdater)
+}
 if ($Sign) {
     $signConf = Join-Path $tauri 'tauri.sign.conf.json'
     if (-not (Test-Path $signConf)) { throw "Missing $signConf (copy tauri.sign.example.json and fill it in)." }
@@ -46,6 +64,6 @@ try {
 
 $bundle = Join-Path $tauri 'target\release\bundle'
 Write-Host '== Installers' -ForegroundColor Cyan
-Get-ChildItem -Recurse $bundle -Include *.exe, *.msi |
+Get-ChildItem -Recurse $bundle -Include *.exe, *.msi, *.sig |
     Select-Object @{ n = 'File'; e = { $_.FullName } }, @{ n = 'MB'; e = { '{0:N1}' -f ($_.Length / 1MB) } } |
     Format-Table -AutoSize
