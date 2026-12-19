@@ -32,7 +32,9 @@ Details are in the [privacy policy](PRIVACY.md).
 
 ## Install (Windows)
 
-Build the installer yourself:
+Download the installer from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases): `Money.Assistant_<version>_x64-setup.exe`. It installs for your user only and needs no administrator rights. The installers are not code-signed yet, so Windows SmartScreen may warn about an unknown publisher: click *More info → Run anyway*.
+
+### Build the installer yourself
 
 ```powershell
 pnpm install
@@ -45,6 +47,16 @@ pnpm app:installer
 - `msi\Money Assistant_<version>_x64_en-US.msi` is for installing on several computers.
 
 The database is not part of the installation, so uninstalling or upgrading never touches it. To release a new version, bump `version` in `apps/money/src-tauri/tauri.conf.json`.
+
+### Releases
+
+`.github/workflows/release.yml` builds the installers on GitHub Actions (Windows runner). It runs the tests, builds the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`) and attaches the `.exe` and `.msi` to a **draft** release. To release:
+
+1. bump `version` in `apps/money/src-tauri/tauri.conf.json` and commit;
+2. push a matching tag: `git tag v0.2.0` and `git push origin v0.2.0` (or run *Release* by hand in the Actions tab);
+3. when the workflow finishes, open the draft under Releases, check it and click *Publish release*.
+
+For the Gmail client to be built in, add the repository secret `GOOGLE_CLIENT_JSON` (*Settings → Secrets and variables → Actions*) with the contents of `google-client.json`. Without it, users enter their own Client ID and secret in Settings.
 
 ### Code signing
 
