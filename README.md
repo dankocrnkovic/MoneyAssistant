@@ -50,7 +50,7 @@ The database is not part of the installation, so uninstalling or upgrading never
 
 ### Releases
 
-`.github/workflows/release.yml` builds the installers on GitHub Actions (Windows runner). It runs the tests, builds the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`) and attaches the `.exe` and `.msi` to a **draft** release. To release:
+`.github/workflows/release.yml` builds the installers on GitHub Actions (Windows runner). It builds the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`) and attaches the `.exe` and `.msi` to a **draft** release. To release:
 
 1. bump `version` in `apps/money/src-tauri/tauri.conf.json` and commit;
 2. push a matching tag: `git tag v0.2.0` and `git push origin v0.2.0` (or run *Release* by hand in the Actions tab);

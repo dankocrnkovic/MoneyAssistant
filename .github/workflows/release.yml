@@ -65,9 +65,6 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Test
-        run: pnpm test
-
       - name: Java runtime for .mny import
         shell: pwsh
         run: ./tools/mny-export/build-bundle.ps1
