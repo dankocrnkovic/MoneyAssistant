@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "windows": {
+      "certificateThumbprint": "PASTE-THE-CERTIFICATE-THUMBPRINT",
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "http://time.certum.pl"
+    }
+  }
+}

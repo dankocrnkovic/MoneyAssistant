@@ -1,0 +1,477 @@
+import {
+  addDays, adjustSplits, formatHub3Reference, matchBill, nextDue, payeeNamesMatch, referencePrefix, senderKey, suggestRecurring,
+  type BillRuleKey, type Cents, type Frequency, type IsoDate, type BillSplit,
+} from "@money/core";
+import type { Db, Statement } from "./driver.ts";
+import { listUpcoming, type UpcomingBill } from "./queries.ts";
+import { getRecurringDraft, type RecurringDraft } from "./recurring.ts";
+import { newId } from "./write.ts";
+
+/**
+ * Bills found in mail (PDF with a HUB3 barcode) and the rules that link them to recurring
+ * items. See docs/05-pametni-racuni.md.
+ *
+ * IF NOT EXISTS: a migration interrupted after its batch but before PRAGMA user_version (an app
+ * reload in between) runs again on the next start and must then still succeed.
+ */
+export const BILLS_SCHEMA: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS bill_rule (
+     id               TEXT PRIMARY KEY,
+     recurring_id     TEXT NOT NULL REFERENCES recurring(id) ON DELETE CASCADE,
+     sender           TEXT,
+     iban             TEXT,
+     reference_prefix TEXT,
+     variable_line    INTEGER
+   )`,
+  "CREATE INDEX IF NOT EXISTS bill_rule_recurring ON bill_rule(recurring_id)",
+  `CREATE TABLE IF NOT EXISTS inbox_bill (
+     id           TEXT PRIMARY KEY,
+     source       TEXT NOT NULL DEFAULT 'gmail' CHECK (source IN ('gmail','file')),
+     message_id   TEXT,
+     received_at  TEXT NOT NULL,
+     sender       TEXT,
+     subject      TEXT,
+     file_path    TEXT,
+     file_sha256  TEXT UNIQUE,
+     hub3_raw     TEXT,
+     payee_name   TEXT,
+     iban         TEXT,
+     model        TEXT,
+     reference    TEXT,
+     description  TEXT,
+     amount       INTEGER,
+     due_date     TEXT,
+     extracted_by TEXT NOT NULL CHECK (extracted_by IN ('hub3','text','manual')),
+     recurring_id TEXT REFERENCES recurring(id) ON DELETE SET NULL,
+     instance     INTEGER,
+     splits_json  TEXT,
+     status       TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','linked','entered','ignored')),
+     txn_id       TEXT REFERENCES txn(id) ON DELETE SET NULL
+   )`,
+  "CREATE INDEX IF NOT EXISTS inbox_bill_recurring ON inbox_bill(recurring_id, instance)",
+  "CREATE INDEX IF NOT EXISTS inbox_bill_message ON inbox_bill(message_id)",
+];
+
+export type BillStatus = "new" | "linked" | "entered" | "ignored";
+
+/** A bill as the mail scanner (or a manual import) hands it over. */
+export interface NewInboxBill {
+  source?: "gmail" | "file";
+  /** Gmail message id. */
+  messageId?: string | null;
+  /** When the mail arrived (ISO date or date-time). */
+  receivedAt: string;
+  /** From header, e.g. "HEP <e-racun@hep.hr>". */
+  sender: string | null;
+  subject: string | null;
+  /** PDF path relative to the database folder, e.g. bills/2026/…pdf. */
+  filePath: string | null;
+  /** SHA-256 of the PDF: the same file is never added twice. */
+  fileSha256: string | null;
+  /** The barcode text exactly as read, re-encoded for payment. */
+  hub3Raw: string | null;
+  payeeName: string | null;
+  iban: string | null;
+  model: string | null;
+  reference: string | null;
+  description: string | null;
+  /** Positive amount in cents; null when the bill did not say. */
+  amount: Cents | null;
+  dueDate: IsoDate | null;
+  extractedBy: "hub3" | "text" | "manual";
+}
+
+export interface InboxBill extends Required<NewInboxBill> {
+  id: string;
+  status: BillStatus;
+  recurringId: string | null;
+  instance: number | null;
+  /** Split lines read from the bill itself, when known. */
+  splits: BillSplit[] | null;
+  txnId: string | null;
+}
+
+interface BillRow {
+  id: string; source: "gmail" | "file"; message_id: string | null; received_at: string; sender: string | null;
+  subject: string | null; file_path: string | null; file_sha256: string | null; hub3_raw: string | null;
+  payee_name: string | null; iban: string | null; model: string | null; reference: string | null;
+  description: string | null; amount: number | null; due_date: string | null; extracted_by: InboxBill["extractedBy"];
+  recurring_id: string | null; instance: number | null; splits_json: string | null; status: BillStatus; txn_id: string | null;
+}
+
+const toBill = (r: BillRow): InboxBill => ({
+  id: r.id, source: r.source, messageId: r.message_id, receivedAt: r.received_at, sender: r.sender, subject: r.subject,
+  filePath: r.file_path, fileSha256: r.file_sha256, hub3Raw: r.hub3_raw, payeeName: r.payee_name, iban: r.iban,
+  model: r.model, reference: r.reference, description: r.description, amount: r.amount, dueDate: r.due_date,
+  extractedBy: r.extracted_by, recurringId: r.recurring_id, instance: r.instance,
+  splits: r.splits_json ? (JSON.parse(r.splits_json) as BillSplit[]) : null, status: r.status, txnId: r.txn_id,
+});
+
+export async function getInboxBill(db: Db, id: string): Promise<InboxBill | null> {
+  const [r] = await db.select<BillRow>("SELECT * FROM inbox_bill WHERE id = ?", [id]);
+  return r ? toBill(r) : null;
+}
+
+/** Bills, newest first; by default all but the ignored ones. */
+export async function listInboxBills(
+  db: Db, statuses: readonly BillStatus[] = ["new", "linked", "entered"],
+): Promise<InboxBill[]> {
+  if (!statuses.length) return [];
+  const rows = await db.select<BillRow>(
+    `SELECT * FROM inbox_bill WHERE status IN (${statuses.map(() => "?").join(",")})
+      ORDER BY received_at DESC, id`, statuses);
+  return rows.map(toBill);
+}
+
+/** Gmail message ids already processed, so a scan can skip them. */
+export async function knownMessageIds(db: Db): Promise<Set<string>> {
+  const rows = await db.select<{ message_id: string }>(
+    "SELECT DISTINCT message_id FROM inbox_bill WHERE message_id IS NOT NULL");
+  return new Set(rows.map((r) => r.message_id));
+}
+
+export interface BillRule extends BillRuleKey {
+  id: string;
+  /** Split line that takes the difference when the bill amount differs; null = the largest line. */
+  variableLine: number | null;
+}
+
+export async function listBillRules(db: Db, recurringId?: string): Promise<BillRule[]> {
+  const rows = await db.select<{
+    id: string; recurring_id: string; sender: string | null; iban: string | null; reference_prefix: string | null;
+    variable_line: number | null;
+  }>(`SELECT * FROM bill_rule ${recurringId ? "WHERE recurring_id = ?" : ""} ORDER BY recurring_id, id`,
+    recurringId ? [recurringId] : []);
+  return rows.map((r) => ({
+    id: r.id, recurringId: r.recurring_id, sender: r.sender, iban: r.iban, referencePrefix: r.reference_prefix,
+    variableLine: r.variable_line,
+  }));
+}
+
+export async function deleteBillRule(db: Db, id: string): Promise<void> {
+  await db.execute("DELETE FROM bill_rule WHERE id = ?", [id]);
+}
+
+/** Sets which split line of the item takes the difference to the template (null = the largest). */
+export async function setBillVariableLine(db: Db, recurringId: string, line: number | null): Promise<void> {
+  await db.execute("UPDATE bill_rule SET variable_line = ? WHERE recurring_id = ?", [line, recurringId]);
+}
+
+/**
+ * The first instance of a recurring item, from its next one on, that no bill is linked to yet,
+ * or null when the item has no such instance (finished, or past its end).
+ */
+export async function nextFreeInstance(db: Db, recurringId: string, exceptBillId: string | null = null): Promise<number | null> {
+  const [r] = await db.select<{
+    frequency: Frequency; interval: number; anchor_date: string; anchor_instance: number; next_instance: number;
+    end_date: string | null; max_count: number | null; finished: number;
+  }>(`SELECT frequency, interval, anchor_date, anchor_instance, next_instance, end_date, max_count, finished
+        FROM recurring WHERE id = ?`, [recurringId]);
+  if (!r || r.finished) return null;
+  const taken = new Set((await db.select<{ instance: number }>(
+    `SELECT instance FROM inbox_bill
+      WHERE recurring_id = ? AND status IN ('linked','entered') AND instance >= ? AND id IS NOT ?`,
+    [recurringId, r.next_instance, exceptBillId])).map((x) => x.instance));
+  let n = r.next_instance;
+  while (taken.has(n)) n++;
+  const due = nextDue({
+    frequency: r.frequency, interval: r.interval, anchorDate: r.anchor_date, anchorInstance: r.anchor_instance,
+    nextInstance: n, endDate: r.end_date, maxCount: r.max_count,
+  });
+  return due === null ? null : n;
+}
+
+/**
+ * Stores a bill and links it when exactly one recurring item's rules match it strongly.
+ * Returns null when the same PDF (by SHA-256) is already stored.
+ */
+export async function addInboxBill(db: Db, b: NewInboxBill): Promise<InboxBill | null> {
+  if (b.fileSha256 && (await db.select("SELECT 1 FROM inbox_bill WHERE file_sha256 = ?", [b.fileSha256])).length) {
+    return null;
+  }
+  const id = newId();
+  const iban = b.iban?.replace(/\s+/g, "").toUpperCase() || null;
+  // A slip for 0,00 (a settled statement, an installment with no gas used) has nothing to pay.
+  const nothingToPay = b.amount === 0;
+  await db.execute(
+    `INSERT INTO inbox_bill (id, source, message_id, received_at, sender, subject, file_path, file_sha256, hub3_raw,
+       payee_name, iban, model, reference, description, amount, due_date, extracted_by, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, b.source ?? "gmail", b.messageId ?? null, b.receivedAt, b.sender, b.subject, b.filePath, b.fileSha256,
+      b.hub3Raw, b.payeeName, iban, b.model, b.reference?.trim() || null, b.description, b.amount, b.dueDate,
+      b.extractedBy, nothingToPay ? "ignored" : "new"]);
+  const stored = (await getInboxBill(db, id))!;
+  if (nothingToPay) return stored;
+  const payment = await findBillPayment(db, stored);
+  if (payment) await markBillPaid(db, stored, payment);
+  else await autoLink(db, stored);
+  return getInboxBill(db, id);
+}
+
+/** Links an unlinked bill when exactly one item's rules match it strongly; true when linked. */
+async function autoLink(db: Db, bill: InboxBill): Promise<boolean> {
+  const match = matchBill(bill, await listBillRules(db));
+  if (!match.recurringId || (await nextFreeInstance(db, match.recurringId, bill.id)) === null) return false;
+  await linkBill(db, bill.id, match.recurringId);
+  return true;
+}
+
+/**
+ * Links a bill to the first free instance of a recurring item and learns from it: the item's
+ * rule for this IBAN (or sender) gets the sender and the reference prefix shared by its bills.
+ */
+export async function linkBill(db: Db, billId: string, recurringId: string): Promise<void> {
+  const bill = await getInboxBill(db, billId);
+  if (!bill) throw new Error("Račun više ne postoji.");
+  if (bill.status === "entered") throw new Error("Račun je već unesen.");
+  const instance = await nextFreeInstance(db, recurringId, billId);
+  if (instance === null) throw new Error("Ponavljajuća stavka nema više pojava za ovaj račun.");
+
+  await db.batch([
+    { sql: "UPDATE inbox_bill SET status = 'linked', recurring_id = ?, instance = ? WHERE id = ?", params: [recurringId, instance, billId] },
+    ...(await learnRule(db, bill, recurringId)),
+  ]);
+}
+
+/**
+ * Statements that teach the item's rule about a bill: for this IBAN (or sender) the sender and
+ * the reference prefix shared by the item's bills.
+ */
+async function learnRule(db: Db, bill: InboxBill, recurringId: string): Promise<Statement[]> {
+  const billId = bill.id;
+  const stmts: Statement[] = [];
+  const sender = bill.sender ? senderKey(bill.sender) : null;
+  const rules = await listBillRules(db, recurringId);
+  const rule = rules.find((r) => bill.iban ? r.iban === bill.iban : !r.iban && r.sender === sender);
+  // References of this item's earlier bills to the same account, for the shared prefix.
+  const earlier = await db.select<{ reference: string | null }>(
+    `SELECT reference FROM inbox_bill WHERE recurring_id = ? AND status IN ('linked','entered') AND id <> ?
+        AND (iban = ? OR (iban IS NULL AND ? IS NULL))`,
+    [recurringId, billId, bill.iban, bill.iban]);
+  const prefix = referencePrefix([...earlier.map((e) => e.reference ?? ""), bill.reference ?? ""]);
+  if (rule) {
+    stmts.push({
+      sql: "UPDATE bill_rule SET sender = coalesce(sender, ?), reference_prefix = ? WHERE id = ?",
+      params: [sender, prefix, rule.id],
+    });
+  } else if (bill.iban || sender) {
+    stmts.push({
+      sql: `INSERT INTO bill_rule (id, recurring_id, sender, iban, reference_prefix, variable_line)
+            VALUES (?, ?, ?, ?, ?, ?)`,
+      params: [newId(), recurringId, sender, bill.iban, prefix, rules[0]?.variableLine ?? null],
+    });
+  }
+  return stmts;
+}
+
+// ---------- bills already paid ----------
+
+export interface BillPayment {
+  txnId: string;
+  date: IsoDate;
+  amount: Cents;
+  recurringId: string | null;
+  instance: number | null;
+}
+
+/**
+ * The transaction in the register that paid a bill, or null. It must be from the bill's payee
+ * (same recurring item, an item whose rules match the bill, or a payee name sharing a word),
+ * dated from 5 days before the bill arrived to 45 days after its due date, for the bill amount
+ * give or take 3 % (the register may hold the template amount: 50,67 for a 50,69 bill).
+ * Exact amounts and payments after the bill arrived win; then the date closest to the due date.
+ */
+export async function findBillPayment(db: Db, bill: InboxBill, exclude: ReadonlySet<string> = new Set()): Promise<BillPayment | null> {
+  if (bill.amount === null || bill.amount <= 0) return null;
+  const received = bill.receivedAt.slice(0, 10);
+  const due = bill.dueDate && bill.dueDate > received ? bill.dueDate : received;
+  const tolerance = Math.max(10, Math.round(bill.amount * 0.03));
+  const rows = await db.select<{
+    id: string; date: string; amount: number; payee: string | null; recurring_id: string | null; recurring_instance: number | null;
+  }>(
+    `SELECT t.id, t.date, t.amount, p.name AS payee, t.recurring_id, t.recurring_instance
+       FROM txn t LEFT JOIN payee p ON p.id = t.payee_id
+      WHERE t.amount BETWEEN ? AND ? AND t.date BETWEEN ? AND ?
+        AND NOT EXISTS (SELECT 1 FROM inbox_bill b WHERE b.txn_id = t.id AND b.id <> ?)`,
+    [-(bill.amount + tolerance), -(bill.amount - tolerance), addDays(received, -5), addDays(due, 45), bill.id]);
+  const items = new Set(matchBill(bill, await listBillRules(db)).candidates.map((c) => c.recurringId));
+  if (bill.recurringId) items.add(bill.recurringId);
+  const target = bill.dueDate ?? addDays(received, 14);
+  const days = (d: string) => Math.abs(Date.parse(d) - Date.parse(target)) / 86_400_000;
+  const fits = rows
+    .filter((r) => !exclude.has(r.id) && ((r.recurring_id !== null && items.has(r.recurring_id)) || payeeNamesMatch(bill.payeeName, r.payee)))
+    .sort((a, b) => +(a.amount !== -bill.amount!) - +(b.amount !== -bill.amount!)
+      || +(a.date < received) - +(b.date < received)
+      || days(a.date) - days(b.date));
+  const r = fits[0];
+  return r ? { txnId: r.id, date: r.date, amount: r.amount, recurringId: r.recurring_id, instance: r.recurring_instance } : null;
+}
+
+/** Marks a bill as paid by a transaction; a payment from a recurring item also teaches its rule. */
+async function markBillPaid(db: Db, bill: InboxBill, p: BillPayment): Promise<void> {
+  await db.batch([
+    {
+      sql: "UPDATE inbox_bill SET status = 'entered', txn_id = ?, recurring_id = ?, instance = ? WHERE id = ?",
+      params: [p.txnId, p.recurringId, p.instance, bill.id],
+    },
+    ...(p.recurringId ? await learnRule(db, bill, p.recurringId) : []),
+  ]);
+}
+
+/**
+ * Brings open bills up to date with the register and the rules, oldest first: a bill already paid
+ * (entered by hand, or before the bill was read) is marked paid; an unlinked one is linked when the
+ * rules learned meanwhile match it. Run after every scan. Returns how many bills changed.
+ */
+export async function reconcileBills(db: Db): Promise<{ paid: number; linked: number }> {
+  const open = (await listInboxBills(db, ["new", "linked"])).sort((a, b) => (a.receivedAt < b.receivedAt ? -1 : 1));
+  const used = new Set<string>();
+  let paid = 0;
+  for (const bill of open) {
+    const p = await findBillPayment(db, bill, used);
+    if (!p) continue;
+    used.add(p.txnId);
+    await markBillPaid(db, bill, p);
+    paid++;
+  }
+  let linked = 0;
+  for (const bill of await listInboxBills(db, ["new"])) {
+    if (await autoLink(db, bill)) linked++;
+  }
+  return { paid, linked };
+}
+
+/** Takes a linked bill back to the unlinked list. Rules learned from it stay. */
+export async function unlinkBill(db: Db, billId: string): Promise<void> {
+  await db.execute(
+    "UPDATE inbox_bill SET status = 'new', recurring_id = NULL, instance = NULL WHERE id = ? AND status = 'linked'",
+    [billId]);
+}
+
+/** Marks a bill as not belonging to any recurring item (or not a bill at all). */
+export async function ignoreBill(db: Db, billId: string): Promise<void> {
+  await db.execute(
+    "UPDATE inbox_bill SET status = 'ignored', recurring_id = NULL, instance = NULL WHERE id = ? AND status <> 'entered'",
+    [billId]);
+}
+
+/** Brings an ignored bill back to the unlinked list. */
+export async function restoreBill(db: Db, billId: string): Promise<void> {
+  await db.execute("UPDATE inbox_bill SET status = 'new' WHERE id = ? AND status = 'ignored'", [billId]);
+}
+
+/**
+ * Bills that need the user: waiting to be linked, or linked to the next instance of an active
+ * item (ready to pay). For the count next to "Pristigli računi" in the menu.
+ */
+export async function countBillsToHandle(db: Db): Promise<number> {
+  const [{ n }] = await db.select<{ n: number }>(
+    `SELECT count(*) AS n FROM inbox_bill b LEFT JOIN recurring r ON r.id = b.recurring_id
+      WHERE b.status = 'new' OR (b.status = 'linked' AND r.finished = 0 AND b.instance = r.next_instance)`);
+  return n;
+}
+
+export interface LinkedBill {
+  billId: string;
+  recurringId: string;
+  instance: number;
+  amount: Cents | null;
+  dueDate: IsoDate | null;
+  /** The bill is for the item's next instance: it can be entered now ("spremna za plaćanje"). */
+  ready: boolean;
+}
+
+/** Linked, not yet entered bills of active items, for the Upcoming screen. */
+export async function listLinkedBills(db: Db): Promise<LinkedBill[]> {
+  const rows = await db.select<{
+    id: string; recurring_id: string; instance: number; amount: number | null; due_date: string | null; next_instance: number;
+  }>(
+    `SELECT b.id, b.recurring_id, b.instance, b.amount, b.due_date, r.next_instance
+       FROM inbox_bill b JOIN recurring r ON r.id = b.recurring_id
+      WHERE b.status = 'linked' AND r.finished = 0 AND b.instance >= r.next_instance
+      ORDER BY b.recurring_id, b.instance`);
+  return rows.map((r) => ({
+    billId: r.id, recurringId: r.recurring_id, instance: r.instance, amount: r.amount, dueDate: r.due_date,
+    ready: r.instance === r.next_instance,
+  }));
+}
+
+export interface TransactionBill {
+  billId: string;
+  /** The saved PDF (relative to the database folder), when there is one. */
+  filePath: string | null;
+  payeeName: string | null;
+}
+
+/**
+ * Bills paid by the transactions of an account (transaction id → bill), so the register can open
+ * the PDF of the bill a payment settled.
+ */
+export async function billsByTransaction(db: Db, accountId: string): Promise<Map<string, TransactionBill>> {
+  const rows = await db.select<{ txn_id: string; id: string; file_path: string | null; payee_name: string | null }>(
+    `SELECT b.txn_id, b.id, b.file_path, b.payee_name FROM inbox_bill b JOIN txn t ON t.id = b.txn_id
+      WHERE t.account_id = ? AND b.status = 'entered' ORDER BY b.received_at`, [accountId]);
+  return new Map(rows.map((r) => [r.txn_id, { billId: r.id, filePath: r.file_path, payeeName: r.payee_name }]));
+}
+
+/** The bill linked to a recurring item's next instance (ready to pay), or null. */
+export async function getReadyBill(db: Db, recurringId: string): Promise<InboxBill | null> {
+  const [r] = await db.select<BillRow>(
+    `SELECT b.* FROM inbox_bill b JOIN recurring r ON r.id = b.recurring_id
+      WHERE b.recurring_id = ? AND b.status = 'linked' AND b.instance = r.next_instance AND r.finished = 0
+      ORDER BY b.received_at DESC LIMIT 1`, [recurringId]);
+  return r ? toBill(r) : null;
+}
+
+export interface BillDraft {
+  bill: InboxBill;
+  /** The recurring instance as an editable transaction, with the bill's amount, split and reference. */
+  draft: RecurringDraft;
+  /** Things the user should know before entering (Croatian, shown in the UI). */
+  notes: string[];
+}
+
+/**
+ * The recurring draft for a linked bill: the template with the bill amount (sign of the
+ * template), the split adjusted to it, and the reference added to the memo.
+ */
+export async function getBillDraft(db: Db, billId: string): Promise<BillDraft> {
+  const bill = await getInboxBill(db, billId);
+  if (!bill || bill.status !== "linked" || !bill.recurringId || bill.instance === null) {
+    throw new Error("Račun nije povezan s ponavljajućom stavkom.");
+  }
+  const draft = await getRecurringDraft(db, bill.recurringId);
+  if (!draft || bill.instance < draft.instance) throw new Error("Ova pojava je već unesena ili preskočena.");
+  if (bill.instance > draft.instance) throw new Error("Prvo unesi raniju pojavu ove stavke.");
+
+  const notes: string[] = [];
+  const t = draft.input;
+  const amount = bill.amount === null ? t.amount : (t.amount > 0 ? 1 : -1) * bill.amount;
+  if (bill.amount === null) notes.push("Račun ne navodi iznos; ostavljen je iznos iz predloška.");
+  let splits = t.splits;
+  if (bill.splits) {
+    splits = bill.splits.map((s) => ({ ...s }));
+  } else if (t.splits.length && amount !== t.amount) {
+    const [rule] = (await listBillRules(db, bill.recurringId)).filter((r) => !bill.iban || r.iban === bill.iban);
+    const adjusted = adjustSplits(t.splits, amount, rule?.variableLine ?? null);
+    if (adjusted) splits = adjusted;
+    else notes.push("Raspodjelu splita treba ručno uskladiti s iznosom računa.");
+  }
+  const reference = formatHub3Reference({ model: bill.model ?? "", reference: bill.reference ?? "" });
+  const memo = [t.memo, reference].filter(Boolean).join(" · ") || null;
+  return { bill, draft: { ...draft, input: { ...t, amount, splits, memo } }, notes };
+}
+
+/**
+ * Recurring items to offer when linking a bill by hand: items whose rules partly match first,
+ * then by payee name and amount.
+ */
+export async function suggestRecurringForBill(db: Db, billId: string): Promise<UpcomingBill[]> {
+  const bill = await getInboxBill(db, billId);
+  if (!bill) return [];
+  const items = await listUpcoming(db);
+  const match = matchBill(bill, await listBillRules(db));
+  const ruled = match.candidates.map((c) => items.find((i) => i.id === c.recurringId)).filter((i) => i !== undefined);
+  const rest = suggestRecurring(bill, items.filter((i) => !ruled.includes(i)));
+  return [...ruled, ...rest];
+}

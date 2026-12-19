@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Money Assistant: personal finances on your own computer</title>
+<meta name="description" content="Money Assistant is a free, open-source personal finance desktop app that replaces Microsoft Money. Your data stays in a local file.">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5d6673; --line: #e2e5ea;
+    --accent: #2f6fdb; --accent-soft: #e6eefb; --good: #1f8a4c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #15171a; --panel: #1d2024; --text: #e7e9ec; --muted: #9aa3ae; --line: #2c3036;
+      --accent: #5b9cff; --accent-soft: #1d2a40; --good: #4cc17f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header.top { border-bottom: 1px solid var(--line); background: var(--panel); }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .brand { font-weight: 650; font-size: 18px; color: var(--text); text-decoration: none; display: flex; gap: 10px; align-items: center; }
+  .brand svg { color: var(--accent); }
+  nav a { margin-left: 20px; color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--text); }
+  .hero { padding: 72px 0 48px; }
+  .hero h1 { font-size: 44px; line-height: 1.15; margin: 0 0 16px; letter-spacing: -0.02em; max-width: 760px; }
+  .hero p { font-size: 19px; color: var(--muted); max-width: 680px; margin: 0 0 28px; }
+  .buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 11px 20px; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 15px; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.secondary { border: 1px solid var(--line); color: var(--text); background: var(--panel); }
+  section { padding: 40px 0; }
+  h2 { font-size: 26px; margin: 0 0 20px; letter-spacing: -0.01em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px 22px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .privacy { background: var(--accent-soft); border-radius: 8px; padding: 28px 30px; }
+  .privacy ul { margin: 0; padding-left: 20px; }
+  .privacy li { margin: 6px 0; }
+  ol.steps { padding-left: 20px; }
+  ol.steps li { margin: 6px 0; }
+  code { font-family: "Cascadia Code", Consolas, monospace; font-size: 14px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+  footer { border-top: 1px solid var(--line); margin-top: 40px; padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
+  footer a { color: var(--muted); margin-right: 18px; }
+  @media (max-width: 640px) { .hero h1 { font-size: 32px; } nav a { margin-left: 12px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg>
+      Money Assistant
+    </a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+      <a href="https://github.com/dankocrnkovic/MoneyAssistant">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Your personal finances, on your own computer.</h1>
+    <p>Money Assistant is a free, open-source desktop app that replaces Microsoft Money. It imports your whole Money history and keeps the register, recurring bills and budget. It also adds a cash flow forecast, bills from Gmail with the payment barcode, and a portfolio. Your data stays in one local file.</p>
+    <div class="buttons">
+      <a class="btn primary" href="https://github.com/dankocrnkovic/MoneyAssistant">Get it on GitHub</a>
+      <a class="btn secondary" href="privacy.html">How your data is handled</a>
+    </div>
+  </div>
+
+  <section id="features">
+    <h2>What it does</h2>
+    <div class="grid">
+      <div class="card"><h3>Register</h3><p>Fast keyboard entry, splits and transfers. Picking a payee fills in the last category and amount, and amount fields work as a calculator.</p></div>
+      <div class="card"><h3>Recurring bills</h3><p>Enter, skip or edit upcoming items, or change one occurrence only. Automatic entry works just like it did in Money.</p></div>
+      <div class="card"><h3>Bills from Gmail</h3><p>Reads PDF bills from the Gmail labels you choose, read-only. It matches each bill to its recurring item and shows the payment barcode for your banking app.</p></div>
+      <div class="card"><h3>Cash flow</h3><p>Balance history and a forecast from one month to three years ahead, with a warning when the balance gets low.</p></div>
+      <div class="card"><h3>Budget and analytics</h3><p>Plan against actual by month. Spending by category or payee, by month or year, with comparisons and trends.</p></div>
+      <div class="card"><h3>Portfolio</h3><p>Stocks, funds and savings, with prices from Yahoo Finance and ECB exchange rates. Its value counts in your total balance.</p></div>
+      <div class="card"><h3>Microsoft Money import</h3><p>Opens a <code>.mny</code> file, even a password-protected one. It brings over accounts, transactions, recurring items and the budget, then checks the balances against Money's.</p></div>
+      <div class="card"><h3>Home dashboard</h3><p>Alerts, key figures, charts, upcoming items and recent transactions on one screen. English and Croatian interface.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="privacy">
+      <h2>Private by design</h2>
+      <ul>
+        <li>All data is stored in a SQLite file on your computer. There is no server and no account, and nothing is uploaded.</li>
+        <li>Gmail access is optional and read-only. Only the labels you name are read, and bill PDFs are saved next to your database.</li>
+        <li>The Gmail sign-in token is kept in the Windows Credential Manager.</li>
+        <li>Portfolio prices send only ticker symbols to Yahoo Finance.</li>
+      </ul>
+      <p style="margin:14px 0 0"><a href="privacy.html">Read the privacy policy →</a></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Get started</h2>
+    <ol class="steps">
+      <li>Build the Windows installer from the <a href="https://github.com/dankocrnkovic/MoneyAssistant">source code</a> with <code>pnpm app:installer</code>, then run it. It installs for your user only.</li>
+      <li>On first start, import your Microsoft Money file, open an existing database or create a new empty one.</li>
+      <li>Optionally, connect Gmail in Settings and choose the labels that hold your bills.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a href="privacy.html">Privacy policy</a>
+    <a href="terms.html">Terms of use</a>
+    <a href="https://github.com/dankocrnkovic/MoneyAssistant">Source code</a>
+    <a href="https://github.com/dankocrnkovic/MoneyAssistant/blob/main/LICENSE">MIT License</a>
+    <p>© 2026 Danko Crnković. Money Assistant is an independent project, not affiliated with or endorsed by Microsoft. Microsoft Money is a trademark of Microsoft Corporation.</p>
+  </div>
+</footer>
+</body>
+</html>

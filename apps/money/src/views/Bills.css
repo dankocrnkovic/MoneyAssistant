@@ -1,0 +1,46 @@
+/* "Pristigli računi" (Bills.tsx) and its dialogs (components/BillDialogs.tsx). */
+/* flex: none, or a long list in the column-flex .scroll squeezes the bar (overflow: hidden) to nothing. */
+.bills-filter { flex: none; align-self: flex-start; }
+.bills-filter .muted { margin-left: 4px; }
+.bills-empty { padding: 8px 2px; }
+.bills-cols {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1.4fr) minmax(0, 1fr) 92px 100px 120px auto;
+  gap: 12px; align-items: center;
+}
+.bills-cols .badge { margin-left: 6px; }
+.bills-cols .row-actions { justify-content: flex-end; }
+.bill-due { color: var(--accent); font-weight: 600; }
+.bills-cols .date.overdue { color: var(--neg); }
+
+.bill-link-search { width: 100%; margin: 4px 0 8px; }
+.bill-link-list { display: flex; flex-direction: column; max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.bill-link-item {
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 110px 90px; gap: 10px; align-items: baseline;
+  text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 7px 10px; color: var(--text);
+}
+.bill-link-item:last-child { border-bottom: 0; }
+.bill-link-item:hover { background: var(--row-hover); }
+.bill-link-item.on { background: var(--row-sel); }
+
+.bill-pay { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.bill-pay-slip { display: flex; flex-direction: column; gap: 12px; }
+/* The barcode stays black on white in both themes, large enough to scan from the screen. */
+.bill-barcode { background: #fff; border: 0; border-radius: 8px; padding: 14px; display: flex; justify-content: center; min-height: 110px; align-items: center; cursor: zoom-in; width: 100%; }
+.bill-barcode > div { width: 100%; }
+.bill-barcode svg { width: 100%; height: auto; image-rendering: pixelated; }
+.bill-slip-fields { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.bill-slip-fields dt { color: var(--muted); font-size: 12px; }
+.bill-slip-fields dd { margin: 0; display: flex; gap: 8px; align-items: center; justify-content: space-between; word-break: break-all; }
+.bill-barcode-big { display: block; width: 100%; background: #fff; border: 0; border-radius: 8px; padding: 4% 5%; cursor: zoom-out; }
+.bill-barcode-big svg { width: 100%; height: auto; display: block; }
+/* "račun" next to an instance in Upcoming that has a bill from mail. */
+.badge.bill-badge { background: transparent; border: 1px solid var(--pos); color: var(--pos); margin-left: 8px; }
+/* Drag and drop of PDF bills onto the screen. */
+.bills-view { position: relative; }
+.bills-drop {
+  position: absolute; inset: 8px; z-index: 20; pointer-events: none;
+  border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent-soft) 85%, transparent);
+  display: flex; align-items: center; justify-content: center;
+}
+.bills-drop > div { font-size: 18px; font-weight: 600; color: var(--accent); }

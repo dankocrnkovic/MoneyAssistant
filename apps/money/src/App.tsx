@@ -1,0 +1,318 @@
+import { useCallback, useEffect, useState } from "react";
+import { todayIso } from "@money/core";
+import {
+  countBillsToHandle, enterAutoEntries, listAccounts, listCategoryTree, migrate, portfolioValue, seedNewDatabase,
+  type AccountSummary, type Db, type RecurringDraft,
+} from "@money/db";
+import { Amount, formatDate } from "./format.tsx";
+import { openDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri } from "./db.ts";
+import { Settings } from "./views/Settings.tsx";
+import { AccountDialog } from "./components/AccountDialog.tsx";
+import { Icon } from "./components/Icon.tsx";
+import { MnyImport } from "./components/MnyImport.tsx";
+import { backupDatabase, loadSettings, rememberDb } from "./settings.ts";
+import { starterCategories } from "./starter.ts";
+import { scanOnStartup } from "./bills/scan.ts";
+import { Bills } from "./views/Bills.tsx";
+import { getLang, LANGUAGES, setLang, t, tError } from "./i18n/index.ts";
+import { Sidebar, type View } from "./Sidebar.tsx";
+import { Register } from "./views/Register.tsx";
+import { Upcoming } from "./views/Upcoming.tsx";
+import { Budget } from "./views/Budget.tsx";
+import { CashFlow } from "./views/CashFlow.tsx";
+import { Home } from "./views/Home.tsx";
+import { Portfolio } from "./views/Portfolio.tsx";
+import { refreshPricesIfStale } from "./quotes.ts";
+import { Categories } from "./views/Categories.tsx";
+import { Analytics } from "./views/Analytics.tsx";
+import { Payees } from "./views/Payees.tsx";
+
+/** Migration runs once per database per app session (effects may run twice in dev). */
+const migrations = new Map<string, Promise<number>>();
+function migrateOnce(path: string, db: Db, backupPath: string): Promise<number> {
+  let p = migrations.get(path);
+  if (!p) migrations.set(path, (p = migrate(db, { backupPath })));
+  return p;
+}
+
+/** Price refresh runs once per database per app session, in the background. */
+const priceRuns = new Map<string, Promise<unknown>>();
+function refreshPricesOnce(path: string, db: Db, done: () => void) {
+  if (priceRuns.has(path)) return;
+  priceRuns.set(path, refreshPricesIfStale(db).then((r) => r && done(), (e) => console.warn("Prices not refreshed", e)));
+}
+
+/** Bills from Gmail: looked for once per database per app session, in the background. */
+const billScans = new Map<string, Promise<unknown>>();
+function scanBillsOnce(path: string, db: Db, done: (found: number, linked: number) => void) {
+  if (billScans.has(path)) return;
+  billScans.set(path, scanOnStartup(db, path).then(
+    (s) => s && done(s.bills.length, s.bills.filter((b) => b.status === "linked").length),
+    (e) => console.warn("Gmail scan failed", e),
+  ));
+}
+
+/** Auto-entry runs once per database per app session (effects may run twice in dev). */
+const autoEntryRuns = new Map<string, Promise<RecurringDraft[]>>();
+function autoEnterOnce(path: string, db: Db): Promise<RecurringDraft[]> {
+  let p = autoEntryRuns.get(path);
+  if (!p) autoEntryRuns.set(path, (p = enterAutoEntries(db, todayIso())));
+  return p;
+}
+
+/** The screen shown, kept across a remount (switching the language re-creates the app). */
+let lastView: { path: string; view: View } | null = null;
+
+export default function App() {
+  const [dbPath, setDbPath] = useState<string | null>(storedDbPath);
+  const [db, setDb] = useState<Db | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const [view, setViewState] = useState<View>({ kind: "home" });
+  const [version, setVersion] = useState(0);
+  const [autoEntered, setAutoEntered] = useState<RecurringDraft[]>([]);
+  const [portfolio, setPortfolio] = useState<number | null>(null);
+  const [billsToHandle, setBillsToHandle] = useState(0);
+  const [addingAccount, setAddingAccount] = useState(false);
+  const [billsFound, setBillsFound] = useState<{ found: number; linked: number } | null>(null);
+  const setView = useCallback((v: View) => {
+    setViewState(v);
+    if (dbPath) lastView = { path: dbPath, view: v };
+  }, [dbPath]);
+  useEffect(() => {
+    if (db) portfolioValue(db).then((p) => setPortfolio(p.value), () => setPortfolio(null));
+    if (db) countBillsToHandle(db).then(setBillsToHandle, () => setBillsToHandle(0));
+  }, [db, version]);
+
+  useEffect(() => {
+    if (!dbPath) return;
+    let alive = true;
+    setError(null);
+    // Opening should take a moment; if it does not finish, say so instead of waiting forever.
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(t("Otvaranje baze traje predugo. Zatvori i ponovno pokreni aplikaciju."))), 30000));
+    Promise.race([openDb(dbPath), timeout])
+      .then(async (d) => {
+        // Schema updates; an existing database is backed up next to itself first.
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "");
+        await migrateOnce(dbPath, d, `${dbPath.replace(/\.db$/i, "")}.backup-${stamp}.db`);
+        // A brand-new file gets the category roots and a starter set of categories.
+        const [{ n }] = await d.select<{ n: number }>("SELECT (SELECT count(*) FROM category) + (SELECT count(*) FROM account) AS n");
+        if (n === 0) {
+          const s = starterCategories();
+          await seedNewDatabase(d, s.roots, s.categories);
+        }
+        // Like Money: due recurring items marked for automatic entry are entered on open.
+        const entered = await autoEnterOnce(dbPath, d).catch((e) => {
+          console.error("Automatic entry failed", e);
+          return [] as RecurringDraft[];
+        });
+        if (alive && entered.length) setAutoEntered(entered);
+        const accs = await listAccounts(d);
+        if (!alive) return;
+        rememberDb(dbPath);
+        setDb(d);
+        setAccounts(accs);
+        // Like opening Money: today's prices for the portfolio (does not block the start).
+        refreshPricesOnce(dbPath, d, () => setVersion((v) => v + 1));
+        // New bills in the Gmail labels (desktop only, when Gmail is connected).
+        scanBillsOnce(dbPath, d, (found, linked) => {
+          setVersion((v) => v + 1);
+          if (found) setBillsFound({ found, linked });
+        });
+        setViewState(lastView?.path === dbPath ? lastView.view : { kind: "home" });
+      })
+      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, [dbPath]);
+
+  // Backup on close (Settings): a copy of the database before the window goes away.
+  useEffect(() => {
+    if (!inTauri || !db || !dbPath) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+      getCurrentWindow().onCloseRequested(async () => {
+        const s = loadSettings();
+        if (s.backupOnClose && s.backupDir) await backupDatabase(db, dbPath, s.backupDir, s.backupKeep);
+      })).then((u) => {
+        if (cancelled) u?.();
+        else unlisten = u;
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [db, dbPath]);
+
+  /** Called after every write: reloads balances and lets views re-query. */
+  const onChanged = useCallback(() => {
+    if (!db) return;
+    setVersion((v) => v + 1);
+    listAccounts(db).then(setAccounts, (e) => setError(String(e)));
+  }, [db]);
+
+  const switchDb = useCallback((path: string) => {
+    storeDbPath(path);
+    lastView = null;
+    setDb(null);
+    setError(null);
+    setDbPath(path);
+  }, []);
+
+  if (!dbPath || error || !db) {
+    return <Welcome dbPath={dbPath} error={error} onOpen={switchDb} />;
+  }
+
+  const account = view.kind === "account" ? accounts.find((a) => a.id === view.id) : undefined;
+  return (
+    <div className="shell">
+      <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} view={view} onSelect={setView} dbPath={dbPath}
+        onAddAccount={() => setAddingAccount(true)} />
+      <main className="main">
+        {view.kind === "account" && account && (
+          <Register db={db} account={account} accounts={accounts} version={version} onChanged={onChanged}
+            onOpenPortfolio={() => setView({ kind: "portfolio" })} />
+        )}
+        {view.kind === "bills" && (
+          <Bills db={db} dbPath={dbPath} version={version} accounts={accounts} onChanged={onChanged}
+            onOpenSettings={() => setView({ kind: "settings" })} />
+        )}
+        {view.kind === "upcoming" && <Upcoming db={db} version={version} accounts={accounts} onChanged={onChanged} />}
+        {view.kind === "home" && <Home db={db} version={version} accounts={accounts} onNavigate={setView} />}
+        {view.kind === "portfolio" && <Portfolio db={db} version={version} accounts={accounts} onChanged={onChanged} />}
+        {view.kind === "cashflow" && <CashFlow db={db} version={version} accounts={accounts} onChanged={onChanged} />}
+        {view.kind === "budget" && <Budget db={db} version={version} onChanged={onChanged} />}
+        {view.kind === "settings" && <Settings db={db} dbPath={dbPath} onSwitchDb={switchDb} />}
+        {view.kind === "categories" && (
+          <Categories db={db} version={version} onChanged={onChanged} onAnalyze={(id) => setView({ kind: "analytics", categoryId: id, nonce: Date.now() })} />
+        )}
+        {view.kind === "payees" && (
+          <Payees db={db} version={version} onChanged={onChanged}
+            onAnalyze={(p) => setView({ kind: "analytics", payee: p, nonce: Date.now() })} />
+        )}
+        {view.kind === "analytics" && (view.payee
+          ? <Analytics db={db} version={version} key={view.nonce} initialSelection={{ type: "payee", ...view.payee }} />
+          : <AnalyticsFor db={db} version={version} categoryId={view.categoryId} key={view.nonce} />)}
+      </main>
+      {addingAccount && (
+        <AccountDialog db={db} onClose={() => setAddingAccount(false)} onSaved={(id) => {
+          setAddingAccount(false);
+          onChanged();
+          setView({ kind: "account", id });
+        }} />
+      )}
+      {billsFound && autoEntered.length === 0 && (
+        <div className="toast" role="status">
+          <div className="toast-head">
+            <b>{t("Novi računi s maila: {n}", { n: billsFound.found })}</b>
+            <button className="link" onClick={() => setBillsFound(null)}>{t("Zatvori")}</button>
+          </div>
+          {billsFound.linked > 0 && <span className="muted">{t("Povezano s ponavljajućim stavkama: {n}", { n: billsFound.linked })}</span>}
+          <button className="link" onClick={() => { setView({ kind: "bills" }); setBillsFound(null); }}>{t("Pregledaj račune")}</button>
+        </div>
+      )}
+      {autoEntered.length > 0 && (
+        <div className="toast" role="status">
+          <div className="toast-head">
+            <b>{t("Automatski uneseno: {n}", { n: autoEntered.length })}</b>
+            <button className="link" onClick={() => setAutoEntered([])}>{t("Zatvori")}</button>
+          </div>
+          <div className="toast-list">
+            {autoEntered.map((d) => (
+              <div key={`${d.recurringId}-${d.instance}`} className="toast-row">
+                <span className="muted">{formatDate(d.dueDate)}</span>
+                <span className="ellipsis">{d.input.payeeName ?? "—"}</span>
+                <Amount cents={d.input.amount} />
+              </div>
+            ))}
+          </div>
+          <button className="link" onClick={() => { setView({ kind: "upcoming" }); setAutoEntered([]); }}>{t("Otvori Nadolazeće")}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Start screen when no database is open (first start, or the remembered file cannot be opened):
+ * open an existing database, create a new one, or (later) import a Microsoft Money file.
+ */
+function Welcome({ dbPath, error, onOpen }: { dbPath: string | null; error: string | null; onOpen: (path: string) => void }) {
+  const [pickError, setPickError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const recent = loadSettings().recentDbs.filter((p) => p !== dbPath);
+  const choose = async (create: boolean) => {
+    setPickError(null);
+    try {
+      const p = create ? await pickNewDbFile() : await pickDbFile();
+      if (p) onOpen(p);
+    } catch (e) {
+      setPickError(tError(e));
+    }
+  };
+  if (dbPath && !error) {
+    return <div className="welcome"><p className="muted">{t("Otvaram {path}…", { path: dbPath })}</p></div>;
+  }
+  return (
+    <div className="welcome">
+      <div className="welcome-card">
+        <h1>Money Assistant</h1>
+        {error
+          ? <p className="error">{t("Baza {path} ne može se otvoriti: {error}", { path: dbPath ?? "", error: tError(error) })}</p>
+          : <p className="muted">{t("Dobro došli! Za početak odaberi gdje su tvoji podaci.")}</p>}
+        {inTauri && importing ? (
+          <>
+            <h2 className="welcome-sub">{t("Uvoz iz Microsoft Money (.mny)")}</h2>
+            <MnyImport onOpen={onOpen} onCancel={() => setImporting(false)} />
+          </>
+        ) : inTauri ? (
+          <div className="welcome-options">
+            <button className="welcome-option" onClick={() => void choose(false)}>
+              <Icon name="database" size={22} />
+              <span><b>{t("Otvori postojeću bazu")}</b><span className="muted">{t("Datoteka .db s računa ili iz sigurnosne kopije")}</span></span>
+            </button>
+            <button className="welcome-option" onClick={() => void choose(true)}>
+              <Icon name="plus" size={22} />
+              <span><b>{t("Nova prazna baza")}</b><span className="muted">{t("Počinje s osnovnim kategorijama; račune dodaješ sam")}</span></span>
+            </button>
+            <button className="welcome-option" onClick={() => setImporting(true)}>
+              <Icon name="archive" size={22} />
+              <span><b>{t("Uvoz iz Microsoft Money (.mny)")}</b><span className="muted">{t("Prenosi račune, transakcije, ponavljajuće stavke, budžet i investicije u novu bazu")}</span></span>
+            </button>
+          </div>
+        ) : (
+          <p className="muted">{t("U pregledniku (razvojni način) baza se zadaje pri pokretanju razvojnog poslužitelja.")}</p>
+        )}
+        {recent.length > 0 && inTauri && !importing && (
+          <div className="welcome-recent">
+            <span className="muted">{t("Nedavno otvarane")}</span>
+            {recent.map((p) => <button key={p} className="link recent-db" title={p} onClick={() => onOpen(p)}>{p}</button>)}
+          </div>
+        )}
+        {pickError && <p className="error">{pickError}</p>}
+        <div className="welcome-lang">
+          {LANGUAGES.map((l) => (
+            <button key={l.id} className={"link" + (getLang() === l.id ? " current" : "")} onClick={() => setLang(l.id)}>{l.label}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Opens analytics, preselecting a category (with its name and level) when one is given. */
+function AnalyticsFor({ db, version, categoryId }: { db: Db; version: number; categoryId?: string }) {
+  const [sel, setSel] = useState<import("./views/Analytics.tsx").AnalyticsSelection | null | undefined>(categoryId ? undefined : null);
+  useEffect(() => {
+    if (!categoryId) return;
+    listCategoryTree(db).then((tree) => {
+      const n = tree.find((c) => c.id === categoryId);
+      setSel(n ? { type: "category", id: n.id, name: n.name, depth: n.depth === 2 ? 2 : 1 } : null);
+    });
+  }, [db, categoryId]);
+  if (sel === undefined) return null;
+  return <Analytics db={db} version={version} initialSelection={sel} />;
+}

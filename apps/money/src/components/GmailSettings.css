@@ -1,0 +1,14 @@
+/* Settings card "Računi iz Gmaila" (GmailSettings.tsx). */
+.gmail-labels { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 30px; }
+.gmail-label {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid var(--border-strong); border-radius: 7px; padding: 2px 3px 2px 9px; color: var(--text);
+}
+.gmail-label.unknown { border-color: var(--warn); color: var(--warn); }
+.gmail-label .mini { padding: 0 6px; }
+.gmail-label-edit .cell { width: 180px; }
+.gmail-new .cell { width: 220px; }
+.gmail-scan { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gmail-bills { display: grid; grid-template-columns: auto minmax(0, 1.4fr) auto auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; }
+.gmail-bills .badge { margin-left: 6px; }
+.gmail-bill { display: contents; }

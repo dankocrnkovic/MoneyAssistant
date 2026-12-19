@@ -1,0 +1,40 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "money-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "money",
+        "dev"
+      ],
+      "port": 1420
+    },
+    {
+      "name": "money-web-test",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "money",
+        "dev:test"
+      ],
+      "port": 1420
+    },
+    {
+      "name": "money-web-test-alt",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "money",
+        "exec",
+        "vite",
+        "--mode",
+        "test",
+        "--port",
+        "1430"
+      ],
+      "port": 1430
+    }
+  ]
+}
