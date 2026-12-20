@@ -1,4 +1,4 @@
-# Builds the Windows installers and the macOS app (Apple silicon) and attaches them to a GitHub
+# Builds the Windows installer and the macOS app (Apple silicon) and attaches them to a GitHub
 # Release (as a draft to review).
 #
 # Start it by pushing a tag that matches the version in apps/money/src-tauri/tauri.conf.json:
@@ -27,7 +27,6 @@ name: Release
 on:
   push:
     tags: ['v*']
-    branches: ['macos']  # TEMPORARY: trial runs (no release) while testing; remove before merging
   workflow_dispatch:
     inputs:
       draft:

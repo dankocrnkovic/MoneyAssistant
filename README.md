@@ -119,7 +119,7 @@ The database is not part of the installation, so uninstalling or upgrading never
 
 ### Releases
 
-`.github/workflows/release.yml` builds the Windows installers and the macOS app on GitHub Actions, side by side (a Windows and a macOS runner). Each build makes the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`). A last job attaches the files to a **draft** release:
+`.github/workflows/release.yml` builds the Windows installer and the macOS app on GitHub Actions, side by side (a Windows and a macOS runner). Each build makes the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`). A last job attaches the files to a **draft** release:
 
 - Windows: `MoneyAssistant_<version>_x64-setup.exe`, for the first install and for updates;
 - macOS: `MoneyAssistant_<version>_aarch64.dmg` for the first install, and `MoneyAssistant_<version>_aarch64.app.tar.gz` for updates;
