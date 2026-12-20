@@ -119,12 +119,21 @@ pub fn sync_temp_path(app: tauri::AppHandle, name: String) -> Result<String, Str
 #[tauri::command]
 pub fn sync_device_name() -> String {
     #[cfg(target_os = "android")]
-    for prop in ["ro.product.marketname", "ro.product.vendor.marketname", "ro.product.model"] {
-        if let Ok(out) = std::process::Command::new("getprop").arg(prop).output() {
-            let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !name.is_empty() {
-                return name;
-            }
+    {
+        let prop = |name: &str| {
+            std::process::Command::new("getprop").arg(name).output().ok()
+                .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
+        // A market name ("Galaxy S23") where the phone has one, else maker and model ("Samsung SM-S911B").
+        if let Some(name) = prop("ro.product.marketname").or_else(|| prop("ro.product.vendor.marketname")) {
+            return name;
+        }
+        if let Some(model) = prop("ro.product.model") {
+            let maker = prop("ro.product.manufacturer").unwrap_or_default();
+            let mut chars = maker.chars();
+            let maker = chars.next().map(|c| c.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default();
+            return if maker.is_empty() || model.to_lowercase().starts_with(&maker.to_lowercase()) { model } else { format!("{maker} {model}") };
         }
     }
     std::env::var("COMPUTERNAME")
