@@ -12,7 +12,7 @@ import { DeleteAccountDialog } from "./components/DeleteAccountDialog.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { MnyImport } from "./components/MnyImport.tsx";
 import { backupDatabase, loadSettings, rememberDb } from "./settings.ts";
-import { startAutoSync, syncFolder, syncNow } from "./sync.ts";
+import { joinOneDrive, startAutoSync, syncFolder, syncNow } from "./sync.ts";
 import { starterCategories } from "./starter.ts";
 import { scanOnStartup } from "./bills/scan.ts";
 import { Bills } from "./views/Bills.tsx";
@@ -303,6 +303,7 @@ export default function App() {
 function Welcome({ dbPath, error, onOpen }: { dbPath: string | null; error: string | null; onOpen: (path: string) => void }) {
   const [pickError, setPickError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [joining, setJoining] = useState(false);
   const recent = loadSettings().recentDbs.filter((p) => p !== dbPath);
   const choose = async (create: boolean) => {
     setPickError(null);
@@ -312,6 +313,18 @@ function Welcome({ dbPath, error, onOpen }: { dbPath: string | null; error: stri
       if (p) onOpen(p);
     } catch (e) {
       setPickError(tError(e));
+    }
+  };
+  // Android: the database from the computer, through the sync folder in OneDrive.
+  const joinCloud = async () => {
+    setPickError(null);
+    setJoining(true);
+    try {
+      onOpen(await joinOneDrive());
+    } catch (e) {
+      setPickError(tError(e));
+    } finally {
+      setJoining(false);
     }
   };
   if (dbPath && !error) {
@@ -331,9 +344,13 @@ function Welcome({ dbPath, error, onOpen }: { dbPath: string | null; error: stri
           </>
         ) : onAndroid ? (
           <div className="welcome-options">
+            <button className="welcome-option" disabled={joining} onClick={() => void joinCloud()}>
+              <Icon name="database" size={22} />
+              <span><b>{joining ? t("Preuzimam…") : t("Baza s računala preko OneDrivea")}</b><span className="muted">{t("Prijava u Microsoft, zatim kopija baze iz mape Apps/Money Assistant; dalje se promjene sinkroniziraju")}</span></span>
+            </button>
             <button className="welcome-option" onClick={() => void choose(true)}>
               <Icon name="plus" size={22} />
-              <span><b>{t("Nova baza na ovom uređaju")}</b><span className="muted">{t("U mapi aplikacije, s osnovnim kategorijama; uvoz kopije baze s računala dolazi uskoro")}</span></span>
+              <span><b>{t("Nova baza na ovom uređaju")}</b><span className="muted">{t("U mapi aplikacije, s osnovnim kategorijama, bez veze s računalom")}</span></span>
             </button>
           </div>
         ) : inTauri ? (

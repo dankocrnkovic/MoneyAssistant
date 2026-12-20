@@ -44,6 +44,9 @@ android {
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
+            // MSAL's redirect for this signing key (base64 SHA-1 of the debug certificate on
+            // the build computer); must match res/raw/msal_config.json and the app registration.
+            manifestPlaceholders["msalSignatureHash"] = "7NqDovz9pCrZCdpByCuYCCwukNI="
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
@@ -56,6 +59,8 @@ android {
         }
         getByName("release") {
             signingConfigs.findByName("release")?.let { signingConfig = it }
+            // The release key's certificate (docs/07-android.md, OneDrive).
+            manifestPlaceholders["msalSignatureHash"] = "TF0GTTiJ8FAwB0lpxnifdGDWQQI="
             optimization {
                enable = true
             }
@@ -92,6 +97,8 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    // Sign-in to OneDrive (MsalPlugin.kt).
+    implementation("com.microsoft.identity.client:msal:8.7.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

@@ -136,8 +136,8 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           )}
         </div>
 
-        {/* Desktop only for now: sync through a folder on disk; Android gets OneDrive (phase 2b). */}
-        {inTauri && !onAndroid && <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} />}
+        {/* The desktop syncs through a folder on disk, Android through the same folder in OneDrive. */}
+        {inTauri && <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} />}
 
         {!onAndroid && <div className="card">
           <h2>{t("Sigurnosna kopija")}</h2>

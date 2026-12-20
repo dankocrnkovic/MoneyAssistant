@@ -13,6 +13,9 @@ mod links;
 #[cfg(desktop)]
 mod mny;
 mod ocr;
+// The sync folder in OneDrive through Microsoft Graph (Android; the desktop uses the folder on disk).
+#[cfg(any(target_os = "android", test))]
+mod onedrive;
 mod prefs;
 mod quotes;
 mod sync;
@@ -28,7 +31,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(apk_update::init());
+    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init());
     builder
         .invoke_handler(tauri::generate_handler![
             batch::db_batch, quotes::http_get, backup::prune_backups,
@@ -70,6 +73,24 @@ pub fn run() {
             apk_update::apk_update_check,
             #[cfg(target_os = "android")]
             apk_update::apk_update_install,
+            #[cfg(target_os = "android")]
+            onedrive::onedrive_list,
+            #[cfg(target_os = "android")]
+            onedrive::onedrive_read_text,
+            #[cfg(target_os = "android")]
+            onedrive::onedrive_write_text,
+            #[cfg(target_os = "android")]
+            onedrive::onedrive_remove,
+            #[cfg(target_os = "android")]
+            onedrive::onedrive_put_file,
+            #[cfg(target_os = "android")]
+            onedrive::onedrive_get_file,
+            #[cfg(target_os = "android")]
+            onedrive::onedrive_account,
+            #[cfg(target_os = "android")]
+            onedrive::onedrive_sign_in,
+            #[cfg(target_os = "android")]
+            onedrive::onedrive_sign_out,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
