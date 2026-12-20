@@ -537,10 +537,23 @@ button.home-list-row:hover { background: var(--row-hover); }
 .banner-actions { display: flex; gap: 8px; }
 
 /* ---------- portfolio ---------- */
+/* Columns shrink with the card; a narrow card (small window, menu open) drops the Share column. */
+.card:has(.pf-cols) { container-type: inline-size; }
 .pf-cols {
   display: grid;
-  grid-template-columns: minmax(190px, 1.6fr) 96px 116px 150px 116px 150px 100px 104px;
+  grid-template-columns:
+    minmax(150px, 1.6fr) minmax(60px, 0.6fr) minmax(84px, 0.8fr) minmax(104px, 1fr)
+    minmax(92px, 0.9fr) minmax(118px, 1.1fr) minmax(84px, 0.8fr) 104px;
   gap: 10px; align-items: center;
+}
+.pf-cols > * { min-width: 0; }
+@container (max-width: 940px) {
+  .pf-cols {
+    grid-template-columns:
+      minmax(130px, 1.6fr) minmax(56px, 0.6fr) minmax(80px, 0.8fr) minmax(100px, 1fr)
+      minmax(88px, 0.9fr) minmax(112px, 1.1fr) 104px;
+  }
+  .pf-cols > :nth-child(7) { display: none; }
 }
 .pf-cols.line { min-height: 38px; border-bottom: 1px solid var(--border); cursor: pointer; }
 .pf-cols.grid-head, .pf-cols.line { margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; }
@@ -734,3 +747,5 @@ button.home-list-row:hover { background: var(--row-hover); }
   margin: 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font: inherit; font-size: 13px;
   color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
 }
+/* Portfolio: price in EUR, with the quote in its own currency and its date below. */
+.price-cell { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }

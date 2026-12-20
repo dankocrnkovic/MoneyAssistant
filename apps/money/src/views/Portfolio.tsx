@@ -189,7 +189,16 @@ export function Portfolio({ db, version, accounts, onChanged }: Props) {
                     <span className="num">{qtyFmt.format(h.quantity)}</span>
                     <span className="num" title={h.avgPrice !== null ? `${priceFmt.format(h.avgPrice)} €` : undefined}>{h.avgPrice !== null ? `${showPrice(h.avgPrice)} €` : "—"}</span>
                     <span className="num" title={h.price !== null ? `${priceFmt.format(h.price)} €${h.quote !== null ? ` = ${priceFmt.format(h.quote)} ${h.quoteCurrency}` : ""} · ${h.priceSource ?? ""}` : undefined}>
-                      {h.price !== null ? <>{showPrice(h.price)} €<span className="muted small-note"> {formatDate(h.priceDate!)}</span></> : "—"}
+                      {h.price !== null ? (
+                        // EUR for the totals; below it the quote in its own currency (e.g. USD) and its date.
+                        <span className="price-cell">
+                          <span>{showPrice(h.price)} €</span>
+                          <span className="muted small-note">
+                            {h.quote !== null && h.quoteCurrency && h.quoteCurrency !== "EUR" ? `${showPrice(h.quote)} ${h.quoteCurrency} · ` : ""}
+                            {formatDate(h.priceDate!)}
+                          </span>
+                        </span>
+                      ) : "—"}
                     </span>
                     <span className="num">{h.value !== null ? <b>{euro(h.value)}</b> : "—"}</span>
                     <span className="num">{h.gain !== null ? <><Amount cents={h.gain} /> <span className={"small-note " + (h.gain < 0 ? "amt neg" : "amt pos")}>{pct(h.gain, h.costBasis)}</span></> : "—"}</span>
