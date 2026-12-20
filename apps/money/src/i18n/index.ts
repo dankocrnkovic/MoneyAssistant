@@ -26,6 +26,11 @@ function initial(): Lang {
 }
 
 let current: Lang = initial();
+/** Called after the language is stored (main.tsx: copies the settings to the settings file). */
+let onLangSaved: (() => void) | null = null;
+export const setOnLangSaved = (fn: () => void): void => {
+  onLangSaved = fn;
+};
 const listeners = new Set<(l: Lang) => void>();
 
 export const getLang = (): Lang => current;
@@ -34,6 +39,7 @@ export function setLang(lang: Lang): void {
   current = lang;
   try {
     globalThis.localStorage?.setItem(KEY, lang);
+    onLangSaved?.();
   } catch {
     /* ignore */
   }

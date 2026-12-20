@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Db } from "@money/db";
 import { inTauri } from "./db.ts";
+import { savePrefs } from "./prefs.ts";
 
 /**
  * Settings of this installation (not of the database): kept in the app's local storage, so a
@@ -31,6 +32,7 @@ export function loadSettings(): AppSettings {
 export function saveSettings(patch: Partial<AppSettings>): AppSettings {
   const next = { ...loadSettings(), ...patch };
   localStorage.setItem(KEY, JSON.stringify(next));
+  savePrefs();
   return next;
 }
 

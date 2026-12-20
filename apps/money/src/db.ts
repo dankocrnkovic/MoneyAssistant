@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Db, SqlValue, Statement } from "@money/db";
 import { t } from "./i18n/index.ts";
+import { savePrefs } from "./prefs.ts";
 
 /**
  * One connection pool per database file for the whole session. Loading the same file a second
@@ -69,6 +70,7 @@ export function storedDbPath(): string | null {
 export function storeDbPath(path: string | null): void {
   if (path) localStorage.setItem(DB_PATH_KEY, path);
   else localStorage.removeItem(DB_PATH_KEY);
+  savePrefs();
 }
 
 export async function pickDbFile(): Promise<string | null> {
