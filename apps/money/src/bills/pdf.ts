@@ -1,7 +1,6 @@
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { readBarcodes } from "./zxing.ts";
-import { decodeHub3Bytes, parseHub3 } from "@money/core";
+import { hub3Slips } from "./slips.ts";
 import { joinTextItems } from "./text.ts";
 
 /**
@@ -76,10 +75,5 @@ async function barcodesOnPage(page: Page): Promise<string[]> {
   await page.render({ canvas, viewport }).promise;
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
   canvas.width = canvas.height = 0;
-  const results = await readBarcodes(image, { formats: ["PDF417"], tryHarder: true, maxNumberOfSymbols: 8 });
-  return results
-    .sort((a, b) => a.position.topLeft.y - b.position.topLeft.y)
-    // The bytes, not r.text: zxing guesses a charset, HUB3 prescribes UTF-8.
-    .map((r) => (r.bytes.length ? decodeHub3Bytes(r.bytes) : r.text))
-    .filter((text) => parseHub3(text) !== null);
+  return hub3Slips(image);
 }

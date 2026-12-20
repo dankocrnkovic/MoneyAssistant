@@ -8,7 +8,7 @@ import { t, tc, tError, textLocale } from "../i18n/index.ts";
 import { Amount, formatDate } from "../format.tsx";
 import { inTauri } from "../db.ts";
 import { RowActions } from "../components/RowMenu.tsx";
-import { gmailStatus, loadGmailSettings, openBillPdf, pickBillPdfs } from "../gmail.ts";
+import { gmailStatus, isBillImage, loadGmailSettings, openBillPdf, pickBillFiles } from "../gmail.ts";
 import { importBillBlobs, importBillPaths, LAST_SCAN_KEY, scanGmailBills, type ImportSummary } from "../bills/scan.ts";
 import { EnterBillDialog, LinkBillDialog } from "../components/BillDialogs.tsx";
 import "./Bills.css";
@@ -85,7 +85,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
       setError(tError(e));
     }
   };
-  // ---------- PDFs added by hand: file dialog or drag and drop, several at once ----------
+  // ---------- Bills added by hand (PDFs, photos): file dialog or drag and drop, several at once ----------
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -115,7 +115,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
   };
   const addFiles = async () => {
     if (!inTauri) return fileInput.current?.click();
-    const paths = await pickBillPdfs();
+    const paths = await pickBillFiles();
     if (paths.length) await importing(() => importBillPaths(db, dbPath, paths));
   };
 
@@ -196,7 +196,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
     }
   };
   const pdf = (b: InboxBill) => inTauri && b.filePath
-    ? { label: t("Otvori PDF"), onClick: () => void openBillPdf(dbPath, b.filePath!).catch((e) => setError(tError(e))) }
+    ? { label: isBillImage(b.filePath) ? t("Otvori fotografiju") : t("Otvori PDF"), onClick: () => void openBillPdf(dbPath, b.filePath!).catch((e) => setError(tError(e))) }
     : null;
 
   return (
@@ -206,10 +206,10 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
     }} onDrop={onDrop}>
       {dragging && (
         <div className="bills-drop" aria-hidden>
-          <div>{t("Ispusti PDF račune ovdje")}</div>
+          <div>{t("Ispusti račune ovdje (PDF ili fotografije)")}</div>
         </div>
       )}
-      <input ref={fileInput} type="file" accept="application/pdf,.pdf" multiple hidden
+      <input ref={fileInput} type="file" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
@@ -219,14 +219,14 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
         <div>
           <h1>{t("Pristigli računi")}</h1>
           <div className="sub">
-            {t("Računi iz Gmaila i dodani PDF-ovi")}
+            {t("Računi iz Gmaila, dodani PDF-ovi i fotografije")}
             {last && <> · {t("Zadnja provjera: {time}", { time: timeFmt.format(new Date(last)) })}</>}
           </div>
         </div>
         <div className="header-right">
           <button className="btn" disabled={busy} onClick={() => void addFiles()}
-            title={t("Odaberi jedan ili više PDF računa, ili ih povuci i ispusti na ovaj ekran.")}>
-            {t("Dodaj PDF…")}
+            title={t("Odaberi PDF račune ili fotografije papirnatih računa (JPG, PNG), ili ih povuci i ispusti na ovaj ekran.")}>
+            {t("Dodaj račun…")}
           </button>
           {gmailReady ? (
             <button className="btn primary" disabled={busy} onClick={() => void scan()}>
@@ -251,7 +251,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
         {bills && shown.length === 0 && (
           <p className="muted bills-empty">
             {filter === "open"
-              ? t("Nema računa koji čekaju. Novi računi iz Gmaila pojavit će se ovdje; PDF račune možeš i povući na ovaj ekran.")
+              ? t("Nema računa koji čekaju. Novi računi iz Gmaila pojavit će se ovdje; PDF račune i fotografije računa možeš i povući na ovaj ekran.")
               : t("Nema računa.")}
           </p>
         )}

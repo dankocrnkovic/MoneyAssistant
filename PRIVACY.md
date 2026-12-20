@@ -37,6 +37,10 @@ The app connects directly from your computer to Google (`oauth2.googleapis.com` 
 
 You can disconnect Gmail at any time in the app (*Settings → Bills from Gmail → Disconnect Gmail*). This revokes the token at Google and deletes it from your computer. You can also remove access in your [Google account](https://myaccount.google.com/connections). Bills already saved stay in your database until you delete them.
 
+## Bills you add yourself (PDFs and photos)
+
+You can add bills by hand: PDF files, or photos of paper bills (JPG, PNG, WebP). They are read entirely on your computer. The payment barcode is read inside the app. The text of a photo, such as the due date, is read with the text recognition built into Windows (Windows OCR), which works offline. The file is copied into the `bills/` folder next to your database. Nothing is uploaded anywhere.
+
 ## Other online services
 
 The app connects to the internet only for the following, and only directly from your computer:

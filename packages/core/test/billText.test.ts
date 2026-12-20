@@ -54,4 +54,16 @@ describe("dueDateNear", () => {
     expect(dueDateNear(text, null)).toBeNull();
     expect(dueDateNear("Rata za 12.2026. bez roka", "Rata za 12.2026.")).toBeNull();
   });
+  it("finds it in the OCR of a photo: other punctuation, lost letters, a description cut at 35 characters", () => {
+    // Two slips photographed together, as Windows OCR reads them (made-up building and amounts).
+    const ocr = [
+      "PRIMATELJ (nazivhrne i adresa):", "Pričuva za 11/2026 4 20 EUR", "HR00", "latiti do: 20.12.2026",
+      "Prilikom plaćanja molimo obratite pozornost", "Pričuva za 12/2026 - 4 20 EUR", "OTHR", "20.01.2027",
+      "Pričuva za 11/2026 - 4,20 EF.,", "20.12.2026",
+    ].join("\n");
+    // In the barcode: "Pričuva za 11/2026 - 4,20 EUR, platiti do: 20.12.2026" cut to 35 characters.
+    expect(dueDateNear(ocr, "Pričuva za 11/2026 - 4,20 EUR, plat")).toBe("2026-12-20");
+    expect(dueDateNear(ocr, "Pričuva za 12/2026 - 4,20 EUR, plat")).toBe("2027-01-20");
+    expect(dueDateNear(ocr, "Pričuva za 10/2026 - 4,20 EUR, plat")).toBeNull();
+  });
 });

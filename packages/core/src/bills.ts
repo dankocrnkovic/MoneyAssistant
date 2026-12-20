@@ -39,14 +39,27 @@ export function senderMatches(from: string | null, key: string | null): boolean 
 
 /**
  * The constant part of a reference number ("poziv na broj"), learned from the references of
- * bills linked to one item: the leading dash-separated groups they all share. A single
- * reference gives its first group when it has several (the rest usually numbers the bill);
- * null when nothing is shared, so the rule does not use the reference.
+ * bills linked to one item, as dash-separated groups:
+ * - several references with the same groups: the groups they share, "*" for those that differ
+ *   ("2611-3-1234", "2612-3-1234" → "*-3-1234"); trailing "*" are dropped, so a shared start is
+ *   a plain prefix ("100-77-2611", "100-77-2612" → "100-77");
+ * - a single reference: its groups after a leading period ("2611-3-1234" → "*-3-1234", where 2611
+ *   is November 2026), else its first group when it has several (the rest usually numbers the bill);
+ * - null when nothing is shared, so the rule does not use the reference.
  */
 export function referencePrefix(references: readonly string[]): string | null {
   const groups = references.map((r) => r.trim()).filter(Boolean).map((r) => r.split("-"));
   if (!groups.length) return null;
-  if (groups.length === 1) return groups[0].length > 1 ? groups[0][0] : null;
+  if (groups.length === 1) {
+    const [g] = groups;
+    if (g.length > 1 && isPeriod(g[0])) return ["*", ...g.slice(1)].join("-");
+    return g.length > 1 ? g[0] : null;
+  }
+  if (groups.every((g) => g.length === groups[0].length)) {
+    const shared = groups[0].map((x, i) => (groups.every((g) => g[i] === x) ? x : "*"));
+    while (shared.at(-1) === "*") shared.pop();
+    return shared.length ? shared.join("-") : null;
+  }
   const shared: string[] = [];
   for (let i = 0; ; i++) {
     const g = groups[0][i];
@@ -56,10 +69,24 @@ export function referencePrefix(references: readonly string[]): string | null {
   return shared.length ? shared.join("-") : null;
 }
 
-/** True when the reference starts with the prefix as whole groups ("12-3" matches "12-3-9", not "12-34"). */
+/** A group that names a billing period and so changes from bill to bill: YYMM, YYYYMM or a year. */
+function isPeriod(group: string): boolean {
+  return /^(2\d|3\d|4\d)(0[1-9]|1[0-2])$/.test(group) || /^20\d\d(0[1-9]|1[0-2])$/.test(group) || /^20[2-4]\d$/.test(group);
+}
+
+/**
+ * True when the reference fits the learned constant part: a prefix of whole groups ("12-3"
+ * matches "12-3-9", not "12-34"), or with "*" groups the same number of groups, equal where the
+ * pattern is not "*" ("*-3-1234" matches "2612-3-1234").
+ */
 export function referenceMatches(reference: string | null, prefix: string | null): boolean {
   if (!reference || !prefix) return false;
   const r = reference.trim();
+  if (prefix.includes("*")) {
+    const want = prefix.split("-");
+    const have = r.split("-");
+    return have.length >= want.length && want.every((w, i) => w === "*" || w === have[i]);
+  }
   return r === prefix || r.startsWith(`${prefix}-`);
 }
 

@@ -103,10 +103,48 @@ export function dueDateNear(raw: string, description: string | null): IsoDate | 
   if (!anchor) return null;
   const text = normalize(raw);
   const i = text.toLowerCase().indexOf(normalize(anchor).toLowerCase());
-  if (i < 0) return null;
-  const after = text.slice(i + anchor.length, i + anchor.length + 120);
-  const m = afterLabel(after, DUE_LABELS, DATE, 40);
-  return m ? isoDate(m) : null;
+  if (i >= 0) {
+    const after = text.slice(i + anchor.length, i + anchor.length + 120);
+    const m = afterLabel(after, DUE_LABELS, DATE, 40);
+    if (m) return isoDate(m);
+  }
+  return dueDateNearLoose(raw, anchor);
+}
+
+/** HUB3 limits the description to 35 characters, so a longer one was cut, often mid-word. */
+const HUB3_DESCRIPTION_MAX = 35;
+
+/**
+ * dueDateNear for text from OCR (photos of paper slips): spaces and punctuation come out
+ * differently ("5 70 EUR" for "5,70 EUR"), labels lose letters ("latiti do"), and a description
+ * cut by the barcode ends in a broken word. Compares letters and digits only, without the cut
+ * last word, and takes the first date after the description when no label is recognized.
+ */
+function dueDateNearLoose(raw: string, anchor: string): IsoDate | null {
+  const words = anchor.split(/\s+/);
+  if (anchor.length >= HUB3_DESCRIPTION_MAX && words.length > 2) words.pop();
+  const key = skeleton(words.join(" ")).chars;
+  if (key.length < 8) return null;
+  const text = skeleton(raw);
+  for (let i = text.chars.indexOf(key); i >= 0; i = text.chars.indexOf(key, i + 1)) {
+    const end = text.at[i + key.length - 1] + 1;
+    const after = raw.slice(end, end + 120);
+    const m = afterLabel(after, DUE_LABELS, DATE, 40) ?? DATE.exec(after.slice(0, 60));
+    const iso = m ? isoDate(m) : null;
+    if (iso) return iso;
+  }
+  return null;
+}
+
+/** Letters and digits of `text` in lower case, and where in `text` each one is. */
+function skeleton(text: string): { chars: string; at: number[] } {
+  let chars = "";
+  const at: number[] = [];
+  for (const m of text.matchAll(/[\p{L}\p{N}]/gu)) {
+    chars += m[0].toLowerCase();
+    at.push(m.index);
+  }
+  return { chars, at };
 }
 
 function isoDate(m: RegExpExecArray): IsoDate | null {

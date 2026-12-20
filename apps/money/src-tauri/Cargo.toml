@@ -40,6 +40,19 @@ getrandom = "0.3"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
+# Text of bill photos with the OCR built into Windows (src/ocr.rs); same windows crate as Tauri.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Foundation_Collections",
+  "Globalization",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Storage",
+  "Storage_Streams",
+  "Win32_System_Com",
+] }
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

@@ -2,6 +2,7 @@ mod backup;
 mod batch;
 mod gmail;
 mod mny;
+mod ocr;
 mod quotes;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -28,6 +29,7 @@ pub fn run() {
             gmail::bill_pdf,
             gmail::bill_open,
             gmail::bill_import,
+            ocr::bill_ocr,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

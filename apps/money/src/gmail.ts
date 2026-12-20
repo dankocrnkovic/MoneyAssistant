@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri } from "./db.ts";
+import { t } from "./i18n/index.ts";
 
 /**
  * Gmail for bills (docs/05-pametni-racuni.md): thin wrappers over the Rust commands in
@@ -117,12 +118,20 @@ export async function billPdf(dbPath: string, path: string): Promise<Uint8Array>
   return new Uint8Array(await invoke<ArrayBuffer>("bill_pdf", { dbPath, path }));
 }
 
-/** Opens a saved bill PDF in the system's PDF viewer. */
+/**
+ * Text of a saved bill photo by the OCR built into Windows (src-tauri/src/ocr.rs), lines joined
+ * with "\n"; null where the system has none.
+ */
+export function billOcr(dbPath: string, path: string): Promise<string | null> {
+  return invoke<string | null>("bill_ocr", { dbPath, path });
+}
+
+/** Opens a saved bill file (PDF or photo) in the system's viewer for it. */
 export function openBillPdf(dbPath: string, path: string): Promise<void> {
   return invoke<void>("bill_open", { dbPath, path });
 }
 
-/** A PDF the user added by hand (drag and drop, file dialog), as bill_import saved it. */
+/** A bill the user added by hand (PDF or photo; drag and drop, file dialog), as bill_import saved it. */
 export interface ImportedFile {
   fileName: string;
   /** The saved copy under bills/, when the file was taken. */
@@ -133,14 +142,26 @@ export interface ImportedFile {
   error: string | null;
 }
 
-/** Copies PDF files (by path) into bills/ next to the database, for reading as bills. */
+/** Copies bill files (PDFs and photos, by path) into bills/ next to the database, for reading as bills. */
 export function importBillFiles(dbPath: string, paths: readonly string[]): Promise<ImportedFile[]> {
   return invoke<ImportedFile[]>("bill_import", { dbPath, paths: [...paths] });
 }
 
-/** The system file dialog for picking one or more PDF bills; empty when cancelled. */
-export async function pickBillPdfs(): Promise<string[]> {
+/** Kinds of bill files the app reads: PDFs, and photos of paper bills as phone cameras save them. */
+export const BILL_FILE_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "webp"];
+
+/** Whether a bill file is a photo (by its name), not a PDF. */
+export function isBillImage(name: string): boolean {
+  return /\.(jpe?g|png|webp)$/i.test(name);
+}
+
+/** The system file dialog for picking one or more bills (PDFs, photos); empty when cancelled. */
+export async function pickBillFiles(): Promise<string[]> {
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const picked = await open({ multiple: true, directory: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+  const picked = await open({
+    multiple: true,
+    directory: false,
+    filters: [{ name: t("Računi (PDF, fotografije)"), extensions: BILL_FILE_EXTENSIONS }],
+  });
   return picked === null ? [] : Array.isArray(picked) ? picked : [picked];
 }

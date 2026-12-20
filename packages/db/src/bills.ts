@@ -157,28 +157,63 @@ export async function setBillVariableLine(db: Db, recurringId: string, line: num
   await db.execute("UPDATE bill_rule SET variable_line = ? WHERE recurring_id = ?", [line, recurringId]);
 }
 
+/** A free instance of a recurring item and its date. */
+export interface FreeInstance {
+  instance: number;
+  date: IsoDate;
+}
+
 /**
- * The first instance of a recurring item, from its next one on, that no bill is linked to yet,
- * or null when the item has no such instance (finished, or past its end).
+ * Instances of a recurring item, from its next one on, that no bill is linked to yet, with their
+ * dates: at most `count`, fewer when the item ends (none when it is finished).
  */
-export async function nextFreeInstance(db: Db, recurringId: string, exceptBillId: string | null = null): Promise<number | null> {
+async function freeInstances(db: Db, recurringId: string, exceptBillId: string | null, count: number): Promise<FreeInstance[]> {
   const [r] = await db.select<{
     frequency: Frequency; interval: number; anchor_date: string; anchor_instance: number; next_instance: number;
     end_date: string | null; max_count: number | null; finished: number;
   }>(`SELECT frequency, interval, anchor_date, anchor_instance, next_instance, end_date, max_count, finished
         FROM recurring WHERE id = ?`, [recurringId]);
-  if (!r || r.finished) return null;
+  if (!r || r.finished) return [];
   const taken = new Set((await db.select<{ instance: number }>(
     `SELECT instance FROM inbox_bill
       WHERE recurring_id = ? AND status IN ('linked','entered') AND instance >= ? AND id IS NOT ?`,
     [recurringId, r.next_instance, exceptBillId])).map((x) => x.instance));
-  let n = r.next_instance;
-  while (taken.has(n)) n++;
-  const due = nextDue({
-    frequency: r.frequency, interval: r.interval, anchorDate: r.anchor_date, anchorInstance: r.anchor_instance,
-    nextInstance: n, endDate: r.end_date, maxCount: r.max_count,
-  });
-  return due === null ? null : n;
+  const free: FreeInstance[] = [];
+  for (let n = r.next_instance; free.length < count; n++) {
+    if (taken.has(n)) continue;
+    const date = nextDue({
+      frequency: r.frequency, interval: r.interval, anchorDate: r.anchor_date, anchorInstance: r.anchor_instance,
+      nextInstance: n, endDate: r.end_date, maxCount: r.max_count,
+    });
+    if (date === null) break;
+    free.push({ instance: n, date });
+  }
+  return free;
+}
+
+/**
+ * The first instance of a recurring item, from its next one on, that no bill is linked to yet,
+ * or null when the item has no such instance (finished, or past its end).
+ */
+export async function nextFreeInstance(db: Db, recurringId: string, exceptBillId: string | null = null): Promise<number | null> {
+  return (await freeInstances(db, recurringId, exceptBillId, 1))[0]?.instance ?? null;
+}
+
+/** How far ahead a bill's due date is matched to an item's instances (two years of a monthly item). */
+const INSTANCES_AHEAD = 24;
+
+/**
+ * The instance a bill takes when linked to a recurring item: the free one whose date is nearest
+ * the bill's due date (the earlier on a tie), so the bills for November and December land on
+ * November and December whichever is linked first. Without a due date, the first free one.
+ */
+export async function instanceForBill(
+  db: Db, recurringId: string, bill: { id: string; dueDate: IsoDate | null },
+): Promise<FreeInstance | null> {
+  const free = await freeInstances(db, recurringId, bill.id, bill.dueDate ? INSTANCES_AHEAD : 1);
+  if (!bill.dueDate || free.length < 2) return free[0] ?? null;
+  const days = (d: IsoDate) => Math.abs(Date.parse(d) - Date.parse(bill.dueDate!));
+  return free.reduce((best, f) => (days(f.date) < days(best.date) ? f : best));
 }
 
 /**
@@ -224,13 +259,37 @@ export async function linkBill(db: Db, billId: string, recurringId: string): Pro
   const bill = await getInboxBill(db, billId);
   if (!bill) throw new Error("Račun više ne postoji.");
   if (bill.status === "entered") throw new Error("Račun je već unesen.");
-  const instance = await nextFreeInstance(db, recurringId, billId);
-  if (instance === null) throw new Error("Ponavljajuća stavka nema više pojava za ovaj račun.");
+  const free = await instanceForBill(db, recurringId, bill);
+  if (free === null) throw new Error("Ponavljajuća stavka nema više pojava za ovaj račun.");
 
   await db.batch([
-    { sql: "UPDATE inbox_bill SET status = 'linked', recurring_id = ?, instance = ? WHERE id = ?", params: [recurringId, instance, billId] },
+    { sql: "UPDATE inbox_bill SET status = 'linked', recurring_id = ?, instance = ? WHERE id = ?", params: [recurringId, free.instance, billId] },
+    ...(await inDueOrder(db, recurringId, { id: billId, instance: free.instance, dueDate: bill.dueDate })),
     ...(await learnRule(db, bill, recurringId)),
   ]);
+}
+
+/**
+ * Statements that keep an item's linked bills in the order of their due dates: the instances they
+ * hold, given out again from the earliest due date on. Bills without a due date keep theirs.
+ */
+async function inDueOrder(
+  db: Db, recurringId: string, linking: { id: string; instance: number; dueDate: IsoDate | null },
+): Promise<Statement[]> {
+  const others = await db.select<{ id: string; instance: number; due_date: string | null }>(
+    `SELECT b.id, b.instance, b.due_date FROM inbox_bill b JOIN recurring r ON r.id = b.recurring_id
+      WHERE b.recurring_id = ? AND b.status = 'linked' AND b.instance >= r.next_instance AND b.id <> ?`,
+    [recurringId, linking.id]);
+  const dated = [
+    ...others.filter((o) => o.due_date !== null).map((o) => ({ id: o.id, instance: o.instance, due: o.due_date! })),
+    ...(linking.dueDate ? [{ id: linking.id, instance: linking.instance, due: linking.dueDate }] : []),
+  ];
+  const instances = dated.map((d) => d.instance).sort((a, b) => a - b);
+  return [...dated]
+    .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.instance - b.instance))
+    .map((d, i) => ({ ...d, to: instances[i] }))
+    .filter((d) => d.to !== d.instance)
+    .map((d) => ({ sql: "UPDATE inbox_bill SET instance = ? WHERE id = ?", params: [d.to, d.id] }));
 }
 
 /**
@@ -473,5 +532,9 @@ export async function suggestRecurringForBill(db: Db, billId: string): Promise<U
   const match = matchBill(bill, await listBillRules(db));
   const ruled = match.candidates.map((c) => items.find((i) => i.id === c.recurringId)).filter((i) => i !== undefined);
   const rest = suggestRecurring(bill, items.filter((i) => !ruled.includes(i)));
-  return [...ruled, ...rest];
+  // Each item with the date of the instance this bill would take (nearest its due date).
+  return Promise.all([...ruled, ...rest].map(async (i) => {
+    const free = bill.dueDate ? await instanceForBill(db, i.id, bill) : null;
+    return free ? { ...i, dueDate: free.date } : i;
+  }));
 }
