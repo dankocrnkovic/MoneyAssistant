@@ -209,7 +209,7 @@ Napravljeno: posao **`android`** u `release.yml` (ubuntu-latest) gradi APK za ar
 | **0. Pokreni** ✅ napravljeno | priprema okruženja, `tauri android init` na grani, desktop-only moduli pod `#[cfg(desktop)]`, aplikacija se otvara na mobitelu s lokalnom novom bazom | 1–2 dana |
 | **1. Upotrebljivo na mobitelu** | uvoz kopije desktop baze i izvoz, Početna, registar kao popis, „Dodaj trošak” i dijalozi za mali zaslon, tipka Natrag | 1–2 tjedna |
 | **2a. Sinkronizacija, jezgra** ✅ napravljeno | migracija sa `sync_*` tablicama i okidačima, deterministički ID-jevi ponavljajućih instanci, izvoz, uvoz, cjeline, snimke, testovi s više `NodeDb` baza, `FolderStore` na desktopu. Isprobava se s dvije desktop baze (prava i razvojna) preko iste OneDrive mape. | 4–6 dana |
-| **2b. Sinkronizacija, Android** | Kotlin plugin za MSAL, `OneDriveStore` (Graph), povezivanje iz snimke, status i popis sukoba u sučelju | 4–6 dana |
+| **2b. Sinkronizacija, Android** ✅ napravljeno | Kotlin plugin za MSAL, `OneDriveStore` (Graph), povezivanje iz snimke, status i popis sukoba u sučelju (vidi „OneDrive na Androidu”) | 4–6 dana |
 | **2c. Google Drive** (po želji) | `GoogleDriveStore` na oba uređaja, Google `AuthorizationClient` na Androidu | 2–3 dana |
 | **3. Računi s kamerom** | kamera, ML Kit plugin, isti tok „Dodaj trošak” (faza C iz dok. 06) | 3–5 dana |
 | **4. Isporuka** | keystore, CI posao, Play Console i interni test | 2–4 dana (+14 dana testa za javnu objavu) |
@@ -232,6 +232,16 @@ Napravljeno 2026-12-20, na grani `claude/android-phase0-907a97`.
 - **Instalacija bez dev poslužitelja:** `adb install -r <apk>`, pa ikona „Money Assistant” na mobitelu. Debug APK nosi i sučelje, pa ne treba Vite.
 
 Ostaje za fazu 1: uvoz kopije desktop baze (birač daje `content://`, pa se datoteka kopira u mapu aplikacije), izvoz, poveznice u „O aplikaciji” (na Androidu idu kroz `window.open`, provjeriti) i otvaranje PDF-a računa (`bill_open` nema na Androidu).
+
+## OneDrive na Androidu (faza 2b)
+
+Napravljeno 2026-12-20 i isprobano na Galaxy S23 s bazom s računala.
+
+- **Registracija aplikacije** (jednom, kod izdavača, ne kod svakog korisnika): Microsoft Entra, aplikacija „Money Assistant”, *Personal Microsoft accounts only*, client ID `2676b8df-1ad4-4a0d-9c64-ab9e84f34903`. Za platformu Android upisani su paket `hr.money.app` i hash potpisa za release ključ (`TF0GTTiJ8FAwB0lpxnifdGDWQQI=`) i debug ključ ovog računala (`7NqDovz9pCrZCdpByCuYCCwukNI=`). Dozvole (delegated): `Files.ReadWrite` i `offline_access`. Client ID nije tajna.
+- **Prijava:** `MsalPlugin.kt` (MSAL 8.7.1, jedan račun). Konfiguracija je u `res/raw/msal_config.json` posebno za debug i release, jer redirect URI sadrži hash potpisa. Ista vrijednost ide i u `msalSignatureHash` u `build.gradle.kts`, za `BrowserTabActivity` u manifestu. MSAL treba Microsoftov Maven feed za `display-mask` (`build.gradle.kts`).
+- **Mapa:** `onedrive.rs` radi istih šest operacija kao mapa na disku (`list`, `readText`, `writeText`, `remove`, `putFile`, `getFile`), nad `Apps/Money Assistant` korisnikova OneDrivea preko Graphove adrese po putu. **Zašto `Files.ReadWrite`, a ne `Files.ReadWrite.AppFolder`:** mapu `Apps\Money Assistant` napravio je korisnik (desktop), pa bi App Folder mogao dobiti novu mapu „Money Assistant 1”. Token ostaje u Rustu i nikad ne ide u web view.
+- **U aplikaciji:** mapa za sinkronizaciju na Androidu je `onedrive:Apps/Money Assistant` (`ONEDRIVE` u `sync.ts`), a `storeFor` bira OneDrive ili mapu na disku. Na zaslonu dobrodošlice je „Baza s računala preko OneDrivea”, a u Postavkama → Sinkronizacija prijava, „Nova baza iz OneDrivea”, stanje i odjava. Mobitel sinkronizira pri otvaranju, 20 s nakon izmjene, svakih 5 minuta i kad se aplikacija vrati u prvi plan.
+- Privremene datoteke (snimka) idu u cache aplikacije, jer Androidov sustavni temp nije njezin. Ime uređaja u mapi je model mobitela.
 
 ## Otvorena pitanja
 
