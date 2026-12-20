@@ -1,7 +1,8 @@
 //! Text of a bill photo, read on this computer (docs/05-pametni-racuni.md): a photo has no text
 //! layer like a PDF, so the due date and the fallback without a barcode need OCR. Windows has
-//! its own (Windows.Media.Ocr), offline, with Croatian when that language is installed; other
-//! systems get no text for now (the barcode is still read in the web view).
+//! its own (Windows.Media.Ocr), offline, with Croatian when that language is installed; macOS
+//! has Vision (docs/08-macos.md). Other systems get no text for now (the barcode is still read
+//! in the web view).
 
 use crate::gmail::bill_file;
 
@@ -131,20 +132,172 @@ fn engine() -> Option<windows::Media::Ocr::OcrEngine> {
     Language::CreateLanguage(&HSTRING::from("en-US")).ok().and_then(|l| OcrEngine::TryCreateFromLanguage(&l).ok())
 }
 
-#[cfg(not(windows))]
+/// Vision (macOS 10.15+), offline. Croatian when this macOS has it, else the closest Latin
+/// languages it has (č, ć, š, ž), with language correction off so shop names and codes stay as
+/// printed. Like on Windows, each quarter turn is read and the one with the most letters and
+/// digits wins, so the EXIF orientation of the photo does not matter.
+#[cfg(target_os = "macos")]
+fn recognize(file: &std::path::Path) -> Result<Option<String>, String> {
+    use objc2::AnyThread;
+    use objc2::rc::{Retained, autoreleasepool};
+    use objc2_foundation::{NSArray, NSData, NSDictionary, NSString};
+    use objc2_image_io::CGImagePropertyOrientation;
+    use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel};
+
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    autoreleasepool(|_| {
+        let data = NSData::with_bytes(&bytes);
+        let request = VNRecognizeTextRequest::new();
+        request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+        request.setUsesLanguageCorrection(false);
+        let supported: Vec<String> = unsafe { request.supportedRecognitionLanguagesAndReturnError() }
+            .map(|list| list.iter().map(|s| s.to_string()).collect())
+            .unwrap_or_default();
+        let languages: Vec<Retained<NSString>> =
+            vision_languages(&supported).into_iter().map(NSString::from_str).collect();
+        if !languages.is_empty() {
+            request.setRecognitionLanguages(&NSArray::from_retained_slice(&languages));
+        }
+        let as_request: &VNRequest = &request;
+        let requests = NSArray::from_slice(&[as_request]);
+        let options = NSDictionary::new();
+
+        let mut best: Option<(usize, Vec<String>)> = None;
+        for orientation in [
+            CGImagePropertyOrientation::Up,
+            CGImagePropertyOrientation::Right,
+            CGImagePropertyOrientation::Left,
+            CGImagePropertyOrientation::Down,
+        ] {
+            // The orientation given here wins over the photo's own (EXIF).
+            let handler = unsafe {
+                VNImageRequestHandler::initWithData_orientation_options(VNImageRequestHandler::alloc(), &data, orientation, &options)
+            };
+            handler
+                .performRequests_error(&requests)
+                .map_err(|_| "Slika se ne može otvoriti.".to_string())?;
+            let mut boxes = Vec::new();
+            if let Some(results) = request.results() {
+                for observation in results.iter() {
+                    let Some(top) = observation.topCandidates(1).firstObject() else { continue };
+                    let text = top.string().to_string();
+                    if text.trim().is_empty() {
+                        continue;
+                    }
+                    let r = unsafe { observation.boundingBox() };
+                    boxes.push(TextBox { x: r.origin.x, y: r.origin.y, height: r.size.height, text });
+                }
+            }
+            let lines = rows(boxes);
+            let score = lines.iter().flat_map(|l| l.chars()).filter(|c| c.is_alphanumeric()).count();
+            if best.as_ref().is_none_or(|(s, _)| score > *s) {
+                best = Some((score, lines));
+            }
+        }
+        Ok(Some(best.map(|(_, lines)| lines.join("\n")).unwrap_or_default()))
+    })
+}
+
+/// The languages Vision is asked for, best first: Croatian, then Latin languages with the same
+/// letters, then English. Only those this macOS supports (`supported`).
+#[cfg(any(target_os = "macos", test))]
+fn vision_languages(supported: &[String]) -> Vec<&'static str> {
+    const PREFERRED: [&str; 8] = ["hr-HR", "sl-SI", "cs-CZ", "sk-SK", "pl-PL", "de-DE", "it-IT", "en-US"];
+    PREFERRED.into_iter().filter(|p| supported.iter().any(|s| s == p)).collect()
+}
+
+/// A piece of text Vision found, in its normalized coordinates (origin at the bottom left).
+#[cfg(any(target_os = "macos", test))]
+struct TextBox {
+    x: f64,
+    y: f64,
+    height: f64,
+    text: String,
+}
+
+/// Vision gives each run of words on its own, so an item and its price on the far right of a
+/// receipt come apart. Boxes whose middles are within half a line of each other make one row
+/// (left to right, joined with a space), and the rows go top to bottom, as Windows gives lines.
+#[cfg(any(target_os = "macos", test))]
+fn rows(mut boxes: Vec<TextBox>) -> Vec<String> {
+    boxes.sort_by(|a, b| (b.y + b.height / 2.0).total_cmp(&(a.y + a.height / 2.0)));
+    let mut rows: Vec<(f64, f64, Vec<(f64, String)>)> = Vec::new(); // (middle, height, pieces)
+    for b in boxes {
+        let middle = b.y + b.height / 2.0;
+        match rows.last_mut() {
+            Some((m, h, pieces)) if (*m - middle).abs() < h.min(b.height) / 2.0 => pieces.push((b.x, b.text)),
+            _ => rows.push((middle, b.height, vec![(b.x, b.text)])),
+        }
+    }
+    rows.into_iter()
+        .map(|(_, _, mut pieces)| {
+            pieces.sort_by(|a, b| a.0.total_cmp(&b.0));
+            pieces.into_iter().map(|(_, t)| t).collect::<Vec<_>>().join(" ")
+        })
+        .collect()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn recognize(_file: &std::path::Path) -> Result<Option<String>, String> {
     Ok(None)
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
+    use super::{TextBox, rows, vision_languages};
+
     /// Run by hand: MONEY_OCR_IMAGE=<photo> cargo test --lib ocr -- --ignored --nocapture
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     #[ignore]
     fn reads_a_photo() {
         let path = std::env::var("MONEY_OCR_IMAGE").expect("MONEY_OCR_IMAGE");
-        let text = super::recognize(std::path::Path::new(&path)).unwrap().expect("OCR on Windows");
+        let text = super::recognize(std::path::Path::new(&path)).unwrap().expect("OCR on this system");
         println!("{text}");
         assert!(!text.is_empty());
+    }
+
+    /// The made-up receipts in testdata/ocr, upright and turned: run on the macOS runner in CI,
+    /// where it is the only way to see what Vision reads (the text is printed to the log).
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn reads_the_sample_receipts() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join("ocr");
+        for name in ["receipt-upright.png", "receipt-rotated.png"] {
+            let text = super::recognize(&dir.join(name)).unwrap().expect("OCR on macOS");
+            println!("== {name}\n{text}\n");
+            let plain = text.to_uppercase();
+            assert!(plain.contains("UKUPNO"), "{name}: no UKUPNO");
+            assert!(plain.contains("11,52"), "{name}: no total");
+            for letter in ['Č', 'Ć', 'Đ', 'Š', 'Ž'] {
+                if !plain.contains(letter) {
+                    println!("{name}: no {letter}");
+                }
+            }
+        }
+    }
+
+    fn piece(x: f64, y: f64, text: &str) -> TextBox {
+        TextBox { x, y, height: 0.02, text: text.into() }
+    }
+
+    #[test]
+    fn rows_join_an_item_with_its_price_top_to_bottom() {
+        let boxes = vec![
+            piece(0.8, 0.501, "1,45"),
+            piece(0.1, 0.6, "Čokolada"),
+            piece(0.1, 0.5, "Kruh"),
+            piece(0.8, 0.598, "1,99"),
+            piece(0.1, 0.4, "UKUPNO"),
+        ];
+        assert_eq!(rows(boxes), ["Čokolada 1,99", "Kruh 1,45", "UKUPNO"]);
+    }
+
+    #[test]
+    fn languages_croatian_first_then_what_this_macos_has() {
+        let some = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(vision_languages(&some(&["en-US", "de-DE", "hr-HR"])), ["hr-HR", "de-DE", "en-US"]);
+        assert_eq!(vision_languages(&some(&["fr-FR", "en-US"])), ["en-US"]);
+        assert!(vision_languages(&[]).is_empty());
     }
 }

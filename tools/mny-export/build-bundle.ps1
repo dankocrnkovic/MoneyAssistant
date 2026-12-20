@@ -3,25 +3,34 @@
 # libraries and the compiled exporter. Run once before `pnpm app:build`.
 # Needs a full JDK 21 (tools\jdk, or JAVA_HOME as on GitHub Actions) and tools\lib (jackcess,
 # jackcess-encrypt, bcprov; fetch-libs.ps1 downloads them).
+# Runs on Windows (Windows PowerShell or pwsh) and on macOS (pwsh, docs/08-macos.md); the
+# runtime is made for the system and processor it runs on.
 $ErrorActionPreference = 'Stop'
+$onWindows = $env:OS -eq 'Windows_NT'
+$exe = if ($onWindows) { '.exe' } else { '' }
+$sep = [IO.Path]::PathSeparator
 $tools = Resolve-Path (Join-Path $PSScriptRoot '..')
+$lib = Join-Path $tools 'lib'
 $jdk = Join-Path $tools 'jdk'
-if (-not (Test-Path (Join-Path $jdk 'bin\jlink.exe'))) {
+if (-not (Test-Path (Join-Path $jdk "bin/jlink$exe"))) {
     if (-not $env:JAVA_HOME) { throw 'No JDK: put JDK 21 in tools\jdk or set JAVA_HOME.' }
     $jdk = $env:JAVA_HOME
 }
-if (-not (Test-Path "$tools\lib\*.jar")) { & (Join-Path $PSScriptRoot 'fetch-libs.ps1') }
+$javac = Join-Path $jdk "bin/javac$exe"
+$jlink = Join-Path $jdk "bin/jlink$exe"
+if (-not (Test-Path (Join-Path $lib '*.jar'))) { & (Join-Path $PSScriptRoot 'fetch-libs.ps1') }
 $dist  = Join-Path $PSScriptRoot 'dist'
 if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory -Force (Join-Path $dist 'lib'), (Join-Path $dist 'classes') | Out-Null
 
-$cp = (Get-ChildItem "$tools\lib\*.jar" | ForEach-Object FullName) -join ';'
-& "$jdk\bin\javac.exe" -cp $cp -d (Join-Path $dist 'classes') (Join-Path $PSScriptRoot 'MnyExport.java')
+$jars = Get-ChildItem (Join-Path $lib '*.jar')
+$cp = ($jars | ForEach-Object FullName) -join $sep
+& $javac -cp $cp -d (Join-Path $dist 'classes') (Join-Path $PSScriptRoot 'MnyExport.java')
 if ($LASTEXITCODE -ne 0) { throw 'javac failed' }
-Copy-Item "$tools\lib\*.jar" (Join-Path $dist 'lib')
+Copy-Item $jars.FullName (Join-Path $dist 'lib')
 
 # Modules found with: jdeps --print-module-deps -cp "tools/lib/*" tools/lib/*.jar mny-export/classes
-& "$jdk\bin\jlink.exe" --add-modules java.base,java.naming,java.scripting,java.sql `
+& $jlink --add-modules java.base,java.naming,java.scripting,java.sql `
     --strip-debug --no-header-files --no-man-pages --compress=zip-6 --output (Join-Path $dist 'runtime')
 if ($LASTEXITCODE -ne 0) { throw 'jlink failed' }
 $size = (Get-ChildItem -Recurse $dist | Measure-Object Length -Sum).Sum / 1MB
