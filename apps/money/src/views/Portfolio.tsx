@@ -93,6 +93,8 @@ export function Portfolio({ db, version, accounts, onChanged }: Props) {
   const all = holdings ?? [];
   const isOpen = (h: HoldingSummary) => !h.closed && (h.kind === "savings" || h.quantity > 0 || h.entries === 0);
   const stocks = all.filter((h) => h.kind === "stock" && isOpen(h));
+  // The date most stock prices are from: a price from another day is shown as stale.
+  const stockPriceDate = mostCommon(stocks.map((h) => h.priceDate).filter((d): d is string => !!d));
   const savings = all.filter((h) => h.kind === "savings" && isOpen(h));
   const closed = all.filter((h) => !isOpen(h));
   const open = [...stocks, ...savings];
@@ -188,15 +190,18 @@ export function Portfolio({ db, version, accounts, onChanged }: Props) {
                   cells={<>
                     <span className="num">{qtyFmt.format(h.quantity)}</span>
                     <span className="num" title={h.avgPrice !== null ? `${priceFmt.format(h.avgPrice)} €` : undefined}>{h.avgPrice !== null ? `${showPrice(h.avgPrice)} €` : "—"}</span>
-                    <span className="num" title={h.price !== null ? `${priceFmt.format(h.price)} €${h.quote !== null ? ` = ${priceFmt.format(h.quote)} ${h.quoteCurrency}` : ""} · ${h.priceSource ?? ""}` : undefined}>
+                    <span className="num" title={h.price !== null ? `${priceFmt.format(h.price)} €${h.quote !== null ? ` = ${priceFmt.format(h.quote)} ${h.quoteCurrency}` : ""} · ${h.priceDate ? formatDate(h.priceDate) : ""} · ${h.priceSource ?? ""}` : undefined}>
                       {h.price !== null ? (
-                        // EUR for the totals; below it the quote in its own currency (e.g. USD) and its date.
+                        // EUR for the totals; below it the quote in its own currency (e.g. USD), and its date
+                        // only when it is older than the other prices (the refresh time is in the header).
                         <span className="price-cell">
                           <span>{showPrice(h.price)} €</span>
-                          <span className="muted small-note">
-                            {h.quote !== null && h.quoteCurrency && h.quoteCurrency !== "EUR" ? `${showPrice(h.quote)} ${h.quoteCurrency} · ` : ""}
-                            {formatDate(h.priceDate!)}
-                          </span>
+                          {h.quote !== null && h.quoteCurrency && h.quoteCurrency !== "EUR" ? (
+                            <span className="muted small-note">{showPrice(h.quote)} {h.quoteCurrency}</span>
+                          ) : null}
+                          {h.priceDate && h.priceDate !== stockPriceDate ? (
+                            <span className="small-note stale">{formatDate(h.priceDate)}</span>
+                          ) : null}
                         </span>
                       ) : "—"}
                     </span>
@@ -683,4 +688,15 @@ function BalanceDialog({ db, holding, onClose, onSaved }: { db: Db; holding: Hol
       </div>
     </Modal>
   );
+}
+
+/** The value that occurs most often (the latest of equally frequent ones), or null for none. */
+function mostCommon(values: readonly string[]): string | null {
+  const counts = new Map<string, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [v, n] of counts) {
+    if (best === null || n > counts.get(best)! || (n === counts.get(best)! && v > best)) best = v;
+  }
+  return best;
 }
