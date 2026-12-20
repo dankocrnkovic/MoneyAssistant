@@ -230,7 +230,7 @@ Ostaje za fazu 1: uvoz kopije desktop baze (birač daje `content://`, pa se dato
 ## Otvorena pitanja
 
 1. **Sinkronizacija:** predložena su lokalna baza na svakom uređaju i paketi promjena (poglavlje 3). Još treba potvrditi: OneDrive prvi pa Google Drive, ili oba odmah? Treba li zaporka za šifriranje već u prvoj verziji?
-2. Radi li odabir fotografije i kamere kroz `<input type=file>` u Tauri Android WebView-u bez plugina? Provjeriti u fazi 0.
+2. ~~Radi li kamera kroz `<input type=file>` bez plugina?~~ **Radi** (provjereno u fazi 0): `capture="environment"` otvara kameru, a QR fiskalnog računa čita se u WebView-u. OCR-a na Androidu još nema (`receipt_ocr` vraća „nema OCR-a”), pa tekst računa dolazi s ML Kitom u fazi 3.
 3. Treba li Gmail na mobitelu ili su dovoljni računi kroz sinkroniziranu bazu?
 4. Play Console na osobni račun ili na organizaciju (organizacija nema pravilo 12 testera, ali traži D-U-N-S broj)?
 5. Najmanja podržana verzija Androida (Tauri zadano minSdk 24, ML Kit 23, Gemini Nano samo noviji uređaji).
