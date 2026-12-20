@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
-import { deleteBudgetItem, getBudgetMonth, listBudgetGroups, migrate, saveBudgetItem } from "../src/index.ts";
+import { budgetItemTransactions, deleteBudgetItem, getBudgetMonth, listBudgetGroups, migrate, saveBudgetItem } from "../src/index.ts";
 
 let db: NodeDb;
 
@@ -74,5 +74,29 @@ describe("budget", () => {
     await db.batch([{ sql: "DELETE FROM budget_item" }, { sql: "DELETE FROM budget_group" }, { sql: "DELETE FROM budget" }]);
     await saveBudgetItem(db, { kind: "expense", categoryId: "food", name: null, groupId: null, amount: 100, frequency: "monthly" });
     expect((await getBudgetMonth(db, "2026-11")).lines).toHaveLength(1);
+  });
+
+  it("lists the lines behind an item's actual amount in the month", async () => {
+    await db.batch([
+      { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('snacks','food','Snacks','expense')" },
+      { sql: "INSERT INTO payee (id, name) VALUES ('p1','Konzum')" },
+      { sql: "INSERT INTO txn (id, account_id, date, amount, category_id, payee_id, seq) VALUES ('t6','A','2026-11-20',-700,'snacks','p1',6)" },
+      // A split: one line in Food, one in Fun (not covered by the Food item).
+      { sql: "INSERT INTO txn (id, account_id, date, amount, payee_id, memo, seq) VALUES ('t7','A','2026-11-21',-3000,'p1','weekly',7)" },
+      { sql: "INSERT INTO txn_split (id, transaction_id, line_no, amount, category_id) VALUES ('s1','t7',1,-2000,'food')" },
+      { sql: "INSERT INTO txn_split (id, transaction_id, line_no, amount, category_id) VALUES ('s2','t7',2,-1000,'fun')" },
+    ]);
+    const lines = await budgetItemTransactions(db, "e1", "2026-11");
+    expect(lines.map((l) => [l.txnId, l.category, l.amount, l.payee])).toEqual([
+      ["t7", "Food", -2000, "Konzum"],
+      ["t6", "Snacks", -700, "Konzum"],
+      ["t3", "Food", -25000, null],
+    ]);
+    expect(lines[0].memo).toBe("weekly");
+    // The same total as the budget month.
+    const month = await getBudgetMonth(db, "2026-11");
+    expect(month.lines.find((l) => l.itemId === "e1")?.actual).toBe(lines.reduce((s, l) => s + l.amount, 0));
+    // An item on a root category measures nothing.
+    expect(await budgetItemTransactions(db, "i1", "2026-11")).toEqual([]);
   });
 });

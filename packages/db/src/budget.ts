@@ -1,4 +1,4 @@
-import { budgetActuals, type Cents } from "@money/core";
+import { budgetActuals, coverageMap, type Cents } from "@money/core";
 import type { Db, Statement } from "./driver.ts";
 import { newId } from "./write.ts";
 
@@ -111,6 +111,55 @@ export async function getBudgetMonth(db: Db, month: string): Promise<BudgetMonth
     return { plan: mine.reduce((s, l) => s + l.monthlyBudget, 0), actual: all, covered, other: all - covered };
   };
   return { lines: out, income: totals("income"), expense: totals("expense") };
+}
+
+/** A transaction line counted in a budget item's actual amount (a split line on its own). */
+export interface BudgetItemTransaction {
+  /** The transaction (for a split line: the split transaction). */
+  txnId: string;
+  date: string;
+  account: string;
+  payee: string | null;
+  /** The line's category (the item's own one or a subcategory it covers). */
+  category: string | null;
+  memo: string | null;
+  /** As stored: negative for spending, positive for income and refunds. */
+  amount: number;
+}
+
+/**
+ * The lines behind a budget item's actual amount in `month` (YYYY-MM): the same rule as
+ * getBudgetMonth, i.e. the item's category and the subcategories without an item of their own,
+ * split lines counted by their own category. Newest first. Empty for an item without a category
+ * or on a root category (those are not measured).
+ */
+export async function budgetItemTransactions(db: Db, itemId: string, month: string): Promise<BudgetItemTransaction[]> {
+  const items = await db.select<{ id: string; category_id: string | null; name: string; amount: number; frequency: "monthly" | "yearly" }>(
+    `SELECT i.id, i.category_id, coalesce(i.name, '') AS name, i.amount, i.frequency
+       FROM budget b JOIN budget_item i ON i.budget_id = b.id WHERE b.active = 1`);
+  const cats = await db.select<{ id: string; parent_id: string | null }>("SELECT id, parent_id FROM category");
+  const cover = coverageMap(
+    items.map((i) => ({ id: i.id, categoryId: i.category_id, name: i.name, amount: i.amount, frequency: i.frequency })),
+    cats.map((c) => ({ id: c.id, parentId: c.parent_id })),
+  );
+  const covered = [...cover].filter(([, item]) => item === itemId).map(([cat]) => cat);
+  if (!covered.length) return [];
+  const marks = covered.map(() => "?").join(", ");
+  return db.select<BudgetItemTransaction>(
+    `SELECT l.txn_id AS txnId, t.date, a.name AS account, p.name AS payee, c.name AS category, l.memo, l.amount
+       FROM (SELECT t.id AS txn_id, t.category_id, t.payee_id, t.memo, t.amount, 0 AS line_no FROM txn t
+              WHERE t.category_id IN (${marks}) AND substr(t.date, 1, 7) = ?
+             UNION ALL
+             SELECT s.transaction_id, s.category_id, coalesce(s.payee_id, t.payee_id), coalesce(s.memo, t.memo), s.amount, s.line_no
+               FROM txn_split s JOIN txn t ON t.id = s.transaction_id
+              WHERE s.category_id IN (${marks}) AND substr(t.date, 1, 7) = ?) l
+       JOIN txn t ON t.id = l.txn_id
+       JOIN account a ON a.id = t.account_id
+       LEFT JOIN payee p ON p.id = l.payee_id
+       LEFT JOIN category c ON c.id = l.category_id
+      ORDER BY t.date DESC, t.seq DESC, l.line_no`,
+    [...covered, month, ...covered, month],
+  );
 }
 
 export interface BudgetGroupOption {

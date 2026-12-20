@@ -135,6 +135,7 @@ export const overview: Record<string, string> = {
   "godišnje": "yearly",
   "mjesečno": "monthly",
   "Bez kategorije: ostvarenje se ne prati po ovoj stavci.": "No category: actuals are not tracked for this item.",
+  "Nema transakcija u ovom mjesecu.": "No transactions this month.",
   "Ostali prihodi": "Other income",
   "Ostali rashodi": "Other expenses",
   "nisu u stavkama budžeta": "not in budget items",

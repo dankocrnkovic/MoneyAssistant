@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { addMonths, formatMoney, todayIso } from "@money/core";
 import {
+  budgetItemTransactions,
   deleteBudgetItem,
   getBudgetMonth,
   listBudgetGroups,
@@ -14,7 +15,7 @@ import {
   type CategoryOption,
   type Db,
 } from "@money/db";
-import { Amount, monthLabel } from "../format.tsx";
+import { Amount, formatDate, monthLabel } from "../format.tsx";
 import { useAsync } from "../useAsync.ts";
 import { ConfirmDialog, Modal } from "../components/Modal.tsx";
 import { Combobox } from "../components/Combobox.tsx";
@@ -37,6 +38,13 @@ export function Budget({ db, version, onChanged }: Props) {
   const [deleting, setDeleting] = useState<BudgetLine | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const shift = (n: number) => setMonth((m) => addMonths(`${m}-01`, n).slice(0, 7));
+  /** Items opened to show their transactions; they stay open when the month changes. */
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (id: string) => setOpen((s) => {
+    const next = new Set(s);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
 
   const income = data?.lines.filter((l) => l.kind === "income") ?? [];
   const expense = data?.lines.filter((l) => l.kind === "expense") ?? [];
@@ -74,7 +82,8 @@ export function Budget({ db, version, onChanged }: Props) {
               <h2>{t("Prihodi")}</h2>
               <button className="mini" onClick={() => setEditing({ kind: "income", line: null })}>{t("+ Stavka")}</button>
             </div>
-            {income.map((l) => <BudgetRow key={l.itemId} line={l} onEdit={() => setEditing({ kind: "income", line: l })} />)}
+            {income.map((l) => <BudgetRow key={l.itemId} db={db} month={month} version={version} line={l}
+              expanded={open.has(l.itemId)} onToggle={() => toggle(l.itemId)} onEdit={() => setEditing({ kind: "income", line: l })} />)}
             <OtherRow kind="income" cents={inc.other} />
             <TotalRow kind="income" totals={inc} />
             {income.some((l) => l.actual === null) && (
@@ -90,7 +99,8 @@ export function Budget({ db, version, onChanged }: Props) {
               <h2>{t("Rashodi")}</h2>
               <button className="mini" onClick={() => setEditing({ kind: "expense", line: null })}>{t("+ Stavka")}</button>
             </div>
-            {expense.map((l) => <BudgetRow key={l.itemId} line={l} onEdit={() => setEditing({ kind: "expense", line: l })} />)}
+            {expense.map((l) => <BudgetRow key={l.itemId} db={db} month={month} version={version} line={l}
+              expanded={open.has(l.itemId)} onToggle={() => toggle(l.itemId)} onEdit={() => setEditing({ kind: "expense", line: l })} />)}
             <TotalRow kind="expense" totals={exp} />
             <OtherRow kind="expense" cents={exp.other} />
           </div>
@@ -178,14 +188,19 @@ function Progress({ kind, done, plan }: { kind: BudgetKind; done: number; plan: 
   );
 }
 
-function BudgetRow({ line: l, onEdit }: { line: BudgetLine; onEdit: () => void }) {
+function BudgetRow({ db, month, version, line: l, expanded, onToggle, onEdit }: {
+  db: Db; month: string; version: number; line: BudgetLine; expanded: boolean; onToggle: () => void; onEdit: () => void;
+}) {
   const sign = l.kind === "income" ? 1 : -1;
   const plan = sign * l.monthlyBudget;
   const done = l.actual === null ? null : sign * l.actual;
+  // Only items with a category have transactions of their own to show.
+  const canOpen = l.actual !== null;
   return (
-    <div className="budget-row" onDoubleClick={onEdit}>
-      <div className="budget-top">
+    <div className={"budget-row" + (canOpen ? " openable" : "") + (expanded && canOpen ? " expanded" : "")} onDoubleClick={onEdit}>
+      <div className="budget-top" onClick={canOpen ? onToggle : undefined}>
         <span className="name">
+          {canOpen && <span className="pf-caret" aria-hidden="true">{expanded ? "▾" : "▸"}</span>}
           {l.name}
           {l.frequency === "yearly" && <span className="badge" title={t("Godišnje {amount}", { amount: formatMoney(l.amount) })}>{t("godišnje")}</span>}
         </span>
@@ -196,12 +211,35 @@ function BudgetRow({ line: l, onEdit }: { line: BudgetLine; onEdit: () => void }
             : <><Amount cents={done} signed={false} /> <span className="muted">/ <Amount cents={plan} signed={false} /></span></>}
         </span>
         <span className="row-actions">
-          <button className="mini" onClick={onEdit}>{t("Uredi")}</button>
+          <button className="mini" onClick={(e) => { e.stopPropagation(); onEdit(); }}>{t("Uredi")}</button>
         </span>
       </div>
       {done === null
         ? <div className="budget-rest">{t("Bez kategorije: ostvarenje se ne prati po ovoj stavci.")}</div>
         : <Progress kind={l.kind} done={done} plan={plan} />}
+      {expanded && canOpen && <BudgetTransactions db={db} itemId={l.itemId} month={month} version={version} />}
+    </div>
+  );
+}
+
+/** The transactions counted in an item's actual amount this month (an opened budget row). */
+function BudgetTransactions({ db, itemId, month, version }: { db: Db; itemId: string; month: string; version: number }) {
+  const { data, error } = useAsync(() => budgetItemTransactions(db, itemId, month), [db, itemId, month, version]);
+  if (error) return <p className="error">{tError(error)}</p>;
+  if (!data) return <p className="muted small-note budget-txns-empty">…</p>;
+  if (!data.length) return <p className="muted small-note budget-txns-empty">{t("Nema transakcija u ovom mjesecu.")}</p>;
+  return (
+    <div className="budget-txns">
+      {data.map((x, i) => (
+        <div key={x.txnId + i} className="budget-txn">
+          <span className="date">{formatDate(x.date)}</span>
+          <span className="ellipsis">{x.payee ?? <span className="muted">{t("bez primatelja")}</span>}</span>
+          <span className="ellipsis muted">{[x.category, x.memo].filter(Boolean).join(" · ")}</span>
+          <span className="ellipsis muted">{x.account}</span>
+          {/* As in the register: spending negative, refunds and income positive. */}
+          <span className="num"><Amount cents={x.amount} /></span>
+        </div>
+      ))}
     </div>
   );
 }

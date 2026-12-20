@@ -110,8 +110,23 @@ export function GmailSettings({ db, dbPath }: { db?: Db; dbPath?: string } = {})
                 : connected
                   ? <span>{t("Povezan: {email}", { email: status.email ?? "?" })}</span>
                   : <span className="muted">{t("Nije povezan")}</span>}
-              {connected && (
-                <button className="btn" disabled={busy} onClick={() => setConfirmDisconnect(true)}>{t("Odspoji Gmail")}</button>
+              {/* Connected: disconnect, and signing in again or with another project as links. */}
+              {connected && !needClient && (
+                <>
+                  <button className="btn" disabled={busy} onClick={() => setConfirmDisconnect(true)}>{t("Odspoji Gmail")}</button>
+                  <button className="link" disabled={busy} onClick={() => void connect()}>
+                    {busy ? t("Čekam prijavu u pregledniku…") : t("Ponovno poveži")}
+                  </button>
+                  {hasClient && <button className="link" onClick={() => setChangeClient(true)}>{t("Drugi Google projekt…")}</button>}
+                </>
+              )}
+              {status && !connected && !needClient && (
+                <>
+                  <button className="btn primary" disabled={busy} onClick={() => void connect()}>
+                    {busy ? t("Čekam prijavu u pregledniku…") : t("Poveži Gmail…")}
+                  </button>
+                  {hasClient && <button className="link" onClick={() => setChangeClient(true)}>{t("Drugi Google projekt…")}</button>}
+                </>
               )}
             </div>
           </div>
@@ -130,23 +145,21 @@ export function GmailSettings({ db, dbPath }: { db?: Db; dbPath?: string } = {})
               </div>
             </>
           )}
-          {status && (
+          {status && needClient && (
             <div className="settings-row">
               <span className="settings-label" />
               <div className="form-inline">
-                <button className="btn primary" disabled={busy || (needClient && (!clientId.trim() || !secret.trim()))}
-                  onClick={() => void connect()}>
+                <button className="btn primary" disabled={busy || !clientId.trim() || !secret.trim()} onClick={() => void connect()}>
                   {busy ? t("Čekam prijavu u pregledniku…") : connected ? t("Ponovno poveži") : t("Poveži Gmail…")}
                 </button>
-                {hasClient && (changeClient
-                  ? <button className="link" onClick={() => setChangeClient(false)}>{t("Odustani")}</button>
-                  : <button className="link" onClick={() => setChangeClient(true)}>{t("Drugi Google projekt…")}</button>)}
+                {hasClient && changeClient && <button className="link" onClick={() => setChangeClient(false)}>{t("Odustani")}</button>}
               </div>
             </div>
           )}
 
-          <div className="settings-row top">
+          <div className="settings-row">
             <span className="settings-label">{t("Oznake s računima")}</span>
+            <div className="gmail-labels-box">
             <div className="gmail-labels">
               {labels.length === 0 && <span className="muted">{t("Još nema oznaka.")}</span>}
               {labels.map((label, i) => editing?.index === i ? (
@@ -163,19 +176,18 @@ export function GmailSettings({ db, dbPath }: { db?: Db; dbPath?: string } = {})
               ) : (
                 <span key={label} className={"gmail-label" + (unknown(label) ? " unknown" : "")}
                   title={unknown(label) ? t("Ove oznake nema u Gmailu.") : undefined}>
-                  {label}
-                  <button className="mini" onClick={() => setEditing({ index: i, text: label })}>{t("Uredi")}</button>
-                  <button className="mini danger" title={t("Ukloni")} aria-label={t("Ukloni")} onClick={() => remove(i)}>×</button>
+                  <span className="gmail-label-name">{label}</span>
+                  <button className="gmail-label-btn" title={t("Uredi")} aria-label={t("Uredi")}
+                    onClick={() => setEditing({ index: i, text: label })}>✎</button>
+                  <button className="gmail-label-btn danger" title={t("Ukloni")} aria-label={t("Ukloni")} onClick={() => remove(i)}>×</button>
                 </span>
               ))}
             </div>
-          </div>
-          <div className="settings-row">
-            <span className="settings-label" />
             <div className="form-inline gmail-new">
               <input className="cell" value={draft} list="gmail-label-list" placeholder={t("npr. Režije")}
                 onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
               <button className="btn" onClick={add}>{t("Dodaj oznaku")}</button>
+            </div>
             </div>
           </div>
           {db && dbPath && connected && <BillScan db={db} dbPath={dbPath} labels={labels} />}

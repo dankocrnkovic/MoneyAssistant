@@ -214,6 +214,16 @@ input { font: inherit; }
 .budget-row.other .name { font-weight: 400; color: var(--muted); }
 .budget-row.total { border-top: 1px solid var(--border-strong); }
 .budget-row.total .name { font-weight: 650; }
+.budget-row.openable > .budget-top { cursor: pointer; }
+.budget-row.openable .pf-caret { display: inline-block; margin-right: 6px; }
+/* An opened budget row: the month's transactions of that item, indented under its name. */
+.budget-txns { margin: 8px 0 2px 16px; border-top: 1px solid var(--border); }
+.budget-txn {
+  display: grid; grid-template-columns: 86px minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 0.8fr) 100px;
+  gap: 10px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.budget-txn:last-child { border-bottom: 0; }
+.budget-txns-empty { margin: 6px 0 0 16px; }
 .kpi-sub { font-size: 12px; }
 
 /* ---------- welcome ---------- */
@@ -652,8 +662,8 @@ button.home-list-row:hover { background: var(--row-hover); }
 
 /* ---------- settings ---------- */
 .settings .card h2 { margin-bottom: 12px; }
-.settings-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 36px; }
-.settings-row.top { align-items: start; }
+/* The label sits on the baseline of the first line of its content (text, field or buttons). */
+.settings-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 4px 0; }
 .settings-label { color: var(--muted); }
 .settings-check { color: var(--text); }
 .path-box {
@@ -663,7 +673,7 @@ button.home-list-row:hover { background: var(--row-hover); }
 .path-inline { font-size: 12px; }
 .form-inline.grow { flex-wrap: nowrap; }
 .cell.path-input { flex: 1; min-width: 200px; }
-.recent-list { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 6px; }
+.recent-list { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .recent-db { font-size: 12.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
 /* ---------- menu bottom, add account ---------- */
@@ -964,6 +974,14 @@ button.home-list-row:hover { background: var(--row-hover); }
   .cat-row > .cat-usage { display: none; }
   .budget-top { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
   .budget-top > :nth-child(2) { display: none; }
+  /* opened budget row: date and amount, payee, then category and account */
+  .budget-txns { margin-left: 0; }
+  .budget-txn { grid-template-columns: max-content minmax(0, 1fr) auto; grid-template-areas: "date payee amount" "cat cat acct"; gap: 1px 10px; }
+  .budget-txn > :nth-child(1) { grid-area: date; }
+  .budget-txn > :nth-child(2) { grid-area: payee; }
+  .budget-txn > :nth-child(3) { grid-area: cat; font-size: 12px; }
+  .budget-txn > :nth-child(4) { grid-area: acct; font-size: 12px; text-align: right; }
+  .budget-txn > :nth-child(5) { grid-area: amount; }
   .expense-source .btn { flex: 1; justify-content: center; }
   .welcome { padding: 12px; }
   .welcome-card { padding: 20px 16px; }
