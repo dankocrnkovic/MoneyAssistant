@@ -40,6 +40,8 @@ export const shell: Record<string, string> = {
   "Datoteka .db s računa ili iz sigurnosne kopije": "A .db file from this or another computer, or a backup",
   "Nova prazna baza": "New empty database",
   "Počinje s osnovnim kategorijama; račune dodaješ sam": "Starts with basic categories; you add the accounts",
+  "Nova baza na ovom uređaju": "New database on this device",
+  "U mapi aplikacije, s osnovnim kategorijama; uvoz kopije baze s računala dolazi uskoro": "In the app's folder, with basic categories; importing a copy of the database from the computer is coming soon",
   "Prenosi račune, transakcije, ponavljajuće stavke, budžet i investicije u novu bazu":
     "Brings accounts, transactions, recurring items, budget and investments into a new database",
   "Uvoz iz Microsoft Money…": "Import from Microsoft Money…",

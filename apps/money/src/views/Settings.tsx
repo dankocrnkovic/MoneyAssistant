@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Db } from "@money/db";
 import { getLang, LANGUAGES, setLang, t, tError, textLocale } from "../i18n/index.ts";
-import { inTauri, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
+import { inTauri, onAndroid, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
 import { Modal } from "../components/Modal.tsx";
 import { MnyImport } from "../components/MnyImport.tsx";
 import { GmailSettings } from "../components/GmailSettings.tsx";
@@ -110,14 +110,15 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           </div>
           {inTauri ? (
             <>
-              <div className="settings-row">
+              {/* Android: one database in the app's folder; no file picker paths (docs/07-android.md). */}
+              {!onAndroid && <div className="settings-row">
                 <span className="settings-label" />
                 <div className="form-inline">
                   <button className="btn" onClick={() => void chooseDb(false)}>{t("Otvori drugu bazu…")}</button>
                   <button className="btn" onClick={() => void chooseDb(true)}>{t("Nova prazna baza…")}</button>
                   <button className="btn" onClick={() => setImporting(true)}>{t("Uvoz iz Microsoft Money…")}</button>
                 </div>
-              </div>
+              </div>}
               {recent.length > 0 && (
                 <div className="settings-row top">
                   <span className="settings-label">{t("Nedavno otvarane")}</span>
@@ -134,9 +135,10 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           )}
         </div>
 
-        {inTauri && <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} />}
+        {/* Desktop only for now: sync through a folder on disk; Android gets OneDrive (phase 2b). */}
+        {inTauri && !onAndroid && <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} />}
 
-        <div className="card">
+        {!onAndroid && <div className="card">
           <h2>{t("Sigurnosna kopija")}</h2>
           <div className="settings-row">
             <span className="settings-label" />
@@ -182,12 +184,13 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           <p className="muted small-note">
             {t("Kopija je cijela baza u jednoj datoteci (naziv-datum-vrijeme.db). Otvara se kao i svaka baza: Otvori drugu bazu…")}
           </p>
-        </div>
+        </div>}
 
-        <GmailSettings db={db} dbPath={dbPath} />
+        {/* Desktop only (docs/07-android.md): Gmail sign-in and the Tauri updater. */}
+        {!onAndroid && <GmailSettings db={db} dbPath={dbPath} />}
 
-        <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
-          onCheckOnStart={(on) => update({ checkUpdates: on })} />
+        {!onAndroid && <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
+          onCheckOnStart={(on) => update({ checkUpdates: on })} />}
 
         <AboutSettings />
       </div>

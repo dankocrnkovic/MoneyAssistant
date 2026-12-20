@@ -3,7 +3,7 @@
 //! its own (Windows.Media.Ocr), offline, with Croatian when that language is installed; other
 //! systems get no text for now (the barcode is still read in the web view).
 
-use crate::gmail::bill_file;
+use crate::bills::bill_file;
 
 /// The lines of text in a saved bill photo (bills/…), top to bottom, joined with "\n"; None
 /// when this system has no OCR.

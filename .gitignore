@@ -12,10 +12,20 @@ tools/mny-export/classes/
 node_modules/
 dist/
 apps/money/src-tauri/target/
-apps/money/src-tauri/gen/
+apps/money/src-tauri/gen/schemas/
+# Android (src-tauri/gen/android is committed; its own .gitignore covers build outputs)
+apps/money/src-tauri/gen/android/**/build/
+apps/money/src-tauri/gen/android/.gradle/
+local.properties
+keystore.properties
+*.jks
+*.keystore
 tools/mny-export/dist/
 
 # Google OAuth client for Gmail: built into the app by src-tauri/build.rs, never commit
 apps/money/src-tauri/google-client.json
 client_secret_*.json
 apps/money/src-tauri/tauri.sign.conf.json
+apps/money/src-tauri/gen/android/.kotlin/
+# Copied from bundle.resources on every build
+apps/money/src-tauri/gen/android/app/src/main/assets/

@@ -1,6 +1,6 @@
 # Android aplikacija: izrada, isporuka i ažuriranja
 
-Datum: 2026-12-20. Status: plan. Faza 2a (jezgra sinkronizacije na desktopu) je napravljena, ostalo nije. Nastavak na [04-arhitektura.md](04-arhitektura.md) (izbor Tauri 2 zbog Androida) i [06-ai-racuni.md](06-ai-racuni.md) (faza C: kamera, ML Kit, model na uređaju).
+Datum: 2026-12-20. Status: u izradi. Napravljene su faza 0 (aplikacija se gradi i otvara na Androidu s lokalnom bazom, vidi „Faza 0 u praksi”) i faza 2a (jezgra sinkronizacije na desktopu). Nastavak na [04-arhitektura.md](04-arhitektura.md) (izbor Tauri 2 zbog Androida) i [06-ai-racuni.md](06-ai-racuni.md) (faza C: kamera, ML Kit, model na uređaju).
 
 ## Ukratko
 
@@ -146,11 +146,11 @@ Sinkronizacija je **isključena dok je korisnik ne uključi**, a podaci idu samo
 
 ## 4. Lokalna priprema (Windows)
 
-1. **Android Studio** (stabilna verzija). U *SDK Manageru*: Android SDK Platform 36, Build-Tools, **NDK (Side by side)**, Command-line Tools, Platform-Tools.
-2. **Varijable okruženja** (korisničke):
-   - `JAVA_HOME` = `C:\Program Files\Android\Android Studio\jbr`
-   - `ANDROID_HOME` = `%LOCALAPPDATA%\Android\Sdk`
-   - `NDK_HOME` = `%ANDROID_HOME%\ndk\<verzija>`
+1. **Bez Android Studija** (tako je napravljeno): JDK 17 (Microsoft Build of OpenJDK) i Android *Command-line Tools*, a kroz `sdkmanager`: `platform-tools`, `platforms;android-36`, `build-tools;36.0.0`, `ndk;29.0.14206865`. Android Studio (SDK Manager) daje isto, uz IDE i emulator.
+2. **Varijable okruženja** (korisničke), kako su postavljene:
+   - `JAVA_HOME` = `C:\Program Files\Microsoft\jdk-17.0.21.103-hotspot` (uz Android Studio: `...\Android Studio\jbr`)
+   - `ANDROID_HOME` = `C:\Android\Sdk`
+   - `NDK_HOME` = `%ANDROID_HOME%\ndk\29.0.14206865`
 3. **Rust targeti:**
    ```powershell
    rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
@@ -159,7 +159,7 @@ Sinkronizacija je **isključena dok je korisnik ne uključi**, a podaci idu samo
 5. **Pokretanje:**
    - Pravi mobitel: *Opcije za razvojne programere* → *USB debugging*, kabel, pa `pnpm --filter money tauri android dev`. Vite se posluži preko mreže, a promjene se vide odmah.
    - Ili emulator (*Device Manager*, x86_64 slika s Androidom 15 ili 16).
-6. Razvojna verzija ima svoj identifikator (`tauri.dev.conf.json`, `hr.money.app.dev`), pa se na mobitelu može instalirati uz pravu, kao i na desktopu.
+6. Na desktopu razvojna verzija ima svoj identifikator (`tauri.dev.conf.json`, `hr.money.app.dev`). Na Androidu je identifikator ujedno Kotlin paket generiranog projekta (`hr.money.app`), pa `tauri android dev` i debug APK koriste isti. Prije instalacije verzije s Playa (drugi potpis) debug verziju treba deinstalirati, ili joj kasnije dati `applicationIdSuffix = ".dev"` u `build.gradle.kts`.
 
 ## 5. Potpisivanje
 
@@ -200,7 +200,7 @@ Tajne se nikad ne ispisuju u log, a keystore postoji samo tijekom posla.
 
 | Faza | Sadržaj | Procjena |
 |---|---|---|
-| **0. Pokreni** | priprema okruženja, `tauri android init` na grani, desktop-only moduli pod `#[cfg(desktop)]`, aplikacija se otvara na mobitelu s lokalnom novom bazom | 1–2 dana |
+| **0. Pokreni** ✅ napravljeno | priprema okruženja, `tauri android init` na grani, desktop-only moduli pod `#[cfg(desktop)]`, aplikacija se otvara na mobitelu s lokalnom novom bazom | 1–2 dana |
 | **1. Upotrebljivo na mobitelu** | uvoz kopije desktop baze i izvoz, Početna, registar kao popis, „Dodaj trošak” i dijalozi za mali zaslon, tipka Natrag | 1–2 tjedna |
 | **2a. Sinkronizacija, jezgra** ✅ napravljeno | migracija sa `sync_*` tablicama i okidačima, deterministički ID-jevi ponavljajućih instanci, izvoz, uvoz, cjeline, snimke, testovi s više `NodeDb` baza, `FolderStore` na desktopu. Isprobava se s dvije desktop baze (prava i razvojna) preko iste OneDrive mape. | 4–6 dana |
 | **2b. Sinkronizacija, Android** | Kotlin plugin za MSAL, `OneDriveStore` (Graph), povezivanje iz snimke, status i popis sukoba u sučelju | 4–6 dana |
@@ -211,9 +211,19 @@ Tajne se nikad ne ispisuju u log, a keystore postoji samo tijekom posla.
 
 Procjene su grube, za jednu osobu uz Claude, i ne uključuju čekanje na Google.
 
-## Prvi konkretan korak
+## Faza 0 u praksi
 
-Instalirati Android Studio, postaviti `JAVA_HOME`, `ANDROID_HOME` i `NDK_HOME`, dodati Rust targete, pa na novoj grani pokrenuti `pnpm --filter money tauri android init` i `pnpm --filter money tauri android dev` s mobitelom na USB-u. Prvi build pokazat će točno koji se moduli ne prevode (očekivano `keyring`, `open`, `mny`). Kad se oni ograniče na desktop, aplikacija se otvara na mobitelu i faza 0 je gotova.
+Napravljeno 2026-12-20, na grani `claude/android-phase0-907a97`.
+
+- **`tauri android init`** je stvorio `apps/money/src-tauri/gen/android` (commitan). U `.gitignore` su `gen/schemas`, izlazi builda, `.gradle`, `local.properties`, `keystore.properties`, `*.jks` i `*.keystore`. Gradle projekt je za `compileSdk`/`targetSdk` 37, a spušten je na **36**, jer je to instalirana platforma i ono što Play traži.
+- **Rust:** `gmail`, `mny` i `links` su pod `#[cfg(desktop)]`, a `keyring`, `open`, `getrandom` i `base64` su ovisnosti samo za desktop (uz updater i process). Datoteke računa (`bill_pdf`, `bill_import`, putanje pod `bills/`) izdvojene su iz `gmail.rs` u **`bills.rs`**, koji se prevodi svugdje. `bill_open` (sustavni preglednik) je samo desktop. `ocr.rs` već vraća „nema OCR-a” izvan Windowsa, a `sync.rs`, `prefs.rs`, `backup.rs`, `batch.rs` i `quotes.rs` prevode se bez promjena. Naredbe samo za desktop registriraju se uz `#[cfg(desktop)]` unutar `generate_handler!`.
+- **Dozvole:** `updater:default` i `process:allow-restart` premještene su u `capabilities/desktop.json` s `platforms: windows, macOS, linux`, jer na Androidu ti pluginovi ne postoje.
+- **Resursi:** `tauri.android.conf.json` miče `mny-export` (Java alat za .mny) iz paketa za Android.
+- **Sučelje:** `onAndroid` u `db.ts` (Tauri + „Android” u user agentu, bez dodatnog plugina). Na Androidu se ne prikazuju: uvoz .mny, birač datoteke baze, sigurnosna kopija u mapu, Gmail, ažuriranja i sinkronizacija kroz mapu (dolazi s OneDriveom u fazi 2b). Zaslon dobrodošlice nudi samo **„Nova baza na ovom uređaju”**: `money.db` u `appDataDir()`. Ako datoteka već postoji, otvara se ona.
+- **Build:** `pnpm tauri android build --apk --debug --target aarch64` daje `gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk` (oko 200 MB, debug sa simbolima). Prvi build traje nekoliko minuta. Kotlinove inkrementalne cache datoteke ne mogu se zatvoriti kad su projekt (U:) i Cargo registar (C:) na različitim diskovima, pa je u `gradle.properties` `kotlin.incremental=false`.
+- **Instalacija bez dev poslužitelja:** `adb install -r <apk>`, pa ikona „Money Assistant” na mobitelu. Debug APK nosi i sučelje, pa ne treba Vite.
+
+Ostaje za fazu 1: uvoz kopije desktop baze (birač daje `content://`, pa se datoteka kopira u mapu aplikacije), izvoz, poveznice u „O aplikaciji” (na Androidu idu kroz `window.open`, provjeriti) i otvaranje PDF-a računa (`bill_open` nema na Androidu).
 
 ## Otvorena pitanja
 

@@ -5,7 +5,7 @@ import {
   type AccountSummary, type Db, type RecurringDraft,
 } from "@money/db";
 import { Amount, formatDate } from "./format.tsx";
-import { openDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri } from "./db.ts";
+import { androidDbPath, openDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri, onAndroid } from "./db.ts";
 import { Settings } from "./views/Settings.tsx";
 import { AccountDialog } from "./components/AccountDialog.tsx";
 import { DeleteAccountDialog } from "./components/DeleteAccountDialog.tsx";
@@ -307,7 +307,8 @@ function Welcome({ dbPath, error, onOpen }: { dbPath: string | null; error: stri
   const choose = async (create: boolean) => {
     setPickError(null);
     try {
-      const p = create ? await pickNewDbFile() : await pickDbFile();
+      // Android: the database is money.db in the app's folder (opened again if it is already there).
+      const p = onAndroid ? await androidDbPath() : create ? await pickNewDbFile() : await pickDbFile();
       if (p) onOpen(p);
     } catch (e) {
       setPickError(tError(e));
@@ -328,6 +329,13 @@ function Welcome({ dbPath, error, onOpen }: { dbPath: string | null; error: stri
             <h2 className="welcome-sub">{t("Uvoz iz Microsoft Money (.mny)")}</h2>
             <MnyImport onOpen={onOpen} onCancel={() => setImporting(false)} />
           </>
+        ) : onAndroid ? (
+          <div className="welcome-options">
+            <button className="welcome-option" onClick={() => void choose(true)}>
+              <Icon name="plus" size={22} />
+              <span><b>{t("Nova baza na ovom uređaju")}</b><span className="muted">{t("U mapi aplikacije, s osnovnim kategorijama; uvoz kopije baze s računala dolazi uskoro")}</span></span>
+            </button>
+          </div>
         ) : inTauri ? (
           <div className="welcome-options">
             <button className="welcome-option" onClick={() => void choose(false)}>

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { inTauri } from "./db.ts";
+import { inTauri, onAndroid } from "./db.ts";
 import { t } from "./i18n/index.ts";
 import { savePrefs } from "./prefs.ts";
 
@@ -80,11 +80,14 @@ export function editLabel(labels: readonly string[], name: string, replace?: num
   return replace === undefined ? [...labels, n] : labels.map((l, i) => (i === replace ? n : l));
 }
 
-/** Gmail needs the desktop app (Rust side); in a plain browser it is never connected. */
-export const gmailAvailable = inTauri;
+/**
+ * Gmail needs the desktop app (Rust side); in a plain browser it is never connected. On Android
+ * the bills arrive through the synced database instead (docs/07-android.md).
+ */
+export const gmailAvailable = inTauri && !onAndroid;
 
 export async function gmailStatus(): Promise<GmailStatus> {
-  if (!inTauri) return { connected: false, email: null, clientId: null, builtInClient: false };
+  if (!gmailAvailable) return { connected: false, email: null, clientId: null, builtInClient: false };
   return invoke<GmailStatus>("gmail_status");
 }
 

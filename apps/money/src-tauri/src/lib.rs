@@ -1,7 +1,13 @@
 mod backup;
 mod batch;
+mod bills;
+// Desktop only (docs/07-android.md): Gmail sign-in (loopback redirect, OS credential store),
+// the .mny import (Java + mdbtools) and opening pages in the system browser.
+#[cfg(desktop)]
 mod gmail;
+#[cfg(desktop)]
 mod links;
+#[cfg(desktop)]
 mod mny;
 mod ocr;
 mod prefs;
@@ -21,21 +27,31 @@ pub fn run() {
     builder
         .invoke_handler(tauri::generate_handler![
             batch::db_batch, quotes::http_get, backup::prune_backups,
+            #[cfg(desktop)]
             mny::mny_export,
+            #[cfg(desktop)]
             mny::raw_select,
+            #[cfg(desktop)]
             mny::raw_close,
+            #[cfg(desktop)]
             gmail::gmail_connect,
+            #[cfg(desktop)]
             gmail::gmail_status,
+            #[cfg(desktop)]
             gmail::gmail_labels,
+            #[cfg(desktop)]
             gmail::gmail_disconnect,
+            #[cfg(desktop)]
             gmail::gmail_scan,
-            gmail::bill_pdf,
-            gmail::bill_open,
-            gmail::bill_import,
+            bills::bill_pdf,
+            #[cfg(desktop)]
+            bills::bill_open,
+            bills::bill_import,
             ocr::bill_ocr,
             ocr::receipt_ocr,
             prefs::prefs_load,
             prefs::prefs_save,
+            #[cfg(desktop)]
             links::open_project_page,
             sync::sync_list,
             sync::sync_read_text,
