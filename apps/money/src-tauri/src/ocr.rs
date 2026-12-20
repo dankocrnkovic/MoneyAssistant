@@ -258,23 +258,35 @@ mod tests {
     }
 
     /// The made-up receipts in testdata/ocr, upright and turned: run on the macOS runner in CI,
-    /// where it is the only way to see what Vision reads (the text is printed to the log).
+    /// where it is the only way to see what Vision reads. The text is printed to the log and,
+    /// with MONEY_OCR_REPORT set (CI: the run's summary page), added to that file as Markdown.
     #[cfg(target_os = "macos")]
     #[test]
     fn reads_the_sample_receipts() {
+        use std::io::Write;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join("ocr");
+        let mut report = String::from("## OCR (Vision) on the made-up receipts\n\n");
+        let mut failures = Vec::new();
         for name in ["receipt-upright.png", "receipt-rotated.png"] {
+            let started = std::time::Instant::now();
             let text = super::recognize(&dir.join(name)).unwrap().expect("OCR on macOS");
-            println!("== {name}\n{text}\n");
+            let ms = started.elapsed().as_millis();
+            println!("== {name} ({ms} ms)\n{text}\n");
             let plain = text.to_uppercase();
-            assert!(plain.contains("UKUPNO"), "{name}: no UKUPNO");
-            assert!(plain.contains("11,52"), "{name}: no total");
-            for letter in ['Č', 'Ć', 'Đ', 'Š', 'Ž'] {
-                if !plain.contains(letter) {
-                    println!("{name}: no {letter}");
-                }
+            let missing: String = ['Č', 'Ć', 'Đ', 'Š', 'Ž'].into_iter().filter(|l| !plain.contains(*l)).collect();
+            report.push_str(&format!(
+                "### {name} ({ms} ms)\n\nCroatian letters missing: {}\n\n```\n{text}\n```\n\n",
+                if missing.is_empty() { "none".to_string() } else { missing }
+            ));
+            if !plain.contains("UKUPNO") || !plain.contains("11,52") {
+                failures.push(name);
             }
         }
+        if let Ok(path) = std::env::var("MONEY_OCR_REPORT") {
+            let file = std::fs::OpenOptions::new().append(true).create(true).open(path);
+            let _ = file.and_then(|mut f| f.write_all(report.as_bytes()));
+        }
+        assert!(failures.is_empty(), "no UKUPNO or total in {failures:?}");
     }
 
     fn piece(x: f64, y: f64, text: &str) -> TextBox {

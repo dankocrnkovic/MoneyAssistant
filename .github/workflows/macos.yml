@@ -75,9 +75,10 @@ jobs:
       - name: Web build
         run: pnpm --filter money build
 
-      - name: Rust tests (OCR text in the log)
+      # The OCR text also goes to the run's summary page, which needs no sign-in to read.
+      - name: Rust tests (OCR text in the summary)
         working-directory: apps/money/src-tauri
-        run: cargo test --lib -- --nocapture
+        run: MONEY_OCR_REPORT="$GITHUB_STEP_SUMMARY" cargo test --lib -- --nocapture
 
       - name: Build .app and .dmg
         env:
@@ -98,6 +99,13 @@ jobs:
           du -sh "apps/money/src-tauri/target/release/bundle/macos/Money Assistant.app"
           codesign -dv "apps/money/src-tauri/target/release/bundle/macos/Money Assistant.app" 2>&1 || true
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Build"
+            echo
+            echo "- \`MoneyAssistant_${version}_aarch64.dmg\`: $(du -h "out/MoneyAssistant_${version}_aarch64.dmg" | cut -f1)"
+            echo "- Java runtime for .mny: $(du -sh "apps/money/src-tauri/target/release/bundle/macos/Money Assistant.app/Contents/Resources/mny-export" 2>/dev/null | cut -f1 || echo missing)"
+            echo "- Signature: $(codesign -dv "apps/money/src-tauri/target/release/bundle/macos/Money Assistant.app" 2>&1 | grep -E '^Signature' || echo none)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
