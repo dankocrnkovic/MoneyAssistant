@@ -1,19 +1,68 @@
-# AI za račune na mobitelu: koji model radi na Androidu bez interneta
+# Trošak s fotografije računa: prepoznavanje na uređaju
 
-Datum: 2026-12-20. Status: istraživanje (faza 3), ništa nije implementirano ni dogovoreno. Nastavak na [05-pametni-racuni.md](05-pametni-racuni.md).
+Datum: 2026-12-20. Status: istraživanje (faza 3), ništa nije implementirano. Opseg je dogovoren s korisnikom 2026-12-20. Nastavak na [05-pametni-racuni.md](05-pametni-racuni.md).
 
 ## Ukratko
 
+- **Funkcija:** na Početnoj, uz pozdrav, gumb **„Dodaj trošak”** otvara obrazac za unos troška na račun (Account). U obrascu je gumb **„Slikaj ili otvori iz datoteke”**. Prepoznavanje popuni obrazac, a korisnik ga ispravi i potvrdi. Uz to se predlažu **split po kategorijama** i **novi primatelj** ako ne postoji. Računi s HUB3 uplatnicom (režije) nisu dio ove funkcije, njih pokriva Gmail tok iz dokumenta 05.
 - **Najvjerojatniji „model koji radi na mobitelu bez problema”** koji je spomenuo kolega je Googleov **Gemma** (danas **Gemma 4 E2B / E4B**, prije Gemma 3n) koji se vrti preko **LiteRT-LM** (bivši MediaPipe LLM Inference), ili **Gemini Nano** ugrađen u Pixel/Samsung telefone. Oba se mogu odmah isprobati: Gemma u besplatnoj aplikaciji [Google AI Edge Gallery](https://play.google.com/store/apps/details?id=com.google.ai.edge.gallery), a Gemini Nano samo na podržanim telefonima.
-- **Preporuka:** prvo kodovi bez AI-ja (fiskalni QR, HUB3 PDF417), zatim **ML Kit OCR + Gemma 4 E2B** na uređaju za strukturu (JSON), s korisnikovom provjerom prije spremanja. **Gemini Nano** je opcionalno brži put na telefonima koji ga imaju. **Oblak** (Claude/Gemini) samo uz izričit pristanak, kao zadnja rezerva.
+- **Preporuka:** prvo fiskalni QR bez AI-ja, zatim **OCR + pravila**, pa **Gemma 4 E2B** na uređaju za trgovca i stavke. Kategorije se prvo uzimaju iz povijesti, a model služi samo za nove stavke. **Gemini Nano** je opcionalno brži put na telefonima koji ga imaju. **Oblak** (Claude/Gemini) samo uz izričit pristanak, kao zadnja rezerva.
 - Nijedan izvor ne navodi izmjerenu kvalitetu na **hrvatskim** računima. To treba izmjeriti na vlastitom uzorku (vidi Otvorena pitanja).
 
-## Što treba izvući
+## Funkcija: „Dodaj trošak” s Početne
 
-| Vrsta | Polja |
+### Tok
+
+```
+Početna ── [Dodaj trošak] ──► obrazac (TransactionEditor, layout "form") + odabir računa (Account)
+                                 │
+                                 └─ [Slikaj ili otvori iz datoteke]
+                                       Android: kamera ili galerija · Windows: datoteka (JPG/PNG/PDF)
+                                       │
+                                       ▼
+                     QR ─► OCR ─► pravila ─► model (ako je dostupan) ─► prijedlog
+                                       │
+                                       ▼
+                     obrazac popunjen, nesigurna polja označena ─► korisnik ispravi ─► Spremi
+```
+
+- Obrazac je postojeći `TransactionEditor` u rasporedu `form`, isti kao za unos ponavljajuće stavke. Prepoznavanje samo gradi `initial: TransactionInput` bez `id`: datum, iznos, `payeeName`, kategoriju ili `splits`, memo. Spremanje, provjere i split ostaju postojeći kod.
+- Fotografija se može spremiti uz transakciju (kao PDF-ovi računa u mapi `bills/`), ako korisnik to želi. To je otvoreno pitanje.
+- Prepoznavanje nikad ne sprema samo. Ako ništa nije prepoznato, obrazac ostaje prazan za ručni unos.
+
+### Polja obrasca i odakle dolaze
+
+| Polje obrasca | Izvor (redom pouzdanosti) |
 |---|---|
-| Fiskalni račun (kafić, restoran, trgovina) | trgovac (naziv, OIB), datum i vrijeme, ukupno, valuta, PDV po stopama, stavke (naziv, količina, cijena), način plaćanja, JIR/ZKI |
-| Račun s HUB3 uplatnicom (režije) | primatelj, IBAN, model, poziv na broj, iznos, datum dospijeća, opis |
+| Iznos | fiskalni QR → „UKUPNO”/„ZA PLATITI” iz OCR-a → model. Ako se izvori ne slažu, polje se označi. |
+| Datum (i vrijeme u memo) | QR → OCR (regex `dd.mm.gggg`) |
+| Primatelj | OIB iz OCR-a (11 znamenki, uz kontrolnu znamenku) → zapamćena veza OIB → primatelj → sličnost naziva s postojećim primateljima → novi prijedlog |
+| Kategorija / split | povijest primatelja → zapamćene stavke → model (samo za stavke koje nisu viđene) |
+| Račun (Account) | način plaćanja s računa („kartice”, „gotovina”) → zadnji račun korišten za tog primatelja → zadani račun |
+| Memo | vrijeme, broj računa, a po želji i JIR (zaštita od dvostrukog unosa) |
+
+Valuta je valuta odabranog računa. Hrvatski fiskalni računi su u eurima, a cijene stavki su s PDV-om, pa se PDV ne treba knjižiti zasebno (ostaje u memo ili se ne sprema).
+
+### Primatelj: pronađi ili predloži novog
+
+Na fiskalnom računu su naziv tvrtke („KONZUM plus d.o.o.”), naziv prodavaonice („Konzum 1234”) i **OIB**. Postupak:
+
+1. **OIB** se pronađe u OCR tekstu i provjeri kontrolnom znamenkom (ISO 7064, MOD 11,10). Ako je taj OIB ranije potvrđen uz nekog primatelja, to je pogodak.
+2. Inače se naziv usporedi s postojećim primateljima: `payeeNamesMatch` iz `@money/core` (zajednička riječ), nakon micanja „d.o.o.”, „d.d.”, „j.d.o.o.”, „obrt”, brojeva prodavaonica i velikih slova. Više pogodaka znači padajući popis s najboljim na vrhu.
+3. Ako pogotka nema, u polju Primatelj stoji **prijedlog novog primatelja** (očišćeni kratki naziv, npr. „Konzum”) s oznakom *novi*. Postojeći `resolvePayee` ga stvara pri spremanju, pa novi kod nije potreban. Korisnik naziv može prepraviti ili odabrati postojećeg.
+4. Nakon potvrde aplikacija pamti **OIB → primatelj**, pa sljedeći račun istog trgovca nalazi primatelja bez AI-ja. Za to treba mala tablica (npr. `payee_alias(payee_id, kind 'oib'|'name', value)`) ili zapis u `setting`. Odluka pri implementaciji.
+
+### Kategorije i split
+
+Cilj je da trgovina s mješovitom košaricom (npr. hrana + kućanstvo + kozmetika) dobije **split po kategorijama**, a kafić jednu kategoriju bez splita.
+
+1. **Povijest primatelja.** Ako primatelj uvijek ide u jednu kategoriju (kafić, ljekarna, benzinska), uzima se ona i split se ne predlaže. Isto radi postojeći `lastForPayee` pri ručnom unosu, samo što se ovdje gleda najčešća kategorija, ne zadnja.
+2. **Zapamćene stavke.** Svaka potvrđena stavka pamti „normalizirani naziv stavke → kategorija” (npr. „MLIJEKO Z BREGOV 2,8%” → Hrana). Sljedeći put ista stavka ide u istu kategoriju bez modela. S vremenom to pokriva većinu kupovine i postaje točnije od modela.
+3. **Model** dobiva samo stavke koje nisu zapamćene, uz **popis korisnikovih kategorija troška** (puni nazivi, npr. „Hrana : Namirnice”). Ograničeno dekodiranje dopušta samo nazive s tog popisa, pa model ne može izmisliti kategoriju. Bez modela takve stavke idu u najčešću kategoriju primatelja.
+4. **Zbrajanje.** Stavke se grupiraju po kategoriji. Svaka grupa postaje redak u `splits` s iznosom i memom (nazivi stavki, skraćeno). Popusti i zaokruživanje se raspodijele tako da zbroj splita bude točno ukupni iznos: razlika ide na najveći redak, kao u `adjustSplits`.
+5. Ako sve stavke završe u jednoj kategoriji, nema splita, nego samo kategorija. Korisnik u postojećem `SplitDialog` može sve promijeniti.
+
+Pravila za nesigurnost: polje je označeno ako model nije siguran, ako se zbroj stavki ne slaže s ukupnim iznosom ili ako je primatelj novi. Korisnik tako zna što treba pogledati.
 
 ## Prvi prolaz bez AI-ja: kodovi na papiru
 
@@ -21,7 +70,7 @@ Datum: 2026-12-20. Status: istraživanje (faza 3), ništa nije implementirano ni
 
 Vrijednost za aplikaciju: QR daje **pouzdan iznos i datum-vrijeme** bez ikakvog modela, i služi kao **provjera** AI-ja (ako se AI-jev „ukupno” ne slaže s QR-om, polje se označi za provjeru). JIR je i dobar ključ protiv dvostrukog unosa istog računa.
 
-**HUB3 PDF417** na papirnatim računima pokriva sve podatke za plaćanje (IBAN, model, poziv na broj, iznos, opis). Aplikacija ga već čita (`apps/money/src/bills/`, zxing-wasm + `parseHub3`). Datum dospijeća nije u barkodu i ostaje za tekst/AI. Na Androidu postoji i [ML Kit Barcode Scanning](https://developers.google.com/ml-kit/vision/barcode-scanning) (QR i PDF417, na uređaju), ali isti zxing-wasm u webviewu je dovoljan i zajednički s desktopom.
+QR se čita istim zxing-wasm koji aplikacija već koristi za HUB3 PDF417 (`apps/money/src/bills/`), pa radi jednako na Windowsu i Androidu. Na Androidu postoji i [ML Kit Barcode Scanning](https://developers.google.com/ml-kit/vision/barcode-scanning) (QR i PDF417, na uređaju), ali nije potreban. HUB3 uplatnice nisu dio ove funkcije.
 
 ## Kandidati na uređaju
 
@@ -78,7 +127,7 @@ Cijena je zanemariva: tisuću računa godišnje je ispod 1 USD s Haiku. Smanjiva
 - **Plugin u Kotlinu** ([Tauri: mobilni pluginovi](https://v2.tauri.app/develop/plugins/develop-mobile/)): `@Command` metode `recognizeText(path)` (ML Kit), `extractReceipt(path, ocrText)` (LiteRT-LM ili Prompt API) i `modelStatus()`. Webview ih zove preko `invoke`, a rezultat je JSON koji parsira `@money/core`. Isti TS sloj koristi i desktop, s drugim izvorom OCR-a (Windows OCR) i modela.
 - **Ovisnosti:** `com.google.mlkit:text-recognition` (u APK-u, radi bez Play Services), `com.google.ai.edge.litertlm:litertlm-android`, a po izboru `com.google.mlkit:genai-prompt`.
 - **Model (2,6 GB) ne ide u APK.** Preuzima se na zahtjev korisnika (Postavke → „Preuzmi model za račune”, s prikazom veličine, samo na Wi-Fi) u privatnu mapu aplikacije (`context.filesDir`/`noBackupFilesDir`). Brisanje aplikacije ga briše. Preuzimanje s Hugging Facea je mrežni zahtjev bez korisničkih podataka, ali ga treba navesti u `PRIVACY.md`. Alternativa je Play Asset Delivery ako aplikacija ide na Google Play.
-- **Tok:** kamera ili galerija → QR/PDF417 (zxing-wasm) → OCR → model (ako je preuzet) → obrazac s popunjenim poljima i označenim nesigurnim poljima → korisnik potvrđuje → transakcija. AI nikad ne sprema ništa sam.
+- **Kamera:** gumb „Slikaj” na Androidu otvara sustavnu kameru (intent), a „Otvori iz datoteke” galeriju ili datoteke. Na Windowsu postoji samo otvaranje datoteke. Ostatak toka (QR → OCR → pravila → model → obrazac) je zajednički TS kod, a samo OCR i model imaju dvije izvedbe po platformi.
 
 ## Windows desktop
 
@@ -87,20 +136,28 @@ Gemma 4 radi i na Windowsu (LiteRT-LM CPU/GPU, ili llama.cpp/LM Studio na `local
 ## Preporuka
 
 **Primarni pipeline (offline, na uređaju):**
-1. **Kodovi:** fiskalni QR (iznos, datum-vrijeme, JIR) i HUB3 PDF417 (podaci za plaćanje). Za režije je to često dovoljno, bez AI-ja.
+1. **Fiskalni QR:** iznos, datum-vrijeme, JIR.
 2. **OCR:** ML Kit Text Recognition v2 (Android) / Windows OCR (desktop).
-3. **Pravila** za česta polja (OIB, ukupno, PDV, način plaćanja, IBAN, dospijeće), kao postojeći regex nad tekstom PDF-a.
-4. **Gemma 4 E2B** (LiteRT-LM, ograničeno dekodiranje u JSON shemu) za trgovca, stavke i sve što pravila ne nađu. Ulaz je OCR tekst + slika. E4B je opcija za jače telefone.
-5. **Provjere:** zbroj stavki = ukupno = iznos iz QR-a. Što se ne slaže, ide korisniku na potvrdu.
+3. **Pravila** za česta polja (OIB, ukupno, PDV, način plaćanja, retci stavki), kao postojeći regex nad tekstom PDF-a.
+4. **Lokalna memorija:** OIB → primatelj, stavka → kategorija, najčešća kategorija primatelja. Bez AI-ja, i s vremenom pokriva većinu računa.
+5. **Gemma 4 E2B** (LiteRT-LM, ograničeno dekodiranje u JSON shemu) samo za ono što koraci 1–4 ne riješe: nepoznat trgovac, neprepoznati retci stavki, kategorije novih stavki. Ulaz je OCR tekst + slika. E4B je opcija za jače telefone.
+6. **Provjere:** zbroj stavki = ukupno = iznos iz QR-a. Što se ne slaže, označi se u obrascu.
 
-**Rezerva:** Gemini Nano umjesto Gemme na Pixel 9+/Galaxy S25+ (bez preuzimanja modela, brže). Ako model nije preuzet ili je telefon preslab, vrijede samo koraci 1–3 i ručni unos. **Oblak** (Claude Haiku) je opcija tek uz izričit pristanak.
+**Rezerva:** Gemini Nano umjesto Gemme na Pixel 9+/Galaxy S25+ (bez preuzimanja modela, brže). Ako model nije preuzet ili je telefon preslab, vrijede samo koraci 1–4 i ručna dopuna. **Oblak** (Claude Haiku) je opcija tek uz izričit pristanak.
+
+**Redoslijed isporuke (prijedlog):**
+- **A, desktop, bez modela:** gumb na Početnoj, obrazac, otvaranje datoteke, QR, Windows OCR, pravila, prijedlog primatelja i kategorije iz povijesti. Odmah je korisno i koristi OCR koji glavna sesija upravo uvodi.
+- **B, učenje:** pamćenje OIB → primatelj i stavka → kategorija iz potvrđenih računa, i split po kategorijama.
+- **C, Android:** kamera, ML Kit OCR, Gemma 4 E2B kao opcionalno preuzimanje. Isti model zatim po želji i na desktopu (LiteRT-LM ili LM Studio).
 
 ## Otvorena pitanja
 
 1. Koji je model kolega mislio? Vjerojatno Gemma u AI Edge Gallery. Treba ga pitati i isprobati na 10–20 vlastitih računa.
-2. **Mjerenje:** skup od ~30 stvarnih računa (kafić, restoran, trgovina, režije; termalni, zgužvani, loše svjetlo) s ručno upisanim točnim vrijednostima. Na njemu usporediti Gemmu 4 E2B/E4B, Nano i Haiku po točnosti polja, dijakriticima i vremenu.
+2. **Mjerenje:** skup od ~30 stvarnih računa (kafić, restoran, trgovina; termalni, zgužvani, loše svjetlo) s ručno upisanim točnim vrijednostima. Na njemu usporediti pravila, Gemmu 4 E2B/E4B, Nano i Haiku po točnosti polja, dijakriticima i vremenu.
 3. Na kojem telefonu korisnik radi (model, RAM)? O tome ovisi E2B ili E4B i je li Nano uopće dostupan.
 4. Točan zapis fiskalnog QR-a (nazivi parametara, format datuma i iznosa) treba očitati sa stvarnih računa.
 5. Vrijeme kodiranja slike u Gemmi 4 na Androidu nije objavljeno. Treba ga izmjeriti, uz potrošnju baterije.
 6. Je li oblak uopće prihvatljiv kao opcija, i ako jest, s čijim API ključem (preporuka: korisnikovim)?
-7. Stavke računa: spremaju li se kao split transakcija po kategorijama ili samo kao bilješka?
+7. Sprema li se fotografija računa uz transakciju (mapa uz bazu, kao `bills/`) ili se odbacuje nakon potvrde?
+8. Koji je zadani račun (Account) u obrascu: zadnji korišteni, omiljeni ili izbor prema načinu plaćanja (gotovina → račun „Gotovina”)?
+9. Gdje se pamte OIB → primatelj i stavka → kategorija: nova tablica (migracija) ili `setting`? Vide li se i mogu li se uređivati u prikazu Primatelji?
