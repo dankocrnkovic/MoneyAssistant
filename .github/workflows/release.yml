@@ -1,5 +1,5 @@
-# Builds the Windows installer and the macOS app (Apple silicon) and attaches them to a GitHub
-# Release (as a draft to review).
+# Builds the Windows installer, the macOS app (Apple silicon) and the Android APK (arm64) and
+# attaches them to a GitHub Release (as a draft to review).
 #
 # Start it by pushing a tag that matches the version in apps/money/src-tauri/tauri.conf.json:
 #   git tag v0.1.0
@@ -12,6 +12,11 @@
 # - TAURI_SIGNING_PRIVATE_KEY (required for updates): the contents of the update signing key
 #   (%USERPROFILE%\.tauri\money-assistant.key). The installer and the macOS update are signed
 #   with it, and the app installs only updates that match the public key in tauri.conf.json.
+# - ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD (for the APK): the release
+#   keystore (base64 of the .jks file), its key alias and password (one password for the store
+#   and the key). Android installs an update only when it is signed with the same key, so this
+#   keystore must never change (docs/07-android.md, "Potpisivanje"). Without these secrets the
+#   release goes out without the APK (with a warning).
 # - GOOGLE_CLIENT_JSON (optional): the contents of google-client.json (the Desktop OAuth
 #   client). With it the apps have the Gmail client built in; without it, users enter their
 #   own Client ID and secret in Settings.
@@ -19,9 +24,11 @@
 # Assets: MoneyAssistant_<version>_x64-setup.exe (Windows install and update),
 # MoneyAssistant_<version>_aarch64.dmg (first install on a Mac),
 # MoneyAssistant_<version>_aarch64.app.tar.gz (the macOS update), and latest.json, which the
-# app's updater reads from the latest published release. The update signatures are inside
+# MoneyAssistant_<version>_android-aarch64.apk (Android install and update; the app reads its
+# entry "android-aarch64" in latest.json, src-tauri/src/apk_update.rs), and latest.json, which
+# the app's updater reads from the latest published release. The update signatures are inside
 # latest.json, so the .sig files are not attached. The release needs the Windows
-# build; when only the macOS build fails, it goes out for Windows alone (with a warning).
+# build; when the macOS or Android build fails, it goes out without it (with a warning).
 name: Release
 
 on:
@@ -222,9 +229,96 @@ jobs:
           path: release/
           retention-days: 7
 
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo '::error::Secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD are not set: no APK in this release.'
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          # Read by gen/android/app/build.gradle.kts; only on the runner, never in git.
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "password=$ANDROID_KEY_PASSWORD"
+          } > apps/money/src-tauri/gen/android/keystore.properties
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android SDK and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/money/src-tauri
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build APK
+        run: pnpm --filter money tauri android build --apk --target aarch64
+
+      # The APK is also signed with the update key, like the desktop updates, so its entry in
+      # latest.json has the same form; Android itself checks the APK signature on install.
+      - name: Release files
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          apk=apps/money/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+          if [ ! -f "$apk" ]; then echo 'The release APK is missing.'; exit 1; fi
+          mkdir -p release
+          name="MoneyAssistant_${VERSION}_android-aarch64.apk"
+          cp "$apk" "release/$name"
+          pnpm --filter money tauri signer sign "$PWD/release/$name"
+          SIG_FILE="release/$name.sig" FILE="$name" node -e '
+            const fs = require("fs");
+            const entry = { signature: fs.readFileSync(process.env.SIG_FILE, "utf8").trim(), file: process.env.FILE };
+            fs.writeFileSync("release/android-aarch64.platform.json", JSON.stringify(entry, null, 2));'
+          rm "release/$name.sig"
+          ls -la release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: release/
+          retention-days: 7
+
   release:
-    needs: [version, windows, macos]
-    # Windows is required; a failed macOS build leaves the release to Windows alone.
+    needs: [version, windows, macos, android]
+    # Windows is required; a failed macOS or Android build leaves the release without it.
     if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
@@ -251,7 +345,10 @@ jobs:
             Remove-Item $file
           }
           if (-not $platforms.Contains('darwin-aarch64')) {
-            "::warning::No macOS build: this release and its latest.json are for Windows only."
+            "::warning::No macOS build: this release and its latest.json have no macOS app."
+          }
+          if (-not $platforms.Contains('android-aarch64')) {
+            "::warning::No Android build: this release and its latest.json have no APK."
           }
           $latest = [ordered]@{
             version = $env:VERSION

@@ -151,6 +151,7 @@ export const shell: Record<string, string> = {
   "Nova verzija {version} od {date}.": "New version {version} from {date}.",
   "Nova verzija {version}.": "New version {version}.",
   "Pokrećem instalaciju; aplikacija će se zatvoriti i otvoriti nova verzija.": "Starting the installer; the app will close and the new version will open.",
+  "Android otvara instalaciju: potvrdi je. Prvi put traži i dopuštenje za instaliranje iz Money Assistanta.": "Android opens the installer: confirm it. The first time it also asks to allow installing from Money Assistant.",
   "Preuzimam…": "Downloading…",
   "Ažuriranje nije uspjelo: {error}": "Update failed: {error}",
   "Na GitHubu nema objavljene verzije ili nema veze s internetom.": "No version is published on GitHub, or there is no internet connection.",

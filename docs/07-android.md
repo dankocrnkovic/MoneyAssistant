@@ -163,11 +163,12 @@ Sinkronizacija je **isključena dok je korisnik ne uključi**, a podaci idu samo
 
 ## 5. Potpisivanje
 
-- **Upload ključ** (keystore) jednom:
+- **Ključ za izdanja** (keystore) radi se jednom, jer Android instalira ažuriranje samo ako je potpisano **istim ključem** kao instalirana aplikacija:
   ```powershell
-  keytool -genkey -v -keystore $env:USERPROFILE\.android\money-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+  keytool -genkeypair -v -keystore $env:USERPROFILE\.android\money-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias money
   ```
-- Čuva se **izvan repozitorija** (kao updater ključ, vidi README), a kopija lozinke i datoteke ide u upravitelj lozinki. `gen/android/keystore.properties` (put, alias, lozinke) je u `.gitignore`, a Gradle ga čita prema Taurijevim uputama za potpisivanje na Androidu.
+- Čuva se **izvan repozitorija** (kao updater ključ, vidi README), a kopija lozinke i datoteke ide u upravitelj lozinki. Za GitHub Actions idu tri tajne: `ANDROID_KEYSTORE_BASE64` (datoteka u base64), `ANDROID_KEY_ALIAS` (`money`) i `ANDROID_KEY_PASSWORD` (ista lozinka za spremište i ključ). Za lokalni release build: `gen/android/keystore.properties` sa `storeFile`, `keyAlias` i `password`. Ta je datoteka u `.gitignore`, a čita je `app/build.gradle.kts`.
+- Debug APK (`tauri android dev`, `--debug`) potpisan je debug ključem s ovog računala. Prije prve instalacije APK-a iz izdanja treba ga deinstalirati, jer se ključevi razlikuju. Tom prilikom se briše i baza na mobitelu.
 - **Play App Signing** (zadano na Playu): Google čuva ključ kojim potpisuje aplikaciju za korisnike, a mi samo upload ključ. Izgubljen upload ključ može se zamijeniti preko podrške. Izgubljen ključ za APK izvan Playa znači da se postojeće instalacije ne mogu ažurirati.
 - `versionCode` mora rasti sa svakim izdanjem. Tauri ga izvodi iz `version` u `tauri.conf.json` (može se i postaviti ručno), pa ostaje isti tok verzija kao na desktopu.
 
@@ -184,17 +185,22 @@ Bitno za APK izvan Playa: Google uvodi **provjeru developera** za aplikacije na 
 
 Izvori: [Play: zahtjev za testiranjem za nove osobne račune](https://support.google.com/googleplay/android-developer/answer/14151465), [Play: ciljna API razina](https://support.google.com/googleplay/android-developer/answer/11926878), [Android: target SDK](https://developer.android.com/google/play/requirements/target-sdk), [Android Authority: raspored provjere developera](https://www.androidauthority.com/android-sideloading-changes-timeline-3679204/), [Tauri: razvoj mobilnih pluginova](https://v2.tauri.app/develop/plugins/develop-mobile/), [Tauri: deep linking](https://v2.tauri.app/plugin/deep-linking/).
 
-## 7. CI (GitHub Actions)
+## 7. CI (GitHub Actions) i ažuriranja na Androidu
 
-Postojećem `release.yml` (Windows, nacrt izdanja) dodaje se posao **`android`** na `ubuntu-latest`:
+Napravljeno: posao **`android`** u `release.yml` (ubuntu-latest) gradi APK za arm64 uz Windows i macOS:
 
-1. `actions/checkout`, `pnpm/action-setup`, `actions/setup-node`, `actions/setup-java` (JDK 17), `android-actions/setup-android`, a NDK preko `sdkmanager`.
-2. `dtolnay/rust-toolchain` s Android targetima i `Swatinem/rust-cache`.
-3. Keystore iz tajni: `ANDROID_KEYSTORE_BASE64` (dekodira se u datoteku), `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`. Iz njih se napiše `keystore.properties`.
-4. `pnpm --filter money tauri android build --aab` (za Play) i `--apk` (za GitHub), a oba se prilože nacrtu izdanja.
-5. Po želji upload na interni test: `r0adkll/upload-google-play` sa servisnim računom Play Consolea (`PLAY_SERVICE_ACCOUNT_JSON` u tajnama).
+1. Keystore iz tajni zapiše u privremenu datoteku i napiše `gen/android/keystore.properties`. Bez tih tajni posao ne uspije, a izdanje izlazi bez APK-a (uz upozorenje).
+2. JDK 17, `sdkmanager` (platforma 36, build-tools 36, NDK 29.0.14206865), Rust s targetom `aarch64-linux-android`.
+3. `pnpm --filter money tauri android build --apk --target aarch64` daje potpisan `app-universal-release.apk` (oko 12 MB). Dodaje se izdanju kao `MoneyAssistant_<verzija>_android-aarch64.apk`.
+4. APK se potpisuje i ključem za ažuriranja (`tauri signer sign`), pa unos **`android-aarch64`** u `latest.json` ima isti oblik kao `windows-x86_64` i `darwin-aarch64`.
 
-Tajne se nikad ne ispisuju u log, a keystore postoji samo tijekom posla.
+**Ažuriranje u aplikaciji** (Postavke → Ažuriranja, i provjera pri pokretanju kao na desktopu):
+
+- `src-tauri/src/apk_update.rs` čita `latest.json` najnovijeg objavljenog izdanja i uspoređuje verziju. Ako je novija i ima unos `android-aarch64`, nudi „Preuzmi i instaliraj”.
+- APK se preuzima samo s `github.com/dankocrnkovic/MoneyAssistant/releases/download/`, u cache aplikacije. `ApkInstallPlugin.kt` (app-lokalni Tauri plugin, kroz `FileProvider`) otvara sustavni instalacijski dijalog. Za to treba dozvola `REQUEST_INSTALL_PACKAGES`.
+- Android prvi put traži dopuštenje „Instaliraj nepoznate aplikacije” za Money Assistant, a zatim potvrdu. Instalira samo APK potpisan istim ključem kao instalirana aplikacija. **Play Protect** blokira APK iste aplikacije s drugim potpisom kao štetan (to se vidjelo pri probi s testnim ključem). Pri prvoj instalaciji nepoznatog APK-a može upozoriti, i tada treba odabrati „Ipak instaliraj”.
+- Za Google Play kasnije: Play ažurira sam, a `REQUEST_INSTALL_PACKAGES` Play dopušta samo uz posebno obrazloženje. Build za Play zato tu dozvolu i provjeru izdanja na GitHubu treba isključiti.
+- Po želji kasnije: Play Console upload preko `r0adkll/upload-google-play` sa servisnim računom (`PLAY_SERVICE_ACCOUNT_JSON`).
 
 ## 8. Faze i procjena
 

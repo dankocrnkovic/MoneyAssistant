@@ -1,9 +1,11 @@
+import { invoke } from "@tauri-apps/api/core";
 import { inTauri, onAndroid } from "./db.ts";
 
 /**
  * App updates from GitHub Releases (Tauri updater): the app reads latest.json of the newest
  * published release, and installs only an installer signed with the key whose public half is
- * in tauri.conf.json. Desktop only; in the browser (development) there is nothing to update.
+ * in tauri.conf.json. Android reads the same latest.json and installs the APK through the system
+ * installer (src-tauri/src/apk_update.rs). In the browser (development) there is nothing to update.
  */
 export interface AvailableUpdate {
   version: string;
@@ -27,8 +29,8 @@ export async function appVersion(): Promise<string | null> {
 
 /** The newer version on GitHub, or null when this one is the newest. Throws when offline. */
 export async function checkForUpdate(): Promise<AvailableUpdate | null> {
-  // Android is updated through Google Play or a new APK, not the Tauri updater.
-  if (!inTauri || onAndroid) return null;
+  if (!inTauri) return null;
+  if (onAndroid) return checkForApkUpdate();
   const { check } = await import("@tauri-apps/plugin-updater");
   const update = await check({ timeout: 30000 });
   if (!update) return null;
@@ -47,6 +49,21 @@ export async function checkForUpdate(): Promise<AvailableUpdate | null> {
       // Windows closes the app when the installer starts; elsewhere start the new version.
       const { relaunch } = await import("@tauri-apps/plugin-process");
       await relaunch();
+    },
+  };
+}
+
+/** Android: the APK of a newer release; installing opens the system installer. */
+async function checkForApkUpdate(): Promise<AvailableUpdate | null> {
+  const u = await invoke<{ version: string; notes: string | null; date: string | null; url: string } | null>("apk_update_check");
+  if (!u) return null;
+  return {
+    version: u.version,
+    notes: u.notes?.trim() || null,
+    date: u.date,
+    async install(onProgress) {
+      await invoke<void>("apk_update_install", { url: u.url });
+      onProgress(1, 1);
     },
   };
 }

@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Found by Tauri by name (src-tauri/src/apk_update.rs), not referenced from code.
+-keep class hr.money.app.ApkInstallPlugin { *; }
+-keep class hr.money.app.InstallArgs { *; }
