@@ -18,6 +18,8 @@ import { scanOnStartup } from "./bills/scan.ts";
 import { Bills } from "./views/Bills.tsx";
 import { getLang, LANGUAGES, setLang, t, tError } from "./i18n/index.ts";
 import { Sidebar, type View } from "./Sidebar.tsx";
+import { AccountsList, BottomNav, MoreMenu } from "./BottomNav.tsx";
+import { useNarrow } from "./narrow.ts";
 import { Register } from "./views/Register.tsx";
 import { Upcoming } from "./views/Upcoming.tsx";
 import { Budget } from "./views/Budget.tsx";
@@ -80,6 +82,8 @@ export default function App() {
   const [deletingAccount, setDeletingAccount] = useState<AccountSummary | null>(null);
   const [billsFound, setBillsFound] = useState<{ found: number; linked: number } | null>(null);
   const [newVersion, setNewVersion] = useState<string | null>(null);
+  // A phone-sized screen has a bottom navigation bar instead of the sidebar.
+  const narrow = useNarrow();
   const setView = useCallback((v: View) => {
     setViewState(v);
     if (dbPath) lastView = { path: dbPath, view: v };
@@ -189,9 +193,16 @@ export default function App() {
   const account = view.kind === "account" ? accounts.find((a) => a.id === view.id) : undefined;
   return (
     <div className="shell">
-      <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} view={view} onSelect={setView} dbPath={dbPath}
-        onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
+      {!narrow && (
+        <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} view={view} onSelect={setView} dbPath={dbPath}
+          onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
+      )}
       <main className="main">
+        {view.kind === "accounts" && (
+          <AccountsList accounts={accounts} portfolioValue={portfolio} onSelect={setView}
+            onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
+        )}
+        {view.kind === "more" && <MoreMenu billsToHandle={billsToHandle} dbPath={dbPath} onSelect={setView} />}
         {view.kind === "account" && account && (
           <Register db={db} account={account} accounts={accounts} version={version} onChanged={onChanged}
             onOpenPortfolio={() => setView({ kind: "portfolio" })} />
@@ -219,9 +230,10 @@ export default function App() {
           ? <Analytics db={db} version={version} key={view.nonce} initialSelection={{ type: "payee", ...view.payee }} />
           : <AnalyticsFor db={db} version={version} categoryId={view.categoryId} key={view.nonce} />)}
       </main>
+      {narrow && <BottomNav view={view} billsToHandle={billsToHandle} onSelect={setView} />}
       {deletingAccount && (
         <DeleteAccountDialog db={db} account={deletingAccount} onClose={() => setDeletingAccount(null)} onDeleted={() => {
-          if (view.kind === "account" && view.id === deletingAccount.id) setView({ kind: "home" });
+          if (view.kind === "account" && view.id === deletingAccount.id) setView(narrow ? { kind: "accounts" } : { kind: "home" });
           setDeletingAccount(null);
           onChanged();
         }} />

@@ -4,6 +4,7 @@ import App from "./App.tsx";
 import { getLang, onLangChange, setLang, setOnLangSaved, type Lang } from "./i18n/index.ts";
 import { restorePrefs, savePrefs } from "./prefs.ts";
 import { applyPrivateMode } from "./privacy.ts";
+import { keepFocusedFieldVisible } from "./narrow.ts";
 import "./styles.css";
 
 /** Re-creates the app when the interface language changes, so every text is drawn again. */
@@ -23,6 +24,7 @@ void restorePrefs().then((restored) => {
   if (restored.includes("money.lang") && (lang === "hr" || lang === "en") && lang !== getLang()) setLang(lang as Lang);
   setOnLangSaved(savePrefs);
   applyPrivateMode();
+  keepFocusedFieldVisible();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <Root />
