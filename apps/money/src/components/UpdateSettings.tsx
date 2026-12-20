@@ -36,7 +36,12 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
       const update = await checkForUpdate();
       setState(update ? { kind: "available", update } : { kind: "latest" });
     } catch (e) {
-      setState({ kind: "error", message: tError(e) });
+      // The updater says this when latest.json cannot be downloaded: no published release
+      // yet (a draft is not public), or no internet connection.
+      const message = /release JSON/i.test(String(e))
+        ? t("Na GitHubu nema objavljene verzije ili nema veze s internetom.")
+        : tError(e);
+      setState({ kind: "error", message });
     }
   };
 
@@ -48,7 +53,7 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
       if (s.backupOnClose && s.backupDir) await backupDatabase(db, dbPath, s.backupDir, s.backupKeep);
       await update.install((done, total) => setState({ kind: "installing", update, done, total }));
     } catch (e) {
-      setState({ kind: "error", message: tError(e) });
+      setState({ kind: "error", message: t("Ažuriranje nije uspjelo: {error}", { error: tError(e) }) });
     }
   };
 
@@ -100,7 +105,7 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
                     : t("Preuzimam…") + percent(state.done, state.total)}
                 </span>
               )}
-              {state.kind === "error" && <span className="amt neg">{t("Ažuriranje nije uspjelo: {error}", { error: state.message })}</span>}
+              {state.kind === "error" && <span className="amt neg">{state.message}</span>}
             </div>
           </div>
           {(state.kind === "available" || state.kind === "installing") && state.update.notes && (
