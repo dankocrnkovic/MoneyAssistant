@@ -10,6 +10,7 @@ import { t, tError } from "../i18n/index.ts";
 import { Modal } from "./Modal.tsx";
 import { TransactionEditor } from "./TransactionEditor.tsx";
 import { Icon } from "./Icon.tsx";
+import { useNarrow } from "../narrow.ts";
 import "./AddExpenseDialog.css";
 
 /** Account types an everyday expense is paid from (as in @money/db receipts.ts). */
@@ -78,6 +79,8 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
   const [error, setError] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // On a phone a focused field brings up the keyboard over half the form: no focus at first.
+  const narrow = useNarrow();
 
   useEffect(() => () => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
@@ -151,7 +154,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
               categories={categories}
               initial={draft ? { ...draft, accountId } : null}
               defaultDate={todayIso()}
-              autoFocus={!busy}
+              autoFocus={!busy && !narrow}
               onSaved={(id) => {
                 if (receipt && id) void rememberReceiptPayee(db, receipt, id).catch(() => undefined).finally(onSaved);
                 else onSaved();

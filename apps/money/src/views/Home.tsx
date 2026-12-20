@@ -123,6 +123,10 @@ export function Home({ db, version, accounts, onNavigate, onChanged }: Props) {
       <div className="scroll">
         {data && <HomeBody db={db} version={version} data={data} today={today} month={month} monthIdx={monthIdx} accounts={open} onNavigate={onNavigate} />}
       </div>
+      {/* On a phone the add button floats above the bottom bar, within the thumb's reach. */}
+      <button className="fab" onClick={() => setAdding(true)} title={t("Dodaj trošak")} aria-label={t("Dodaj trošak")}>
+        <Icon name="plus" size={26} />
+      </button>
       {adding && (
         <AddExpenseDialog db={db} accounts={accounts} onClose={() => setAdding(false)}
           onSaved={() => { setAdding(false); onChanged(); }} />

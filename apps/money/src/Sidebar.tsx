@@ -17,6 +17,9 @@ export type View =
   | { kind: "categories" }
   | { kind: "payees" }
   | { kind: "settings" }
+  /** Phone-sized screen only (BottomNav.tsx): the list of accounts and the remaining screens. */
+  | { kind: "accounts" }
+  | { kind: "more" }
   | { kind: "analytics"; categoryId?: string; payee?: { id: string; name: string }; nonce?: number };
 
 interface Props {
@@ -34,7 +37,7 @@ interface Props {
   onDeleteAccount?: (account: AccountSummary) => void;
 }
 
-type NavKind = Exclude<View["kind"], "account" | "portfolio" | "settings">;
+type NavKind = Exclude<View["kind"], "account" | "portfolio" | "settings" | "accounts" | "more">;
 /** Menu items, labels translated when drawn. */
 const nav = (): { kind: NavKind; label: string; icon: IconName }[] => [
   { kind: "home", label: t("Početna"), icon: "home" },

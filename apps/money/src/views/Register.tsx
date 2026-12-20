@@ -17,12 +17,13 @@ import {
 import { Amount, formatDate } from "../format.tsx";
 import { useAsync } from "../useAsync.ts";
 import { TransactionEditor } from "../components/TransactionEditor.tsx";
-import { ConfirmDialog, rich } from "../components/Modal.tsx";
+import { ConfirmDialog, Modal, rich } from "../components/Modal.tsx";
 import { t, tError, tn, tx } from "../i18n/index.ts";
 import { inTauri, storedDbPath } from "../db.ts";
 import { isBillImage, openBillPdf } from "../gmail.ts";
 import { Icon } from "../components/Icon.tsx";
 import { AddExpenseDialog } from "../components/AddExpenseDialog.tsx";
+import { useNarrow } from "../narrow.ts";
 
 /** Height of the sticky column header inside the scroll area (see .register .grid-head). */
 const HEADER_HEIGHT = 30;
@@ -46,6 +47,12 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
   const { data: bills } = useAsync(() => billsByTransaction(db, account.id), [db, account.id, version]);
   const [filter, setFilter] = useState("");
   const [addingExpense, setAddingExpense] = useState(false);
+  /**
+   * On a phone: a new transaction in a full-screen form, for income, transfers and the rest
+   * "Dodaj trošak" does not cover (the desktop has the last row).
+   */
+  const [adding, setAdding] = useState(false);
+  const narrow = useNarrow();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; initial: TransactionInput } | null>(null);
@@ -85,13 +92,13 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
   useEffect(() => setScrollTarget({ end: true }), [filter]);
 
   useEffect(() => {
-    if (!rows || scrollTarget === null) return;
+    if (!rows || scrollTarget === null || narrow) return;
     if (scrollTarget.id && !keys.includes(scrollTarget.id)) return; // not reloaded yet
     if (scrollTarget.end) virtualizer.scrollToIndex(keys.length - 1, { align: "end" });
     else if (scrollTarget.id) virtualizer.scrollToIndex(keys.indexOf(scrollTarget.id), { align: "auto" });
     setScrollTarget(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, keys, scrollTarget]);
+  }, [rows, keys, scrollTarget, narrow]);
 
   const [notice, setNotice] = useState<string | null>(null);
   const startEdit = useCallback(async (id: string) => {
@@ -106,6 +113,7 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
 
   const afterSave = (id: string, date: IsoDate, isNew: boolean) => {
     setEditing(null);
+    setAdding(false);
     setSelected(id);
     if (isNew) {
       setDefaultDate(date);
@@ -165,6 +173,11 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
               <Icon name="plus" size={15} /> {t("Dodaj trošak")}
             </button>
           )}
+          {narrow && !account.closed && (
+            <button className="btn register-new" onClick={() => setAdding(true)} title={t("Nova transakcija")}>
+              <Icon name="plus" size={15} /> {t("Nova transakcija")}
+            </button>
+          )}
           <input
             className="search"
             placeholder={t("Traži primatelja, kategoriju, bilješku…")}
@@ -189,6 +202,10 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
         </div>
       )}
 
+      {narrow ? (
+        <RegisterCards rows={visible} showBalance={!filter} selected={selected}
+          onOpen={(id) => { setSelected(id); void startEdit(id); }} />
+      ) : (
       <div className="grid-body" ref={scrollRef}>
         <div className="grid-head reg-cols">
           <span>{t("Datum")}</span>
@@ -273,6 +290,36 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
           })}
         </div>
       </div>
+      )}
+      {/* On a phone the round button adds an expense, typed or from a receipt photo, to this account. */}
+      {narrow && !account.closed && (
+        <button className="fab" onClick={() => setAddingExpense(true)} title={t("Dodaj trošak")} aria-label={t("Dodaj trošak")}>
+          <Icon name="plus" size={26} />
+        </button>
+      )}
+      {narrow && ready && (editing || adding) && (
+        <Modal title={editing ? t("Uređivanje transakcije") : t("Nova transakcija")}
+          onClose={() => { setEditing(null); setAdding(false); }}>
+          <TransactionEditor
+            key={editing?.id ?? `new-${newKey}`}
+            db={db}
+            layout="form"
+            accountId={account.id}
+            accounts={accounts}
+            payees={payees}
+            categories={categories}
+            initial={editing?.initial ?? null}
+            defaultDate={editing?.initial.date ?? defaultDate}
+            onDelete={editing ? () => {
+              const r = rows?.find((x) => x.id === editing.id);
+              setEditing(null);
+              if (r) setConfirmDelete(r);
+            } : undefined}
+            onSaved={(id, date) => afterSave(id, date, !editing)}
+            onCancel={() => { setEditing(null); setAdding(false); }}
+          />
+        </Modal>
+      )}
 
       {confirmDelete && (
         <ConfirmDialog
@@ -313,6 +360,53 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
           onSaved={() => { setAddingExpense(false); onChanged(); }} />
       )}
     </section>
+  );
+}
+
+/**
+ * The register on a phone: a card per transaction, newest first (date, payee, category, amount,
+ * running balance). Tapping a card opens it for editing.
+ */
+function RegisterCards({ rows, showBalance, selected, onOpen }: {
+  rows: RegisterRow[]; showBalance: boolean; selected: string | null; onOpen: (id: string) => void;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const list = useMemo(() => [...rows].reverse(), [rows]);
+  const virtualizer = useVirtualizer({
+    count: list.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 62,
+    overscan: 10,
+    getItemKey: (i) => list[i].id,
+  });
+  return (
+    <div className="grid-body reg-cards" ref={scrollRef}>
+      <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+        {virtualizer.getVirtualItems().map((vi) => {
+          const r = list[vi.index];
+          const category = r.isSplit ? t("Split ({n})", { n: r.splits.length }) : r.category ? tx(r.category) : "";
+          return (
+            <button key={vi.key} data-index={vi.index} ref={virtualizer.measureElement}
+              className={"reg-card" + (selected === r.id ? " selected" : "")}
+              style={{ position: "absolute", top: 0, left: 0, right: 0, transform: `translateY(${vi.start}px)` }}
+              onClick={() => onOpen(r.id)}>
+              <span className="reg-card-line">
+                <span className="ellipsis reg-card-payee">{r.payee ?? t("(bez primatelja)")}</span>
+                <Amount cents={r.amount} sensitive={r.amount > 0} />
+              </span>
+              <span className="reg-card-line small">
+                <span className="ellipsis muted">
+                  {formatDate(r.date)}
+                  {category && <> · <span className={r.isTransfer || r.isPortfolio ? "transfer" : undefined}>{category}</span></>}
+                  {r.memo && <> · {r.memo}</>}
+                </span>
+                {showBalance && <span className="muted reg-card-balance"><Amount cents={r.runningBalance} signed={false} sensitive /></span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

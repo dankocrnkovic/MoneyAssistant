@@ -1,0 +1,300 @@
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { NodeDb } from "../src/node.ts";
+import {
+  adoptSnapshot, connectReplica, deleteTransaction, enterAutoEntries, exportChanges, getSyncMeta, getSyncStatus,
+  getTransaction, importChanges, listSnapshots, migrate, recurringInstanceId, saveRecurring, saveTransaction,
+  SyncError, writeSnapshot, type SyncStore, type TransactionInput,
+} from "../src/index.ts";
+
+const root = mkdtempSync(join(tmpdir(), "money-sync-"));
+const opened: NodeDb[] = [];
+afterAll(() => {
+  for (const db of opened) db.close();
+  rmSync(root, { recursive: true, force: true });
+});
+const open = (path: string) => {
+  const db = new NodeDb(path);
+  opened.push(db);
+  return db;
+};
+let counter = 0;
+const temp = (name: string) => join(root, `${++counter}-${name}`);
+
+/** The shared folder as the desktop app sees it: plain files on disk. */
+function folderStore(dir: string): SyncStore {
+  const at = (p: string) => join(dir, ...p.split("/").filter(Boolean));
+  return {
+    list: async (d) => {
+      try {
+        return readdirSync(at(d));
+      } catch {
+        return [];
+      }
+    },
+    readText: async (p) => {
+      try {
+        return readFileSync(at(p), "utf8");
+      } catch {
+        return null;
+      }
+    },
+    writeText: async (p, text) => {
+      mkdirSync(dirname(at(p)), { recursive: true });
+      writeFileSync(`${at(p)}.tmp`, text);
+      renameSync(`${at(p)}.tmp`, at(p));
+    },
+    remove: async (p) => rmSync(at(p), { force: true }),
+    putFile: async (p, local) => {
+      mkdirSync(dirname(at(p)), { recursive: true });
+      copyFileSync(local, at(p));
+    },
+    getFile: async (p, local) => copyFileSync(at(p), local),
+  };
+}
+
+const tx = (over: Partial<TransactionInput> = {}): TransactionInput => ({
+  accountId: "A", date: "2026-12-01", amount: -1000, payeeId: null, payeeName: "Konzum", categoryId: "food",
+  transferAccountId: null, memo: null, number: null, splits: [], ...over,
+});
+
+/** A desktop database with the folder's group created and a first snapshot. */
+async function firstDevice(store: SyncStore) {
+  const db = open(temp("desktop.db"));
+  await migrate(db);
+  await db.batch([
+    { sql: "INSERT INTO account (id, name, type, currency) VALUES ('A','Tekući','bank','EUR')" },
+    { sql: "INSERT INTO account (id, name, type, currency) VALUES ('G','Gotovina','cash','EUR')" },
+    { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('EXP',NULL,'EXPENSE','expense')" },
+    { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('food','EXP','Hrana','expense')" },
+    { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('home','EXP','Kućanstvo','expense')" },
+  ]);
+  expect(await connectReplica(db, store, { id: "dev-desktop", name: "Desktop" })).toBe(true);
+  await writeSnapshot(db, store, temp("snap.db"));
+  return db;
+}
+
+/** A second device that starts from the newest snapshot. */
+async function joinFromSnapshot(store: SyncStore, deviceId: string) {
+  const [snap] = await listSnapshots(store);
+  const path = temp(`${deviceId}.db`);
+  await store.getFile(`snapshots/${snap.name}.db`, path);
+  const db = open(path);
+  await migrate(db);
+  await adoptSnapshot(db, deviceId);
+  expect(await connectReplica(db, store, { id: deviceId, name: deviceId })).toBe(false);
+  return db;
+}
+
+async function sync(db: NodeDb, store: SyncStore) {
+  await exportChanges(db, store);
+  return importChanges(db, store);
+}
+
+const memos = async (db: NodeDb) =>
+  (await db.select<{ memo: string | null }>("SELECT memo FROM txn ORDER BY memo")).map((r) => r.memo);
+/** Makes the next change on `db` count as later than anything before (clock far ahead). */
+const later = (db: NodeDb, ms: number) => db.execute("UPDATE sync_meta SET hlc = max(hlc, ?)", [ms]);
+
+function setup() {
+  const dir = join(root, `cloud-${++counter}`);
+  return folderStore(dir);
+}
+
+describe("sync", () => {
+  it("records changes with the triggers", async () => {
+    const db = new NodeDb(":memory:");
+    await migrate(db);
+    await db.batch([
+      { sql: "INSERT INTO account (id, name, type, currency) VALUES ('A','Tekući','bank','EUR')" },
+      { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('food',NULL,'Hrana','expense')" },
+      { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('home',NULL,'Kućanstvo','expense')" },
+    ]);
+    const id = await saveTransaction(db, tx({ splits: [
+      { categoryId: "food", amount: -600, memo: null }, { categoryId: "home", amount: -400, memo: null }], categoryId: null }));
+    const rows = await db.select<{ tbl: string; pk: string; deleted: number }>("SELECT tbl, pk, deleted FROM sync_row ORDER BY seq");
+    expect(rows.map((r) => r.tbl)).toEqual(["account", "category", "category", "payee", "txn"]);
+    expect(rows[4].pk).toBe(JSON.stringify([id]));
+    await deleteTransaction(db, id);
+    expect((await db.select<{ deleted: number }>("SELECT deleted FROM sync_row WHERE tbl = 'txn'"))[0].deleted).toBe(1);
+    expect((await getSyncStatus(db)).pending).toBe(5);
+  });
+
+  it("brings a new transaction with its split lines to the other device", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    expect(await getTransaction(b, "nope")).toBeNull();
+
+    const id = await saveTransaction(b, tx({ categoryId: null, memo: "s mobitela", splits: [
+      { categoryId: "food", amount: -700, memo: null }, { categoryId: "home", amount: -300, memo: null }] }));
+    await sync(b, store);
+    const r = await sync(a, store);
+    expect(r).toMatchObject({ packages: 1, failed: 0, behind: [] });
+    const got = await getTransaction(a, id);
+    expect(got?.memo).toBe("s mobitela");
+    expect(got?.payeeName).toBe("Konzum");
+    expect(got?.splits.map((s) => s.amount)).toEqual([-700, -300]);
+    // Applying does not count as a local change, so nothing is sent back.
+    expect((await getSyncStatus(a)).pending).toBe(0);
+    expect(await importChanges(a, store)).toMatchObject({ packages: 0 });
+  });
+
+  it("keeps the newer edit of a split transaction whole, never a mix of lines", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    const id = await saveTransaction(a, tx({ memo: "prije" }));
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    await sync(b, store);
+    expect(await memos(b)).toEqual(["prije"]);
+
+    // Both edit the same transaction before syncing; the phone's edit is later.
+    await saveTransaction(a, tx({ id, memo: "desktop", categoryId: null, splits: [
+      { categoryId: "food", amount: -500, memo: null }, { categoryId: "home", amount: -500, memo: null }] }));
+    await later(b, Date.now() + 60_000);
+    await saveTransaction(b, tx({ id, memo: "mobitel", categoryId: null, splits: [
+      { categoryId: "food", amount: -100, memo: null }, { categoryId: "home", amount: -900, memo: null }] }));
+    await sync(a, store);
+    await sync(b, store);
+    await sync(a, store);
+    for (const db of [a, b]) {
+      const t = await getTransaction(db, id);
+      expect(t?.memo).toBe("mobitel");
+      expect(t?.splits.map((s) => s.amount)).toEqual([-100, -900]);
+    }
+    // The desktop's version lost; the phone keeps it in the conflict list.
+    expect((await getSyncStatus(b)).conflicts).toBe(1);
+  });
+
+  it("deletes on the other device, unless the row was changed there later", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    const keep = await saveTransaction(a, tx({ memo: "ostaje" }));
+    const gone = await saveTransaction(a, tx({ memo: "briše se" }));
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    await sync(b, store);
+
+    await deleteTransaction(a, gone);
+    await deleteTransaction(a, keep);
+    await later(b, Date.now() + 60_000);
+    await saveTransaction(b, tx({ id: keep, memo: "ostaje, uređeno" }));
+    await sync(a, store);
+    await sync(b, store);
+    await sync(a, store);
+    expect(await memos(a)).toEqual(["ostaje, uređeno"]);
+    expect(await memos(b)).toEqual(["ostaje, uređeno"]);
+  });
+
+  it("enters a recurring instance once even when both devices enter it before syncing", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    await saveRecurring(a, {
+      accountId: "A", payeeId: null, payeeName: "HEP", categoryId: "home", transferAccountId: null, amount: -5000,
+      memo: null, frequency: "monthly", interval: 1, nextDate: "2026-12-01", endDate: null, remaining: null,
+      autoEnterDays: 0, splits: [],
+    });
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    await sync(b, store);
+    expect(await enterAutoEntries(a, "2026-12-02")).toHaveLength(1);
+    expect(await enterAutoEntries(b, "2026-12-02")).toHaveLength(1);
+    await sync(a, store);
+    await sync(b, store);
+    for (const db of [a, b]) {
+      const rows = await db.select<{ id: string }>("SELECT id FROM txn WHERE recurring_id IS NOT NULL");
+      expect(rows).toHaveLength(1);
+    }
+    const [{ id: rid }] = await a.select<{ id: string }>("SELECT id FROM recurring");
+    expect((await a.select<{ id: string }>("SELECT id FROM txn"))[0].id).toBe(await recurringInstanceId(rid, 0, "txn"));
+  });
+
+  it("clears a reference to a payee deleted on the other device", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    await saveTransaction(a, tx({ payeeName: "Lidl", memo: "stari" }));
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    await sync(b, store);
+    const [{ id: lidl }] = await a.select<{ id: string }>("SELECT id FROM payee WHERE name = 'Lidl'");
+
+    // The desktop deletes the payee (unlinking its transactions); the phone uses it meanwhile.
+    await a.batch([{ sql: "UPDATE txn SET payee_id = NULL WHERE payee_id = ?", params: [lidl] },
+      { sql: "DELETE FROM payee WHERE id = ?", params: [lidl] }]);
+    await saveTransaction(b, tx({ payeeId: lidl, payeeName: null, memo: "novi" }));
+    await sync(a, store);
+    await sync(b, store);
+    await sync(a, store);
+    await sync(b, store);
+    for (const db of [a, b]) {
+      expect(await db.select("SELECT 1 FROM payee WHERE id = ?", [lidl])).toEqual([]);
+      expect(await db.select("SELECT memo FROM txn WHERE payee_id IS NOT NULL")).toEqual([]);
+      expect(await memos(db)).toEqual(["novi", "stari"]);
+    }
+  });
+
+  it("works with three devices", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    const c = await joinFromSnapshot(store, "dev-laptop");
+    await saveTransaction(a, tx({ memo: "a" }));
+    await saveTransaction(b, tx({ memo: "b" }));
+    await saveTransaction(c, tx({ memo: "c" }));
+    for (let i = 0; i < 2; i++) for (const db of [a, b, c]) await sync(db, store);
+    for (const db of [a, b, c]) expect(await memos(db)).toEqual(["a", "b", "c"]);
+  });
+
+  it("refuses a folder of another database", async () => {
+    const store = setup();
+    await firstDevice(store);
+    const other = new NodeDb(":memory:");
+    await migrate(other);
+    await expect(connectReplica(other, store, { id: "dev-x", name: "x" })).rejects.toBeInstanceOf(SyncError);
+  });
+
+  it("becomes a new replica as a copy on another device or as a restored backup", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    const backup = temp("backup.db");
+    await a.execute(`VACUUM INTO '${backup}'`);
+    const first = (await getSyncMeta(a)).replicaId;
+    await saveTransaction(a, tx({ memo: "poslije kopije" }));
+    await sync(a, store);
+
+    // The backup opened again on the same computer: the folder knows newer changes of its replica.
+    const restored = open(backup);
+    await connectReplica(restored, store, { id: "dev-desktop", name: "Desktop" });
+    expect((await getSyncMeta(restored)).replicaId).not.toBe(first);
+    await sync(restored, store);
+    expect(await memos(restored)).toEqual(["poslije kopije"]);
+
+    // A copy of the file on another device.
+    const copyPath = temp("copy.db");
+    copyFileSync(backup, copyPath);
+    const copy = open(copyPath);
+    await connectReplica(copy, store, { id: "dev-phone", name: "Phone" });
+    const meta = await getSyncMeta(copy);
+    expect([meta.replicaId, meta.deviceId]).not.toContain(first);
+    expect(meta.deviceId).toBe("dev-phone");
+  });
+
+  it("reports a device that is behind the packages still in the folder", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    await saveTransaction(a, tx({ memo: "1" }));
+    await exportChanges(a, store);
+    // Three newer snapshots: the package above is covered by all of them and removed.
+    for (let i = 1; i <= 3; i++) {
+      await saveTransaction(a, tx({ memo: String(i + 1) }));
+      await writeSnapshot(a, store, temp("snap.db"), new Date(Date.UTC(2027, 0, i)));
+    }
+    expect(await listSnapshots(store)).toHaveLength(3);
+    const r = await importChanges(b, store);
+    expect(r.behind).toEqual([(await getSyncMeta(a)).replicaId]);
+  });
+});

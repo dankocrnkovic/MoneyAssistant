@@ -13,3 +13,4 @@ export * from "./setup.ts";
 export * from "./bills.ts";
 export * from "./instances.ts";
 export * from "./receipts.ts";
+export * from "./sync.ts";

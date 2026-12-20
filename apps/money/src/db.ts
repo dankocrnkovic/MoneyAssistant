@@ -20,6 +20,13 @@ function openTauriDb(path: string): Promise<Db> {
   return db;
 }
 
+let writeListener: (() => void) | null = null;
+
+/** Called after every write to a database (sync sends changes a little later, see sync.ts). */
+export function onDbWrite(listener: (() => void) | null): void {
+  writeListener = listener;
+}
+
 /** Db backed by the Tauri SQL plugin (desktop and Android). */
 async function loadTauriDb(path: string): Promise<Db> {
   const { default: Database } = await import("@tauri-apps/plugin-sql");
@@ -28,10 +35,13 @@ async function loadTauriDb(path: string): Promise<Db> {
     select: <T,>(sql: string, params: readonly SqlValue[] = []) => conn.select<T[]>(sql, [...params]),
     execute: async (sql: string, params: readonly SqlValue[] = []) => {
       await conn.execute(sql, [...params]);
+      writeListener?.();
     },
     // Atomic: runs in one transaction on the plugin's pool (src-tauri/src/batch.rs).
-    batch: (statements: readonly Statement[]) =>
-      invoke<void>("db_batch", { db: conn.path, statements: statements.map((s) => ({ sql: s.sql, params: s.params ?? [] })) }),
+    batch: async (statements: readonly Statement[]) => {
+      await invoke<void>("db_batch", { db: conn.path, statements: statements.map((s) => ({ sql: s.sql, params: s.params ?? [] })) });
+      writeListener?.();
+    },
   };
 }
 

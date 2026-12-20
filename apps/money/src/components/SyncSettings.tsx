@@ -1,0 +1,163 @@
+import { useEffect, useState } from "react";
+import { clearSyncConflicts, getSyncStatus, type Db, type SyncStatus } from "@money/db";
+import { t, tError, textLocale } from "../i18n/index.ts";
+import { pickFolder, pickNewDbFile } from "../db.ts";
+import {
+  databaseFromSnapshot, folderStore, isSyncing, lastSyncRun, onSyncStatus, setSyncFolder, syncFolder, syncNow,
+  type SyncRun,
+} from "../sync.ts";
+
+interface Props {
+  db: Db;
+  dbPath: string;
+  onSwitchDb: (path: string) => void;
+  /** The folder was set or removed: the app starts or stops syncing. */
+  onChanged: () => void;
+}
+
+interface Device { replica: string; name: string; updated: string }
+
+/** Settings card: the sync folder of this database, its status, and joining from another computer. */
+export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
+  const [dir, setDir] = useState(() => syncFolder(dbPath));
+  const [run, setRun] = useState<SyncRun | null>(() => lastSyncRun(dbPath));
+  const [busy, setBusy] = useState(() => isSyncing(dbPath));
+  const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
+  const timeFmt = new Intl.DateTimeFormat(textLocale(), { dateStyle: "medium", timeStyle: "short" });
+
+  useEffect(() => onSyncStatus((r, b) => {
+    setRun(r);
+    setBusy(b);
+  }), []);
+
+  useEffect(() => {
+    if (busy) return;
+    void getSyncStatus(db).then(setStatus, () => setStatus(null));
+    if (!dir || !status?.replicaId) return;
+    const store = folderStore(dir);
+    void (async () => {
+      const found: Device[] = [];
+      for (const r of await store.list("replicas")) {
+        if (r === status.replicaId) continue;
+        const text = await store.readText(`replicas/${r}/info.json`);
+        if (text) found.push(JSON.parse(text) as Device);
+      }
+      setDevices(found.sort((a, b) => b.updated.localeCompare(a.updated)));
+    })().catch(() => setDevices([]));
+    // status.replicaId: the replica changes when this database becomes a new copy.
+  }, [db, dir, busy, status?.replicaId]);
+
+  const turnOn = async () => {
+    setError(null);
+    const picked = await pickFolder();
+    if (!picked) return;
+    setSyncFolder(dbPath, picked);
+    setDir(picked);
+    onChanged();
+  };
+
+  const turnOff = () => {
+    setSyncFolder(dbPath, null);
+    setDir(null);
+    onChanged();
+  };
+
+  const join = async () => {
+    setError(null);
+    const folder = await pickFolder();
+    if (!folder) return;
+    const target = await pickNewDbFile();
+    if (!target) return;
+    setJoining(true);
+    try {
+      onSwitchDb(await databaseFromSnapshot(folder, target));
+    } catch (e) {
+      setError(tError(e));
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const behind = (run?.imported?.behind.length ?? 0) > 0;
+  const lastDevice = (d: Device) => t("{name}, zadnje javljanje {time}", { name: d.name, time: timeFmt.format(new Date(d.updated)) });
+
+  return (
+    <div className="card">
+      <h2>{t("Sinkronizacija s drugim uređajima")}</h2>
+      {error && <div className="form-error">{error}</div>}
+      {dir ? (
+        <>
+          <div className="settings-row">
+            <span className="settings-label">{t("Mapa")}</span>
+            <code className="path-box" title={dir}>{dir}</code>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label">{t("Stanje")}</span>
+            <span>
+              {busy ? t("Sinkroniziram…")
+                : run?.error ? <span className="amt neg">{tError(run.error)}</span>
+                : run ? t("Sinkronizirano {time}", { time: timeFmt.format(new Date(run.at)) })
+                : t("Još nije sinkronizirano")}
+              {status && status.pending > 0 && !busy && (
+                <span className="muted"> · {t("promjena za slanje: {n}", { n: status.pending })}</span>
+              )}
+            </span>
+          </div>
+          {behind && (
+            <p className="form-error">
+              {t("Ovaj uređaj dugo nije bio sinkroniziran i u mapi više nema svih promjena. Napravi novu bazu iz mape (gumb dolje); promjene s ovog uređaja već su poslane.")}
+            </p>
+          )}
+          {run?.imported?.newerSchema && (
+            <p className="form-error">{t("Drugi uređaj ima noviju verziju aplikacije. Ažuriraj aplikaciju da primiš njegove promjene.")}</p>
+          )}
+          <div className="settings-row top">
+            <span className="settings-label">{t("Drugi uređaji")}</span>
+            <div className="recent-list">
+              {devices.length
+                ? devices.map((d) => <span key={d.replica}>{lastDevice(d)}</span>)
+                : <span className="muted">{t("Još nijedan. Na drugom računalu: Nova baza iz mape…")}</span>}
+            </div>
+          </div>
+          {status && status.conflicts > 0 && (
+            <div className="settings-row">
+              <span className="settings-label">{t("Sukobi")}</span>
+              <span>
+                {t("{n} izmjena nije primijenjeno jer je ovdje postojala novija.", { n: status.conflicts })}{" "}
+                <button className="link" onClick={() => void clearSyncConflicts(db).then(() => getSyncStatus(db)).then(setStatus)}>
+                  {t("Očisti popis")}
+                </button>
+              </span>
+            </div>
+          )}
+          <div className="settings-row">
+            <span className="settings-label" />
+            <div className="form-inline">
+              <button className="btn" disabled={busy} onClick={() => void syncNow(db, dbPath)}>{t("Sinkroniziraj sada")}</button>
+              <button className="btn" onClick={turnOff}>{t("Isključi")}</button>
+              {(behind || run?.otherGroup) && (
+                <button className="btn" disabled={joining} onClick={() => void join()}>{t("Nova baza iz mape…")}</button>
+              )}
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="settings-row">
+          <span className="settings-label" />
+          <div className="form-inline">
+            <button className="btn" onClick={() => void turnOn()}>{t("Uključi: odaberi mapu…")}</button>
+            <button className="btn" disabled={joining} onClick={() => void join()}>
+              {joining ? t("Preuzimam…") : t("Nova baza iz mape…")}
+            </button>
+          </div>
+        </div>
+      )}
+      <p className="muted small-note">
+        {t("Svaki uređaj ima svoju bazu, a kroz mapu na OneDriveu ili Google Driveu putuju samo promjene. Na svim uređajima odaberi istu mapu, npr. OneDrive\\Apps\\Money Assistant. Bazu ne drži u toj mapi. Drugo računalo počinje s Nova baza iz mape… Podaci idu samo u tvoj oblak.")}
+      </p>
+    </div>
+  );
+}

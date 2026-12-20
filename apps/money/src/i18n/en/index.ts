@@ -10,6 +10,7 @@ import { entry } from "./entry.ts";
 import { lists } from "./lists.ts";
 import { db } from "./db.ts";
 import { bills } from "./bills.ts";
+import { sync } from "./sync.ts";
 
 export const EN: Record<string, string> = {
   ...common,
@@ -20,4 +21,5 @@ export const EN: Record<string, string> = {
   ...portfolio,
   ...shell,
   ...bills,
+  ...sync,
 };
