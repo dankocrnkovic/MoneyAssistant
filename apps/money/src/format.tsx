@@ -3,9 +3,12 @@ import { getLang, t, textLocale } from "./i18n/index.ts";
 
 export { formatDate };
 
-export function Amount({ cents, currency, signed = true }: { cents: Cents; currency?: string; signed?: boolean }) {
+/** `sensitive` blurs the amount in private mode (positive amounts, i.e. income, always are). */
+export function Amount({ cents, currency, signed = true, sensitive = false }: {
+  cents: Cents; currency?: string; signed?: boolean; sensitive?: boolean;
+}) {
   const cls = !signed ? "amt" : cents < 0 ? "amt neg" : cents > 0 ? "amt pos" : "amt";
-  return <span className={cls}>{formatMoney(cents, currency ?? null)}</span>;
+  return <span className={cls + (sensitive ? " sensitive" : "")}>{formatMoney(cents, currency ?? null)}</span>;
 }
 
 /** Frequency names in the current language (getters, so the language is read on use). */

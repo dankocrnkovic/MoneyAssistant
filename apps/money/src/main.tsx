@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App.tsx";
 import { getLang, onLangChange, setLang, setOnLangSaved, type Lang } from "./i18n/index.ts";
 import { restorePrefs, savePrefs } from "./prefs.ts";
+import { applyPrivateMode } from "./privacy.ts";
 import "./styles.css";
 
 /** Re-creates the app when the interface language changes, so every text is drawn again. */
@@ -21,6 +22,7 @@ void restorePrefs().then((restored) => {
   const lang = localStorage.getItem("money.lang");
   if (restored.includes("money.lang") && (lang === "hr" || lang === "en") && lang !== getLang()) setLang(lang as Lang);
   setOnLangSaved(savePrefs);
+  applyPrivateMode();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <Root />

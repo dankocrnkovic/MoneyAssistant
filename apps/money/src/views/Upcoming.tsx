@@ -208,11 +208,11 @@ function MonthTotal({ label, month, due }: { label: string; month: IsoDate; due:
       "nadolazeće pojave u mjesecu (bez već unesenih)",
       "nadolazećih pojava u mjesecu (bez već unesenih)")}>
       <span className="label">{label} · {monthLabel(ym)}</span>
-      <Amount cents={out + inn} currency="EUR" />
+      <Amount cents={out + inn} currency="EUR" sensitive />
       <span className="kpi-sub muted">
         {rich(t("isplate {out} · uplate {in}"), {
           out: <Amount cents={-out} signed={false} />,
-          in: <Amount cents={inn} signed={false} />,
+          in: <Amount cents={inn} signed={false} sensitive />,
         })}
       </span>
     </div>

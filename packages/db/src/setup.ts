@@ -55,3 +55,74 @@ export async function seedNewDatabase(
   await db.batch(stmts);
   return true;
 }
+
+export interface AccountDeletion {
+  /** Transactions of the account (they are deleted). */
+  transactions: number;
+  /** Transfers with other accounts: their other side stays, as an ordinary transaction. */
+  transfers: number;
+  /** Recurring items of the account (they are deleted). */
+  recurring: number;
+}
+
+/** What deleting an account would remove, for the confirmation. */
+export async function accountDeletionInfo(db: Db, id: string): Promise<AccountDeletion> {
+  const [r] = await db.select<AccountDeletion>(
+    `SELECT (SELECT count(*) FROM txn WHERE account_id = ?) AS transactions,
+            (SELECT count(*) FROM txn WHERE transfer_account_id = ? AND account_id <> ?) AS transfers,
+            (SELECT count(*) FROM recurring WHERE account_id = ?) AS recurring`,
+    [id, id, id, id]);
+  return r;
+}
+
+/**
+ * Deletes a closed account with its transactions and recurring items, in one transaction.
+ * Balances of the other accounts do not change: the other side of a transfer stays in its
+ * account as an ordinary transaction, with the deleted account's name in its memo.
+ */
+export async function deleteAccount(db: Db, id: string): Promise<void> {
+  const [a] = await db.select<{ name: string; closed: number }>("SELECT name, closed FROM account WHERE id = ?", [id]);
+  if (!a) throw new Error("Račun ne postoji.");
+  if (!a.closed) throw new Error("Obrisati se može samo zatvoreni račun.");
+  const tables = new Set((await db.select<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")).map((t) => t.name));
+  const note = `Prijenos: ${a.name} (obrisani račun)`;
+  const mine = "SELECT id FROM txn WHERE account_id = ?";
+  const myRecurring = "SELECT id FROM recurring WHERE account_id = ?";
+  const stmts: Statement[] = [
+    {
+      sql: `UPDATE txn SET memo = CASE WHEN coalesce(memo, '') = '' THEN ? ELSE memo || ' · ' || ? END,
+                           transfer_account_id = NULL, transfer_peer_id = NULL
+             WHERE transfer_account_id = ? AND account_id <> ?`,
+      params: [note, note, id, id],
+    },
+    { sql: "UPDATE recurring SET transfer_account_id = NULL WHERE transfer_account_id = ? AND account_id <> ?", params: [id, id] },
+    { sql: `UPDATE txn SET recurring_id = NULL, recurring_instance = NULL WHERE recurring_id IN (${myRecurring}) AND account_id <> ?`, params: [id, id] },
+  ];
+  if (tables.has("holding_txn")) {
+    stmts.push({ sql: `UPDATE holding_txn SET cash_txn_id = NULL WHERE cash_txn_id IN (${mine})`, params: [id] });
+  }
+  if (tables.has("inbox_bill")) {
+    stmts.push(
+      { sql: `UPDATE inbox_bill SET txn_id = NULL WHERE txn_id IN (${mine})`, params: [id] },
+      {
+        sql: `UPDATE inbox_bill SET recurring_id = NULL, instance = NULL,
+                     status = CASE WHEN status = 'linked' THEN 'new' ELSE status END
+               WHERE recurring_id IN (${myRecurring})`,
+        params: [id],
+      },
+    );
+  }
+  stmts.push(
+    { sql: `DELETE FROM txn_split WHERE transaction_id IN (${mine})`, params: [id] },
+    { sql: `DELETE FROM security_trade WHERE transaction_id IN (${mine})`, params: [id] },
+    { sql: "DELETE FROM txn WHERE account_id = ?", params: [id] },
+    { sql: `DELETE FROM recurring_split WHERE recurring_id IN (${myRecurring})`, params: [id] },
+  );
+  if (tables.has("recurring_instance")) stmts.push({ sql: `DELETE FROM recurring_instance WHERE recurring_id IN (${myRecurring})`, params: [id] });
+  if (tables.has("bill_rule")) stmts.push({ sql: `DELETE FROM bill_rule WHERE recurring_id IN (${myRecurring})`, params: [id] });
+  stmts.push(
+    { sql: "DELETE FROM recurring WHERE account_id = ?", params: [id] },
+    { sql: "DELETE FROM account WHERE id = ?", params: [id] },
+  );
+  await db.batch(stmts);
+}

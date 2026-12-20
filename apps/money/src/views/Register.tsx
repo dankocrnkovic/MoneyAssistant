@@ -22,6 +22,7 @@ import { t, tError, tn, tx } from "../i18n/index.ts";
 import { inTauri, storedDbPath } from "../db.ts";
 import { isBillImage, openBillPdf } from "../gmail.ts";
 import { Icon } from "../components/Icon.tsx";
+import { AddExpenseDialog } from "../components/AddExpenseDialog.tsx";
 
 /** Height of the sticky column header inside the scroll area (see .register .grid-head). */
 const HEADER_HEIGHT = 30;
@@ -44,6 +45,7 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
   /** Bills from mail paid by these transactions: their PDF opens from the row. */
   const { data: bills } = useAsync(() => billsByTransaction(db, account.id), [db, account.id, version]);
   const [filter, setFilter] = useState("");
+  const [addingExpense, setAddingExpense] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; initial: TransactionInput } | null>(null);
@@ -158,6 +160,11 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
           </div>
         </div>
         <div className="header-right">
+          {!account.closed && (
+            <button className="btn home-add" onClick={() => setAddingExpense(true)} title={t("Novi trošak, upisan ili s fotografije računa")}>
+              <Icon name="plus" size={15} /> {t("Dodaj trošak")}
+            </button>
+          )}
           <input
             className="search"
             placeholder={t("Traži primatelja, kategoriju, bilješku…")}
@@ -166,7 +173,7 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
           />
           <div className="balance-box">
             <span className="label">{t("Saldo")}</span>
-            <Amount cents={account.balance} currency={account.currency} />
+            <Amount cents={account.balance} currency={account.currency} sensitive />
           </div>
         </div>
       </header>
@@ -301,6 +308,10 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
           }}
         />
       )}
+      {addingExpense && (
+        <AddExpenseDialog db={db} accounts={accounts} defaultAccountId={account.id} onClose={() => setAddingExpense(false)}
+          onSaved={() => { setAddingExpense(false); onChanged(); }} />
+      )}
     </section>
   );
 }
@@ -329,8 +340,8 @@ function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, bill }:
         </span>
         <span className="ellipsis muted">{r.memo}</span>
         <span className="num">{r.amount < 0 ? <Amount cents={-r.amount} signed={false} /> : null}</span>
-        <span className="num">{r.amount > 0 ? <Amount cents={r.amount} signed={false} /> : null}</span>
-        <span className="num">{showBalance ? <Amount cents={r.runningBalance} /> : null}</span>
+        <span className="num">{r.amount > 0 ? <Amount cents={r.amount} signed={false} sensitive /> : null}</span>
+        <span className="num">{showBalance ? <Amount cents={r.runningBalance} sensitive /> : null}</span>
         <span className="row-tools">
           {/* Paid with a bill (from mail or added): its PDF or photo is always one click away. */}
           {billPdf && (() => {
@@ -358,7 +369,7 @@ function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, bill }:
             <span className="ellipsis">{s.category}</span>
             <span className="ellipsis muted">{s.memo}</span>
             <span className="num">{s.amount < 0 ? <Amount cents={-s.amount} signed={false} /> : null}</span>
-            <span className="num">{s.amount > 0 ? <Amount cents={s.amount} signed={false} /> : null}</span>
+            <span className="num">{s.amount > 0 ? <Amount cents={s.amount} signed={false} sensitive /> : null}</span>
             <span />
             <span />
           </div>

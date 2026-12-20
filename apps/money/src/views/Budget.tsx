@@ -56,12 +56,12 @@ export function Budget({ db, version, onChanged }: Props) {
         </div>
         {inc && exp && (
           <div className="kpis">
-            <Kpi label={t("Ostvareni prihod")} cents={inc.actual} sub={<>{t("plan")} <Amount cents={inc.plan} signed={false} /></>} />
+            <Kpi sensitive label={t("Ostvareni prihod")} cents={inc.actual} sub={<>{t("plan")} <Amount cents={inc.plan} signed={false} /></>} />
             <Kpi label={t("Ostvareni rashod")} cents={exp.covered}
               sub={<>{t("plan")} <Amount cents={-exp.plan} signed={false} /></>}
               title={t("Rashodi u kategorijama koje pokrivaju stavke budžeta")} />
             <Kpi label={t("Preostalo od plana")} cents={exp.covered - exp.plan} />
-            <Kpi label={t("Neto mjeseca")} cents={inc.actual + exp.actual} title={t("Svi prihodi minus svi rashodi u mjesecu")} />
+            <Kpi sensitive label={t("Neto mjeseca")} cents={inc.actual + exp.actual} title={t("Svi prihodi minus svi rashodi u mjesecu")} />
           </div>
         )}
       </header>
@@ -69,7 +69,7 @@ export function Budget({ db, version, onChanged }: Props) {
       {actionError && <div className="form-error">{actionError}</div>}
       <div className="scroll">
         {inc && (
-          <div className="card">
+          <div className="card sensitive-nums">
             <div className="card-head">
               <h2>{t("Prihodi")}</h2>
               <button className="mini" onClick={() => setEditing({ kind: "income", line: null })}>{t("+ Stavka")}</button>
@@ -142,9 +142,11 @@ function withBold(text: string, name: string): ReactNode {
   return <>{before}<b>{name}</b>{after}</>;
 }
 
-function Kpi({ label, cents, sub, title }: { label: string; cents: number; sub?: ReactNode; title?: string }) {
+function Kpi({ label, cents, sub, title, sensitive = false }: {
+  label: string; cents: number; sub?: ReactNode; title?: string; sensitive?: boolean;
+}) {
   return (
-    <div className="kpi" title={title}>
+    <div className={"kpi" + (sensitive ? " sensitive-nums" : "")} title={title}>
       <span className="label">{label}</span>
       <Amount cents={cents} currency="EUR" />
       {sub && <span className="kpi-sub muted">{sub}</span>}

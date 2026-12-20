@@ -55,14 +55,17 @@ function notesFor(photo: ReceiptPhoto, fields: ReceiptFields, s: ReceiptSuggesti
  * A new expense, typed in or read from a photo of a receipt (docs/06-ai-racuni.md, phase A): the
  * QR code and the text fill the transaction editor, the user corrects them and saves.
  */
-export function AddExpenseDialog({ db, accounts, onClose, onSaved }: {
+export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSaved }: {
   db: Db;
   accounts: AccountSummary[];
+  /** Account chosen at first (the register's own), when it is one expenses are paid from. */
+  defaultAccountId?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const spending = accounts.filter((a) => !a.closed && SPENDING_TYPES.includes(a.type));
-  const [accountId, setAccountId] = useState(() => (spending.find((a) => a.favorite) ?? spending[0])?.id ?? "");
+  const [accountId, setAccountId] = useState(() =>
+    (spending.find((a) => a.id === defaultAccountId) ?? spending.find((a) => a.favorite) ?? spending[0])?.id ?? "");
   const { data: payees } = useAsync(() => listPayees(db), [db]);
   const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
   const [draft, setDraft] = useState<TransactionInput | null>(null);

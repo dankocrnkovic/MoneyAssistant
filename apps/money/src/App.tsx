@@ -8,6 +8,7 @@ import { Amount, formatDate } from "./format.tsx";
 import { openDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri } from "./db.ts";
 import { Settings } from "./views/Settings.tsx";
 import { AccountDialog } from "./components/AccountDialog.tsx";
+import { DeleteAccountDialog } from "./components/DeleteAccountDialog.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { MnyImport } from "./components/MnyImport.tsx";
 import { backupDatabase, loadSettings, rememberDb } from "./settings.ts";
@@ -75,6 +76,7 @@ export default function App() {
   const [portfolio, setPortfolio] = useState<number | null>(null);
   const [billsToHandle, setBillsToHandle] = useState(0);
   const [addingAccount, setAddingAccount] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState<AccountSummary | null>(null);
   const [billsFound, setBillsFound] = useState<{ found: number; linked: number } | null>(null);
   const [newVersion, setNewVersion] = useState<string | null>(null);
   const setView = useCallback((v: View) => {
@@ -176,7 +178,7 @@ export default function App() {
   return (
     <div className="shell">
       <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} view={view} onSelect={setView} dbPath={dbPath}
-        onAddAccount={() => setAddingAccount(true)} />
+        onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
       <main className="main">
         {view.kind === "account" && account && (
           <Register db={db} account={account} accounts={accounts} version={version} onChanged={onChanged}
@@ -203,6 +205,13 @@ export default function App() {
           ? <Analytics db={db} version={version} key={view.nonce} initialSelection={{ type: "payee", ...view.payee }} />
           : <AnalyticsFor db={db} version={version} categoryId={view.categoryId} key={view.nonce} />)}
       </main>
+      {deletingAccount && (
+        <DeleteAccountDialog db={db} account={deletingAccount} onClose={() => setDeletingAccount(null)} onDeleted={() => {
+          if (view.kind === "account" && view.id === deletingAccount.id) setView({ kind: "home" });
+          setDeletingAccount(null);
+          onChanged();
+        }} />
+      )}
       {addingAccount && (
         <AccountDialog db={db} onClose={() => setAddingAccount(false)} onSaved={(id) => {
           setAddingAccount(false);

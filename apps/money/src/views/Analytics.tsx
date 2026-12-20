@@ -260,7 +260,7 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
         {prev && <span className="muted period-label">{t("uspoređeno s: {period}", { period: prev.label })}</span>}
       </div>
 
-      <div className="scroll">
+      <div className={"scroll" + (kind === "income" ? " sensitive-nums sensitive-chart" : "")}>
         <div className="kpis-row">
           <div className="stat"><span className="label">{kindWord} · {cur.label}</span><span className="value">{euro(total)}</span>
             <span className="muted delta">{all
