@@ -75,10 +75,17 @@ jobs:
       - name: Web build
         run: pnpm --filter money build
 
-      # The OCR text also goes to the run's summary page, which needs no sign-in to read.
-      - name: Rust tests (OCR text in the summary)
+      # Logs and the step summary need a sign-in on GitHub; the OCR text also goes out as a
+      # notice (annotation), which anyone can read on the run's page or through the API.
+      - name: Rust tests (OCR text as a notice)
         working-directory: apps/money/src-tauri
-        run: MONEY_OCR_REPORT="$GITHUB_STEP_SUMMARY" cargo test --lib -- --nocapture
+        run: |
+          MONEY_OCR_REPORT="$RUNNER_TEMP/ocr.md" cargo test --lib -- --nocapture
+          if [ -f "$RUNNER_TEMP/ocr.md" ]; then
+            cat "$RUNNER_TEMP/ocr.md" >> "$GITHUB_STEP_SUMMARY"
+            text=$(sed -e 's/%/%25/g' -e 's/\r/%0D/g' "$RUNNER_TEMP/ocr.md" | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::notice title=OCR (Vision)::$text"
+          fi
 
       - name: Build .app and .dmg
         env:
