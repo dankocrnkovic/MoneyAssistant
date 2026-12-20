@@ -12,6 +12,7 @@ import { DeleteAccountDialog } from "./components/DeleteAccountDialog.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { MnyImport } from "./components/MnyImport.tsx";
 import { backupDatabase, loadSettings, rememberDb } from "./settings.ts";
+import { startAutoSync, syncFolder, syncNow } from "./sync.ts";
 import { starterCategories } from "./starter.ts";
 import { scanOnStartup } from "./bills/scan.ts";
 import { Bills } from "./views/Bills.tsx";
@@ -143,6 +144,10 @@ export default function App() {
     let cancelled = false;
     void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
       getCurrentWindow().onCloseRequested(async () => {
+        // Changes not yet in the sync folder go there now (at most a few seconds).
+        if (syncFolder(dbPath)) {
+          await Promise.race([syncNow(db, dbPath), new Promise((r) => setTimeout(r, 5000))]).catch(() => {});
+        }
         const s = loadSettings();
         if (s.backupOnClose && s.backupDir) await backupDatabase(db, dbPath, s.backupDir, s.backupKeep);
       })).then((u) => {
@@ -161,6 +166,13 @@ export default function App() {
     setVersion((v) => v + 1);
     listAccounts(db).then(setAccounts, (e) => setError(String(e)));
   }, [db]);
+
+  // Sync with the other devices (Settings: sync folder); their changes reload the screens.
+  const [syncKey, setSyncKey] = useState(0);
+  useEffect(() => {
+    if (!db || !dbPath || !syncFolder(dbPath)) return;
+    return startAutoSync(db, dbPath, onChanged);
+  }, [db, dbPath, onChanged, syncKey]);
 
   const switchDb = useCallback((path: string) => {
     storeDbPath(path);
@@ -193,7 +205,9 @@ export default function App() {
         {view.kind === "portfolio" && <Portfolio db={db} version={version} accounts={accounts} onChanged={onChanged} />}
         {view.kind === "cashflow" && <CashFlow db={db} version={version} accounts={accounts} onChanged={onChanged} />}
         {view.kind === "budget" && <Budget db={db} version={version} onChanged={onChanged} />}
-        {view.kind === "settings" && <Settings db={db} dbPath={dbPath} onSwitchDb={switchDb} />}
+        {view.kind === "settings" && (
+          <Settings db={db} dbPath={dbPath} onSwitchDb={switchDb} onSyncChanged={() => setSyncKey((k) => k + 1)} />
+        )}
         {view.kind === "categories" && (
           <Categories db={db} version={version} onChanged={onChanged} onAnalyze={(id) => setView({ kind: "analytics", categoryId: id, nonce: Date.now() })} />
         )}

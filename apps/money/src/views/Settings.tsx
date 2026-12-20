@@ -6,6 +6,7 @@ import { Modal } from "../components/Modal.tsx";
 import { MnyImport } from "../components/MnyImport.tsx";
 import { GmailSettings } from "../components/GmailSettings.tsx";
 import { UpdateSettings } from "../components/UpdateSettings.tsx";
+import { SyncSettings } from "../components/SyncSettings.tsx";
 import { AboutSettings } from "../components/AboutSettings.tsx";
 import { setPrivateMode } from "../privacy.ts";
 import { backupDatabase, lastBackup, loadSettings, saveSettings, type BackupResult } from "../settings.ts";
@@ -15,10 +16,12 @@ interface Props {
   dbPath: string;
   /** Opens another database file (created when it does not exist yet). */
   onSwitchDb: (path: string) => void;
+  /** The sync folder was set or removed. */
+  onSyncChanged: () => void;
 }
 
 /** Settings of this installation: language, which database is open, backups on close. */
-export function Settings({ db, dbPath, onSwitchDb }: Props) {
+export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
   const [settings, setSettings] = useState(loadSettings);
   const [dirText, setDirText] = useState(settings.backupDir ?? "");
   const [keepText, setKeepText] = useState(String(settings.backupKeep));
@@ -130,6 +133,8 @@ export function Settings({ db, dbPath, onSwitchDb }: Props) {
             <p className="muted small-note">{t("U pregledniku (razvojni način) baza se zadaje pri pokretanju razvojnog poslužitelja.")}</p>
           )}
         </div>
+
+        {inTauri && <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} />}
 
         <div className="card">
           <h2>{t("Sigurnosna kopija")}</h2>
