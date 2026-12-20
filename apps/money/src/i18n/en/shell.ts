@@ -114,6 +114,7 @@ export const shell: Record<string, string> = {
   "Pokrećem instalaciju; aplikacija će se zatvoriti i otvoriti nova verzija.": "Starting the installer; the app will close and the new version will open.",
   "Preuzimam…": "Downloading…",
   "Ažuriranje nije uspjelo: {error}": "Update failed: {error}",
+  "Na GitHubu nema objavljene verzije ili nema veze s internetom.": "No version is published on GitHub, or there is no internet connection.",
   "Što je novo": "What's new",
   "Nove verzije dolaze s GitHuba (dankocrnkovic/MoneyAssistant). Instaliraju se samo potpisane verzije; baza se pri tome ne mijenja.":
     "New versions come from GitHub (dankocrnkovic/MoneyAssistant). Only signed versions are installed, and your database is not changed.",
