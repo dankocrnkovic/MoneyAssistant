@@ -7,6 +7,7 @@ import { MnyImport } from "../components/MnyImport.tsx";
 import { GmailSettings } from "../components/GmailSettings.tsx";
 import { UpdateSettings } from "../components/UpdateSettings.tsx";
 import { AboutSettings } from "../components/AboutSettings.tsx";
+import { setPrivateMode } from "../privacy.ts";
 import { backupDatabase, lastBackup, loadSettings, saveSettings, type BackupResult } from "../settings.ts";
 
 interface Props {
@@ -80,6 +81,21 @@ export function Settings({ db, dbPath, onSwitchDb }: Props) {
           </div>
           <p className="muted small-note">
             {t("Iznosi i datumi i dalje se pišu u obliku 1.234,56 i 19.12.2026., bez obzira na jezik.")}
+          </p>
+        </div>
+
+        <div className="card">
+          <h2>{t("Privatnost")}</h2>
+          <div className="settings-row">
+            <span className="settings-label" />
+            <label className="check settings-check">
+              <input type="checkbox" checked={settings.privateMode}
+                onChange={(e) => { setPrivateMode(e.target.checked); setSettings(loadSettings()); }} />
+              {t("Privatni način: zamuti stanja računa, prihode i portfelj")}
+            </label>
+          </div>
+          <p className="muted small-note">
+            {t("Za demonstracije i snimke zaslona. Rashodi ostaju vidljivi. Vrijedi samo na ovom računalu.")}
           </p>
         </div>
 

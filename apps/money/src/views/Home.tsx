@@ -23,6 +23,7 @@ import type { View } from "../Sidebar.tsx";
 import { getLang, t, tError, textLocale, tn, tx } from "../i18n/index.ts";
 import { AddExpenseDialog } from "../components/AddExpenseDialog.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { rich } from "../components/Modal.tsx";
 
 interface Props {
   db: Db;
@@ -67,7 +68,7 @@ async function loadHome(db: Db, today: IsoDate, dayAccounts: string[]) {
   const from12 = addMonths(monthStart, -11);
   const avgFrom = addMonths(monthStart, -6);
   const prevEnd = addDays(monthStart, -1);
-  const histFrom = addDays(addMonths(today, -6), 1);
+  const histFrom = addDays(addMonths(today, -3), 1);
   const [income, expense, catNow, catAvg, budget, upcoming, autoPending, recent, hist, forecast, portfolio, portfolioStartDate] = await Promise.all([
     analyticsSeries(db, { kind: "income", from: from12, to: today }, "month"),
     analyticsSeries(db, { kind: "expense", from: from12, to: today }, "month"),
@@ -78,7 +79,7 @@ async function loadHome(db: Db, today: IsoDate, dayAccounts: string[]) {
     pendingAutoEntries(db, today),
     recentTransactions(db, today, 10),
     balanceHistory(db, dayAccounts, histFrom, today),
-    cashFlowForecast(db, { accountIds: dayAccounts, today, until: addMonths(today, 1), includeOverdue: true, trendMonths: 0 }),
+    cashFlowForecast(db, { accountIds: dayAccounts, today, until: addMonths(today, 3), includeOverdue: true, trendMonths: 0 }),
     portfolioValue(db),
     portfolioStart(db),
   ]);
@@ -110,7 +111,7 @@ export function Home({ db, version, accounts, onNavigate, onChanged }: Props) {
             <Icon name="plus" size={15} /> {t("Dodaj trošak")}
           </button>
         </div>
-        <div className="balance-box">
+        <div className="balance-box sensitive-nums">
           <span className="label">{t("Ukupno na računima")}</span>
           <Amount cents={total + (data?.portfolio.value ?? 0)} currency="EUR" />
           {data?.portfolio.value ? (
@@ -152,9 +153,12 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
   // ----- alerts
   const overdue = d.upcoming.filter((b) => b.dueDate < today);
   const overBudget = d.budget.lines.filter((l) => l.kind === "expense" && l.actual !== null && -l.actual > -l.monthlyBudget && l.monthlyBudget !== 0);
-  const low = d.forecast.lowest.balance < 0 ? d.forecast.lowest : null;
+  // Warn about the coming month only, though the chart looks further ahead.
+  const monthAhead = Math.round((Date.parse(addMonths(today, 1)) - Date.parse(today)) / 86400000);
+  const low = d.forecast.daily.slice(0, monthAhead + 1).reduce<{ balance: number; date: IsoDate } | null>(
+    (min, b, i) => (b < 0 && (!min || b < min.balance) ? { balance: b, date: addDays(today, i) } : min), null);
 
-  // ----- balance chart: 6 months of history + 1 month forecast
+  // ----- cash flow chart: 3 months of history + 3 months forecast
   const past = d.hist.daily.slice(0, -1);
   const values = [...past, ...d.forecast.daily];
   const events: DayEvent[][] = values.map(() => []);
@@ -213,17 +217,19 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
           {low && (
             <button className="alert" onClick={() => onNavigate({ kind: "cashflow" })}>
               <span className="alert-icon neg" aria-hidden="true">!</span>
-              {t("Prognoza: saldo pada na {amount} ({date})", { amount: euro(low.balance), date: formatDate(low.date) })}
+              {rich(t("Prognoza: saldo pada na {amount} ({date})"), {
+                amount: <span className="sensitive">{euro(low.balance)}</span>, date: formatDate(low.date),
+              })}
             </button>
           )}
         </div>
       )}
 
       <div className="kpis-row">
-        <Tile label={t("Tekući računi")} value={euro(dayBalance)} onClick={() => onNavigate({ kind: "cashflow" })}>
+        <Tile sensitive label={t("Tekući računi")} value={euro(dayBalance)} onClick={() => onNavigate({ kind: "cashflow" })}>
           {t("u zadnjih 30 dana")} <Amount cents={dayBalance - ago30} />
         </Tile>
-        <Tile label={t("Prihodi u {month}", { month: monthIn(monthIdx) })} value={euro(incomeNow)}
+        <Tile sensitive label={t("Prihodi u {month}", { month: monthIn(monthIdx) })} value={euro(incomeNow)}
           onClick={() => onNavigate({ kind: "analytics", nonce: Date.now() })}>
           {t("prošli mjesec {amount}", { amount: euro(valueOf(d.income, prevMonth)) })}
         </Tile>
@@ -232,21 +238,21 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
             ? t("budžet {used} od {plan} ({pct} %)", { used: euro(budgetUsed), plan: euro(budgetPlan), pct: Math.round((budgetUsed / budgetPlan) * 100) })
             : t("prošli mjesec {amount}", { amount: euro(valueOf(d.expense, prevMonth)) })}
         </Tile>
-        <Tile label={t("Saldo na kraju mjeseca")} value={euro(eomBalance)} onClick={() => onNavigate({ kind: "cashflow" })}>
+        <Tile sensitive label={t("Saldo na kraju mjeseca")} value={euro(eomBalance)} onClick={() => onNavigate({ kind: "cashflow" })}>
           {t("prognoza · još {items}, neto", { items: tn(restOfMonth.length, "stavka", "stavke", "stavki") })} <Amount cents={restNet} />
         </Tile>
       </div>
 
       <div className="home-grid">
-        <Card title={t("Saldo tekućih računa")} sub={t("zadnjih 6 mjeseci i prognoza za mjesec dana")} span={7}
+        <Card title={t("Tijek novca")} sub={t("zadnja 3 mjeseca i prognoza za iduća 3")} span={7}
           link={{ label: t("Tijek novca"), onClick: () => onNavigate({ kind: "cashflow" }) }}>
-          <BalanceChart start={d.hist.from} values={values} split={past.length} threshold={0} events={events}
-            format={euro} formatAxis={axis} height={240} ariaLabel={t("Saldo tekućih računa: zadnjih 6 mjeseci i prognoza")} />
+          <div className="sensitive-chart"><BalanceChart start={d.hist.from} values={values} split={past.length} threshold={0} events={events}
+            format={euro} formatAxis={axis} height={240} ariaLabel={t("Saldo tekućih računa: zadnja 3 mjeseca i prognoza za iduća 3")} /></div>
         </Card>
 
         <Card title={t("Prihodi i rashodi")} sub={t("zadnjih 12 mjeseci, tekući do danas")} span={5}
           link={{ label: t("Analiza"), onClick: () => onNavigate({ kind: "analytics", nonce: Date.now() }) }}>
-          <BarChart
+          <div className="sensitive-chart"><BarChart
             categories={months12.map((m) => monthShort(Number(m.slice(5, 7)) - 1))}
             categoryTitles={months12.map((m) => (m === month ? t("{month} (do danas)", { month: monthLabel(m) }) : monthLabel(m)))}
             series={[
@@ -257,9 +263,11 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
             formatAxis={axis}
             height={212}
             ariaLabel={t("Prihodi i rashodi po mjesecima, zadnjih 12 mjeseci")}
-          />
+          /></div>
           <div className="muted small-note home-note">
-            {t("Prosjek 11 punih mjeseci: prihodi {income} · rashodi {expense}", { income: euro(Math.round(avgInc)), expense: euro(Math.round(avgExp)) })}
+            {rich(t("Prosjek 11 punih mjeseci: prihodi {income} · rashodi {expense}"), {
+              income: <span className="sensitive">{euro(Math.round(avgInc))}</span>, expense: euro(Math.round(avgExp)),
+            })}
             {savingRate !== null && <> · {t("ušteda {pct} %", { pct: Math.round(savingRate * 100) })}</>}
           </div>
         </Card>
@@ -302,8 +310,10 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
             );
           })}
           <div className="muted small-note home-note">
-            {t("Ukupno {used} od {plan} · prihodi {income} od plana {incomePlan}", {
-              used: euro(budgetUsed), plan: euro(budgetPlan), income: euro(d.budget.income.actual), incomePlan: euro(d.budget.income.plan),
+            {rich(t("Ukupno {used} od {plan} · prihodi {income} od plana {incomePlan}"), {
+              used: euro(budgetUsed), plan: euro(budgetPlan),
+              income: <span className="sensitive">{euro(d.budget.income.actual)}</span>,
+              incomePlan: <span className="sensitive">{euro(d.budget.income.plan)}</span>,
             })}
           </div>
         </Card>
@@ -323,7 +333,7 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
         {d.portfolioStart && (
           <Card title={t("Portfelj")} sub={t("vrijednost i uloženo")} span={7}
             link={{ label: t("Portfelj"), onClick: () => onNavigate({ kind: "portfolio" }) }}>
-            <div className="pf-summary">
+            <div className="pf-summary sensitive">
               <span className="pf-summary-value">{euro(d.portfolio.value)}</span>
               <span className={d.portfolio.value - d.portfolio.cost < 0 ? "amt neg" : "amt pos"}>
                 {d.portfolio.value - d.portfolio.cost >= 0 ? "+" : ""}{euro(d.portfolio.value - d.portfolio.cost)}
@@ -334,7 +344,7 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
                 {d.portfolio.missingPrices ? ` · ${t("bez cijene: {n}", { n: d.portfolio.missingPrices })}` : ""}
               </span>
             </div>
-            <PortfolioValueChart db={db} version={version} height={190} />
+            <div className="sensitive-chart"><PortfolioValueChart db={db} version={version} height={190} /></div>
           </Card>
         )}
 
@@ -343,14 +353,14 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
             <button key={a.id} className="home-list-row account-row" onClick={() => onNavigate({ kind: "account", id: a.id })}>
               <span className="ellipsis">{a.name}</span>
               <span className="muted">{a.type === "investment" ? t("ulaganja") : t("tekući")}</span>
-              <span className="num"><Amount cents={a.balance} /></span>
+              <span className="num"><Amount cents={a.balance} sensitive /></span>
             </button>
           ))}
           {d.portfolio.value !== 0 && (
             <button className="home-list-row account-row" onClick={() => onNavigate({ kind: "portfolio" })}>
               <span className="ellipsis">{t("Portfelj")}</span>
               <span className="muted">{t("dionice, štednja")}</span>
-              <span className="num"><Amount cents={d.portfolio.value} /></span>
+              <span className="num"><Amount cents={d.portfolio.value} sensitive /></span>
             </button>
           )}
         </Card>
@@ -371,9 +381,11 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
   );
 }
 
-function Tile({ label, value, children, onClick }: { label: string; value: string; children: ReactNode; onClick: () => void }) {
+function Tile({ label, value, children, onClick, sensitive = false }: {
+  label: string; value: string; children: ReactNode; onClick: () => void; sensitive?: boolean;
+}) {
   return (
-    <button className="stat stat-link" onClick={onClick}>
+    <button className={"stat stat-link" + (sensitive ? " sensitive-nums" : "")} onClick={onClick}>
       <span className="label">{label}</span>
       <span className="value">{value}</span>
       <span className="muted delta">{children}</span>

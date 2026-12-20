@@ -80,6 +80,32 @@ export const shell: Record<string, string> = {
   "Odaberi mapu za kopije.": "Choose a folder for backups.",
   "Vrijede za ovo računalo, ne spremaju se u bazu.": "These apply to this computer and are not stored in the database.",
   "Jezik sučelja": "Interface language",
+  "Privatnost": "Privacy",
+  "Obriši račun {name}": "Delete account {name}",
+  "Brisanje računa": "Delete account",
+  "Obriši račun": "Delete account",
+  "Obrisati zatvoreni račun {name}?": "Delete the closed account {name}?",
+  "Obrisat će se {n} transakcija računa.": "{n} transaction of the account will be deleted.",
+  "Obrisat će se {n} transakcija računa.#pl": "{n} transactions of the account will be deleted.",
+  "Obrisat će se {n} transakcije računa.": "{n} transactions of the account will be deleted.",
+  "Račun nema transakcija.": "The account has no transactions.",
+  "Obrisat će se {n} ponavljajuća stavka.": "{n} recurring item will be deleted.",
+  "Obrisat će se {n} ponavljajućih stavki.#pl": "{n} recurring items will be deleted.",
+  "Obrisat će se {n} ponavljajuće stavke.": "{n} recurring items will be deleted.",
+  "Obrisat će se {n} ponavljajućih stavki.": "{n} recurring items will be deleted.",
+  "{n} prijenos s drugim računima ostaje u tim računima kao obična transakcija, pa se njihova stanja ne mijenjaju.":
+    "{n} transfer with other accounts stays there as an ordinary transaction, so their balances don't change.",
+  "{n} prijenosa s drugim računima ostaje u tim računima kao obične transakcije, pa se njihova stanja ne mijenjaju.#pl":
+    "{n} transfers with other accounts stay there as ordinary transactions, so their balances don't change.",
+  "{n} prijenosa s drugim računima ostaju u tim računima kao obične transakcije, pa se njihova stanja ne mijenjaju.":
+    "{n} transfers with other accounts stay there as ordinary transactions, so their balances don't change.",
+  "{n} prijenosa s drugim računima ostaje u tim računima kao obične transakcije, pa se njihova stanja ne mijenjaju.":
+    "{n} transfers with other accounts stay there as ordinary transactions, so their balances don't change.",
+  "Brisanje se ne može poništiti.": "Deleting can't be undone.",
+  "Ako želiš, prije toga napravi sigurnosnu kopiju u Postavkama.": "If you like, make a backup in Settings first.",
+  "Privatni način: zamuti stanja računa, prihode i portfelj": "Private mode: blur account balances, income and the portfolio",
+  "Za demonstracije i snimke zaslona. Rashodi ostaju vidljivi. Vrijedi samo na ovom računalu.":
+    "For demos and screenshots. Expenses stay readable. Applies to this computer only.",
   "Iznosi i datumi i dalje se pišu u obliku 1.234,56 i 19.12.2026., bez obzira na jezik.":
     "Amounts and dates keep the 1.234,56 and 19.12.2026. format in either language.",
   "Baza podataka": "Database",

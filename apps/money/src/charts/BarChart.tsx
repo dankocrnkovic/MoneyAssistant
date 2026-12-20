@@ -86,7 +86,7 @@ export function BarChart({ categories, categoryTitles, series, format, formatAxi
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} className={t === 0 ? "axis-base" : "grid"} />
-            <text x={PAD.left - 8} y={y(t)} className="axis-label" textAnchor="end" dominantBaseline="middle">
+            <text x={PAD.left - 8} y={y(t)} className="axis-label y-label" textAnchor="end" dominantBaseline="middle">
               {formatAxis(t)}
             </text>
           </g>

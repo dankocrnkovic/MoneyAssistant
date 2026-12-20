@@ -16,10 +16,12 @@ export interface AppSettings {
   recentDbs: string[];
   /** Look for a newer version on GitHub when the app starts. */
   checkUpdates: boolean;
+  /** Blur balances and income (for demos and screenshots). */
+  privateMode: boolean;
 }
 
 const KEY = "money.settings";
-const DEFAULTS: AppSettings = { backupOnClose: false, backupDir: null, backupKeep: 10, recentDbs: [], checkUpdates: true };
+const DEFAULTS: AppSettings = { backupOnClose: false, backupDir: null, backupKeep: 10, recentDbs: [], checkUpdates: true, privateMode: false };
 
 export function loadSettings(): AppSettings {
   try {

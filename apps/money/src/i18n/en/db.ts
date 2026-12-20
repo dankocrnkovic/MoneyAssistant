@@ -23,6 +23,8 @@ export const db: Record<string, string> = {
   "Odaberi prihodnu kategoriju.": "Choose an income category.",
   "Odaberi kategoriju rashoda.": "Choose an expense category.",
   "Grupa ne odgovara vrsti stavke.": "The group doesn't match the item type.",
+  "Račun ne postoji.": "The account doesn't exist.",
+  "Obrisati se može samo zatvoreni račun.": "Only a closed account can be deleted.",
   "Za ovu kategoriju već postoji stavka budžeta.": "A budget item already exists for this category.",
   "Stavka budžeta više ne postoji.": "The budget item no longer exists.",
   // categories

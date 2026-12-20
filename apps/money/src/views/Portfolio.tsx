@@ -107,7 +107,7 @@ export function Portfolio({ db, version, accounts, onChanged }: Props) {
   const shown = result ?? lastResult;
 
   return (
-    <section className="view">
+    <section className="view sensitive-nums sensitive-chart">
       <header className="view-header">
         <div>
           <h1>{t("Portfelj")}</h1>

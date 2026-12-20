@@ -30,14 +30,21 @@ interface Settings {
 }
 
 const KEY = "money.cashflow";
-const DEFAULTS: Settings = { accountIds: null, months: 3, historyMonths: 6, includeOverdue: true, trendMonths: 0, threshold: 0 };
+const DEFAULTS: Settings = { accountIds: null, months: 6, historyMonths: 3, includeOverdue: true, trendMonths: 0, threshold: 0 };
 const PERIODS = [1, 3, 6, 12, 24, 36];
 const HISTORY = [0, 3, 6, 12, 24];
 const monthsLabel = (m: number) => tn(m, "mjesec", "mjeseca", "mjeseci");
 
 function loadSettings(): Settings {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings> & { v?: number };
+    // Before version 2 the defaults were 6 months back and 3 ahead, and they were saved with the
+    // rest: still unchanged, they take the new defaults.
+    if (!saved.v && saved.months === 3 && saved.historyMonths === 6) {
+      saved.months = DEFAULTS.months;
+      saved.historyMonths = DEFAULTS.historyMonths;
+    }
+    return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
   }
@@ -52,7 +59,7 @@ export function CashFlow({ db, version, accounts, onChanged }: Props) {
   const today = todayIso();
   const [s, setS] = useState<Settings>(loadSettings);
   const [thresholdText, setThresholdText] = useState(() => formatMoney(loadSettings().threshold));
-  useEffect(() => localStorage.setItem(KEY, JSON.stringify(s)), [s]);
+  useEffect(() => localStorage.setItem(KEY, JSON.stringify({ ...s, v: 2 })), [s]);
   const update = (p: Partial<Settings>) => setS((cur) => ({ ...cur, ...p }));
 
   const open = accounts.filter((a) => !a.closed);
@@ -182,7 +189,7 @@ export function CashFlow({ db, version, accounts, onChanged }: Props) {
       <div className="scroll">
         {f && (
           <>
-            <div className="kpis-row">
+            <div className="kpis-row sensitive-nums">
               <div className="stat"><span className="label">{t("Saldo danas")}</span><span className="value">{euro(f.startBalance)}</span>
                 <span className="muted delta">
                   {hist ? <>{t("za {period}:", { period: monthsLabel(s.historyMonths) })} <Amount cents={f.startBalance - hist.startBalance} /></> : formatDate(today)}
@@ -197,7 +204,7 @@ export function CashFlow({ db, version, accounts, onChanged }: Props) {
                 <span className="muted delta">{tn(f.items.length, "{n} stavka u razdoblju", "{n} stavke u razdoblju", "{n} stavki u razdoblju")}</span></div>
             </div>
 
-            <div className="card">
+            <div className="card sensitive-chart">
               <h2>{hist ? t("Saldo: povijest i prognoza") : t("Predviđeni saldo")}</h2>
               {chart && (
                 <BalanceChart start={chart.start} values={chart.values} split={chart.split} threshold={s.threshold}
@@ -224,8 +231,8 @@ export function CashFlow({ db, version, accounts, onChanged }: Props) {
                     </span>
                     <span className="num"><Amount cents={m.inflow} /></span>
                     <span className="num"><Amount cents={m.outflow} /></span>
-                    <span className="num"><Amount cents={m.inflow + m.outflow} /></span>
-                    <span className={"num" + (m.endBalance < s.threshold ? " low-balance" : "")}><Amount cents={m.endBalance} signed={false} /></span>
+                    <span className="num"><Amount cents={m.inflow + m.outflow} sensitive /></span>
+                    <span className={"num" + (m.endBalance < s.threshold ? " low-balance" : "")}><Amount cents={m.endBalance} signed={false} sensitive /></span>
                   </div>
                 ))}
               </div>
@@ -247,7 +254,7 @@ export function CashFlow({ db, version, accounts, onChanged }: Props) {
                   <span />
                   <span>{t("Početni saldo")}</span>
                   <span /><span /><span />
-                  <span className="num"><Amount cents={f.startBalance} signed={false} /></span>
+                  <span className="num"><Amount cents={f.startBalance} signed={false} sensitive /></span>
                   <span />
                 </div>
                 {f.items.map((it) => (
@@ -257,7 +264,7 @@ export function CashFlow({ db, version, accounts, onChanged }: Props) {
                   <span />
                   <span>{t("Završni saldo")}</span>
                   <span /><span /><span />
-                  <span className="num"><Amount cents={f.endBalance} signed={false} /></span>
+                  <span className="num"><Amount cents={f.endBalance} signed={false} sensitive /></span>
                   <span />
                 </div>
               </div>
@@ -291,7 +298,7 @@ function ItemRow({ it, threshold, actions }: {
       <span className="ellipsis muted">{tx(it.category ?? "")}</span>
       <span className="ellipsis muted">{it.account}</span>
       <span className="num"><Amount cents={it.amount} /></span>
-      <span className={"num" + (it.balance < threshold ? " low-balance" : "")}><Amount cents={it.balance} signed={false} /></span>
+      <span className={"num" + (it.balance < threshold ? " low-balance" : "")}><Amount cents={it.balance} signed={false} sensitive /></span>
       {it.source === "scheduled" ? (
         <RowActions
           primary={it.isNext ? { label: t("Unesi"), onClick: () => actions.enter(it.recurringId!) } : null}

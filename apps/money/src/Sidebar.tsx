@@ -4,6 +4,7 @@ import type { AccountSummary } from "@money/db";
 import { Amount } from "./format.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { t } from "./i18n/index.ts";
+import { usePrivateMode } from "./privacy.ts";
 
 export type View =
   | { kind: "home" }
@@ -29,6 +30,8 @@ interface Props {
   dbPath: string;
   /** Opens the dialog for a new account. */
   onAddAccount?: () => void;
+  /** Asks to delete a closed account. */
+  onDeleteAccount?: (account: AccountSummary) => void;
 }
 
 type NavKind = Exclude<View["kind"], "account" | "portfolio" | "settings">;
@@ -75,7 +78,7 @@ function useCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
-export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onSelect, dbPath, onAddAccount }: Props) {
+export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onSelect, dbPath, onAddAccount, onDeleteAccount }: Props) {
   const [showClosed, setShowClosed] = useState(false);
   const [collapsed, toggle] = useCollapsed();
   const open = accounts.filter((a) => !a.closed);
@@ -84,7 +87,8 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
   const total = open.reduce((s, a) => s + a.balance, 0) + (portfolioValue ?? 0);
   const isActive = (v: View) =>
     v.kind === view.kind && (v.kind !== "account" || (view.kind === "account" && view.id === v.id));
-  const money = (c: number) => formatMoney(c, "EUR");
+  const hidden = usePrivateMode();
+  const money = (c: number) => (hidden ? "•••" : formatMoney(c, "EUR"));
 
   const item = (a: AccountSummary) => (
     <button
@@ -95,7 +99,7 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
     >
       <Icon name="account" />
       <span className="name">{a.name}</span>
-      <Amount cents={a.balance} />
+      <Amount cents={a.balance} sensitive />
     </button>
   );
 
@@ -122,7 +126,7 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
       <div className="section-title" title={collapsed ? t("Računi ({total})", { total: money(total) }) : undefined}>
         <span>{t("Računi")}</span>
         <span className="section-right">
-          <Amount cents={total} />
+          <Amount cents={total} sensitive />
           {onAddAccount && !collapsed && (
             <button className="side-add" onClick={onAddAccount} title={t("Novi račun")} aria-label={t("Novi račun")}><Icon name="plus" size={14} /></button>
           )}
@@ -137,7 +141,7 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
         >
           <Icon name="portfolio" />
           <span className="name">{t("Portfelj")}</span>
-          {portfolioValue != null && <Amount cents={portfolioValue} />}
+          {portfolioValue != null && <Amount cents={portfolioValue} sensitive />}
         </button>
       </nav>
       {closed.length > 0 && (
@@ -146,7 +150,21 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
             title={collapsed ? t("Zatvoreni računi ({n})", { n: closed.length }) : undefined}>
             <span className="toggle-label">{collapsed ? <Icon name="archive" size={16} /> : <>{showClosed ? "▾" : "▸"} {t("Zatvoreni ({n})", { n: closed.length })}</>}</span>
           </button>
-          {showClosed && <nav>{closed.map(item)}</nav>}
+          {showClosed && (
+            <nav>
+              {closed.map((a) => (
+                <div key={a.id} className="closed-account">
+                  {item(a)}
+                  {onDeleteAccount && !collapsed && (
+                    <button className="side-del" onClick={() => onDeleteAccount(a)}
+                      title={t("Obriši račun {name}", { name: a.name })} aria-label={t("Obriši račun {name}", { name: a.name })}>
+                      <Icon name="trash" size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </nav>
+          )}
         </>
       )}
       <nav className="sidebar-bottom">
