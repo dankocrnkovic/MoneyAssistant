@@ -1,6 +1,6 @@
 # macOS aplikacija: izrada, instalacija i potpisivanje
 
-Datum: 2026-12-20. Status: faze 0–3 u izradi na grani `macos` (vidi „Stanje”), izdanja za Windows se ne mijenjaju. Nastavak na [04-arhitektura.md](04-arhitektura.md) (Tauri 2) i usporedni plan za [07-android.md](07-android.md) (OCR i dijelovi samo za desktop).
+Datum: 2026-12-20. Status: faze 0–4 na grani `macos` (vidi „Stanje”); faza 1 čeka isprobavanje na Macu. Nastavak na [04-arhitektura.md](04-arhitektura.md) (Tauri 2) i usporedni plan za [07-android.md](07-android.md) (OCR i dijelovi samo za desktop).
 
 ## Ukratko
 
@@ -33,6 +33,7 @@ Na grani `macos` (2026-12-20):
   - Vision vraća okvire teksta u koordinatama slike zakrenute kako je čitana (uspravno). Accurate čitanje okomit tekst djelomično pročita i bez zakreta, pa za izbor smjera služi fast čitanje.
 - **Faza 3:** `tools/mny-export/build-bundle.ps1` radi na Windowsu (Windows PowerShell i pwsh) i na macOS-u; workflow gradi Java runtime za Apple Silicon i stavlja ga u paket.
 - **Faza 1 (dio):** `decodeImage` u `bills/image.ts` (rezerva preko `<img>` ako WebKit odbije `imageOrientation`), primjer mape za backup na Macu. Ostatak faze 1 je isprobavanje na Macu (popis u fazama).
+- **Faza 4:** `release.yml` ima poslove `version`, `windows` i `macos` (grade se usporedno) i `release`, koji iz oba builda složi `latest.json` (`windows-x86_64`, `darwin-aarch64`) i nacrt izdanja. Windows je obavezan: ako padne samo macOS, izdanje ide samo za Windows, uz upozorenje. Izdanje dira samo tag ili ručno pokretanje s kvačicom *draft*; bez kvačice je to probni run s datotekama kao artefaktom. Ažuriranje na Macu sa stare na novu verziju provjerava se na prvom pravom izdanju (0.1.5): na Macu je instaliran 0.1.4, a izdaje se 0.1.5.
 - Windows: `pnpm typecheck`, `pnpm test` i `cargo test` prolaze; nove macOS zavisnosti i `devtools` se na Windowsu ne prevode.
 
 ## 1. Što radi bez promjena
