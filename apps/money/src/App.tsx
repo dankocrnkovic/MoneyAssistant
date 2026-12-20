@@ -20,6 +20,7 @@ import { getLang, LANGUAGES, setLang, t, tError } from "./i18n/index.ts";
 import { Sidebar, type View } from "./Sidebar.tsx";
 import { AccountsList, BottomNav, MoreMenu } from "./BottomNav.tsx";
 import { useNarrow } from "./narrow.ts";
+import { onHistoryView, pushView, startViews } from "./navHistory.ts";
 import { Register } from "./views/Register.tsx";
 import { Upcoming } from "./views/Upcoming.tsx";
 import { Budget } from "./views/Budget.tsx";
@@ -84,10 +85,17 @@ export default function App() {
   const [newVersion, setNewVersion] = useState<string | null>(null);
   // A phone-sized screen has a bottom navigation bar instead of the sidebar.
   const narrow = useNarrow();
+  /** Opens a screen; Back returns to the one before (navHistory.ts). */
   const setView = useCallback((v: View) => {
     setViewState(v);
+    pushView(v);
     if (dbPath) lastView = { path: dbPath, view: v };
   }, [dbPath]);
+  // Back (or Forward) to a screen opened before.
+  useEffect(() => onHistoryView((v) => {
+    setViewState(v as View);
+    if (dbPath) lastView = { path: dbPath, view: v as View };
+  }), [dbPath]);
   useEffect(() => {
     if (db) portfolioValue(db).then((p) => setPortfolio(p.value), () => setPortfolio(null));
     if (db) countBillsToHandle(db).then(setBillsToHandle, () => setBillsToHandle(0));
@@ -129,7 +137,9 @@ export default function App() {
           setVersion((v) => v + 1);
           if (found) setBillsFound({ found, linked });
         });
-        setViewState(lastView?.path === dbPath ? lastView.view : { kind: "home" });
+        const first: View = lastView?.path === dbPath ? lastView.view : { kind: "home" };
+        setViewState(first);
+        startViews(first);
         // A newer version on GitHub (Settings: check on start); installed from Settings.
         if (inTauri && loadSettings().checkUpdates) {
           void checkForUpdateOnce().then((u) => alive && u && setNewVersion(u.version));
