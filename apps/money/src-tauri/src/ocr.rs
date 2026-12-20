@@ -132,70 +132,110 @@ fn engine() -> Option<windows::Media::Ocr::OcrEngine> {
     Language::CreateLanguage(&HSTRING::from("en-US")).ok().and_then(|l| OcrEngine::TryCreateFromLanguage(&l).ok())
 }
 
-/// Vision (macOS 10.15+), offline. Croatian when this macOS has it, else the closest Latin
-/// languages it has (č, ć, š, ž), with language correction off so shop names and codes stay as
-/// printed. Like on Windows, each quarter turn is read and the one with the most letters and
-/// digits wins, so the EXIF orientation of the photo does not matter.
+/// Vision (macOS 10.15+), offline: Croatian when this macOS has it, else the closest Latin
+/// languages it has (see `vision_languages`). Which way up the photo is comes first, from a fast
+/// read of each quarter turn (the one with the most letters and digits wins, as on Windows), so
+/// the EXIF orientation does not matter; then one accurate read of that turn.
 #[cfg(target_os = "macos")]
 fn recognize(file: &std::path::Path) -> Result<Option<String>, String> {
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    let languages = vision_languages(&vision::supported_languages());
+    vision::read(&bytes, &vision::Settings { languages: &languages, correction: false, detect_language: false }).map(Some)
+}
+
+#[cfg(target_os = "macos")]
+mod vision {
+    use super::{TextBox, Turn, rows, upright};
     use objc2::AnyThread;
     use objc2::rc::{Retained, autoreleasepool};
     use objc2_foundation::{NSArray, NSData, NSDictionary, NSString};
     use objc2_image_io::CGImagePropertyOrientation;
     use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel};
 
-    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
-    autoreleasepool(|_| {
-        let data = NSData::with_bytes(&bytes);
-        let request = VNRecognizeTextRequest::new();
-        request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
-        request.setUsesLanguageCorrection(false);
-        let supported: Vec<String> = unsafe { request.supportedRecognitionLanguagesAndReturnError() }
-            .map(|list| list.iter().map(|s| s.to_string()).collect())
-            .unwrap_or_default();
-        let languages: Vec<Retained<NSString>> =
-            vision_languages(&supported).into_iter().map(NSString::from_str).collect();
-        if !languages.is_empty() {
-            request.setRecognitionLanguages(&NSArray::from_retained_slice(&languages));
-        }
-        let as_request: &VNRequest = &request;
-        let requests = NSArray::from_slice(&[as_request]);
-        let options = NSDictionary::new();
+    /// How the accurate read is asked for (the tests compare a few).
+    pub struct Settings<'a> {
+        pub languages: &'a [&'a str],
+        pub correction: bool,
+        pub detect_language: bool,
+    }
 
-        let mut best: Option<(usize, Vec<String>)> = None;
-        for orientation in [
-            CGImagePropertyOrientation::Up,
-            CGImagePropertyOrientation::Right,
-            CGImagePropertyOrientation::Left,
-            CGImagePropertyOrientation::Down,
-        ] {
-            // The orientation given here wins over the photo's own (EXIF).
-            let handler = unsafe {
-                VNImageRequestHandler::initWithData_orientation_options(VNImageRequestHandler::alloc(), &data, orientation, &options)
-            };
-            handler
-                .performRequests_error(&requests)
-                .map_err(|_| "Slika se ne može otvoriti.".to_string())?;
-            let mut boxes = Vec::new();
-            if let Some(results) = request.results() {
-                for observation in results.iter() {
-                    let Some(top) = observation.topCandidates(1).firstObject() else { continue };
-                    let text = top.string().to_string();
-                    if text.trim().is_empty() {
-                        continue;
-                    }
-                    let r = unsafe { observation.boundingBox() };
-                    boxes.push(TextBox { x: r.origin.x, y: r.origin.y, height: r.size.height, text });
+    /// The languages accurate recognition supports on this macOS (e.g. "en-US").
+    pub fn supported_languages() -> Vec<String> {
+        autoreleasepool(|_| {
+            let request = VNRecognizeTextRequest::new();
+            request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+            unsafe { request.supportedRecognitionLanguagesAndReturnError() }
+                .map(|list| list.iter().map(|s| s.to_string()).collect())
+                .unwrap_or_default()
+        })
+    }
+
+    pub fn read(bytes: &[u8], settings: &Settings) -> Result<String, String> {
+        autoreleasepool(|_| {
+            let data = NSData::with_bytes(bytes);
+            let fast = VNRecognizeTextRequest::new();
+            fast.setRecognitionLevel(VNRequestTextRecognitionLevel::Fast);
+            fast.setUsesLanguageCorrection(false);
+            let mut best: Option<(usize, Turn)> = None;
+            for turn in Turn::ALL {
+                let score = rows(perform(&fast, &data, turn)?)
+                    .iter()
+                    .flat_map(|l| l.chars())
+                    .filter(|c| c.is_alphanumeric())
+                    .count();
+                if best.is_none_or(|(s, _)| score > s) {
+                    best = Some((score, turn));
                 }
             }
-            let lines = rows(boxes);
-            let score = lines.iter().flat_map(|l| l.chars()).filter(|c| c.is_alphanumeric()).count();
-            if best.as_ref().is_none_or(|(s, _)| score > *s) {
-                best = Some((score, lines));
+            let turn = best.map_or(Turn::None, |(_, t)| t);
+
+            let accurate = VNRecognizeTextRequest::new();
+            accurate.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+            accurate.setUsesLanguageCorrection(settings.correction);
+            accurate.setAutomaticallyDetectsLanguage(settings.detect_language);
+            if !settings.languages.is_empty() {
+                let languages: Vec<Retained<NSString>> = settings.languages.iter().map(|l| NSString::from_str(l)).collect();
+                accurate.setRecognitionLanguages(&NSArray::from_retained_slice(&languages));
+            }
+            Ok(rows(perform(&accurate, &data, turn)?).join("\n"))
+        })
+    }
+
+    /// The text boxes of one read, in the coordinates of the photo turned upright.
+    fn perform(request: &VNRecognizeTextRequest, data: &NSData, turn: Turn) -> Result<Vec<TextBox>, String> {
+        let orientation = match turn {
+            Turn::None => CGImagePropertyOrientation::Up,
+            Turn::Left => CGImagePropertyOrientation::Left,
+            Turn::Right => CGImagePropertyOrientation::Right,
+            Turn::Half => CGImagePropertyOrientation::Down,
+        };
+        // The orientation given here wins over the photo's own (EXIF).
+        let handler = unsafe {
+            VNImageRequestHandler::initWithData_orientation_options(
+                VNImageRequestHandler::alloc(),
+                data,
+                orientation,
+                &NSDictionary::new(),
+            )
+        };
+        let as_request: &VNRequest = request;
+        handler
+            .performRequests_error(&NSArray::from_slice(&[as_request]))
+            .map_err(|_| "Slika se ne može otvoriti.".to_string())?;
+        let mut boxes = Vec::new();
+        if let Some(results) = request.results() {
+            for observation in results.iter() {
+                let Some(top) = observation.topCandidates(1).firstObject() else { continue };
+                let text = top.string().to_string();
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let r = unsafe { observation.boundingBox() };
+                boxes.push(upright(turn, r.origin.x, r.origin.y, r.size.width, r.size.height, text));
             }
         }
-        Ok(Some(best.map(|(_, lines)| lines.join("\n")).unwrap_or_default()))
-    })
+        Ok(boxes)
+    }
 }
 
 /// The languages Vision is asked for, best first: Croatian, then Latin languages with the same
@@ -206,8 +246,26 @@ fn vision_languages(supported: &[String]) -> Vec<&'static str> {
     PREFERRED.into_iter().filter(|p| supported.iter().any(|s| s == p)).collect()
 }
 
-/// A piece of text Vision found, in its normalized coordinates (origin at the bottom left).
+/// A quarter turn the photo is read at, as Vision's orientations (EXIF): `Left` is a photo whose
+/// top is on the right, which reads upright after a quarter turn to the left.
 #[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Turn {
+    None,
+    Left,
+    Right,
+    Half,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Turn {
+    const ALL: [Turn; 4] = [Turn::None, Turn::Right, Turn::Left, Turn::Half];
+}
+
+/// A piece of text in the photo turned upright, normalized to 0..1 with the origin at the bottom
+/// left (as Vision): `x` and `y` are its middle.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, PartialEq)]
 struct TextBox {
     x: f64,
     y: f64,
@@ -215,18 +273,31 @@ struct TextBox {
     text: String,
 }
 
+/// Vision gives a box in the photo as stored, also when it was read at a turn: this moves it to
+/// the photo as read (upright), so rows can be made.
+#[cfg(any(target_os = "macos", test))]
+fn upright(turn: Turn, x: f64, y: f64, width: f64, height: f64, text: String) -> TextBox {
+    let (cx, cy) = (x + width / 2.0, y + height / 2.0);
+    let (x, y, height) = match turn {
+        Turn::None => (cx, cy, height),
+        Turn::Half => (1.0 - cx, 1.0 - cy, height),
+        Turn::Left => (1.0 - cy, cx, width),
+        Turn::Right => (cy, 1.0 - cx, width),
+    };
+    TextBox { x, y, height, text }
+}
+
 /// Vision gives each run of words on its own, so an item and its price on the far right of a
 /// receipt come apart. Boxes whose middles are within half a line of each other make one row
 /// (left to right, joined with a space), and the rows go top to bottom, as Windows gives lines.
 #[cfg(any(target_os = "macos", test))]
 fn rows(mut boxes: Vec<TextBox>) -> Vec<String> {
-    boxes.sort_by(|a, b| (b.y + b.height / 2.0).total_cmp(&(a.y + a.height / 2.0)));
+    boxes.sort_by(|a, b| b.y.total_cmp(&a.y));
     let mut rows: Vec<(f64, f64, Vec<(f64, String)>)> = Vec::new(); // (middle, height, pieces)
     for b in boxes {
-        let middle = b.y + b.height / 2.0;
         match rows.last_mut() {
-            Some((m, h, pieces)) if (*m - middle).abs() < h.min(b.height) / 2.0 => pieces.push((b.x, b.text)),
-            _ => rows.push((middle, b.height, vec![(b.x, b.text)])),
+            Some((m, h, pieces)) if (*m - b.y).abs() < h.min(b.height) / 2.0 => pieces.push((b.x, b.text)),
+            _ => rows.push((b.y, b.height, vec![(b.x, b.text)])),
         }
     }
     rows.into_iter()
@@ -244,7 +315,7 @@ fn recognize(_file: &std::path::Path) -> Result<Option<String>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{TextBox, rows, vision_languages};
+    use super::{TextBox, Turn, rows, upright, vision_languages};
 
     /// Run by hand: MONEY_OCR_IMAGE=<photo> cargo test --lib ocr -- --ignored --nocapture
     #[cfg(any(windows, target_os = "macos"))]
@@ -259,34 +330,72 @@ mod tests {
 
     /// The made-up receipts in testdata/ocr, upright and turned: run on the macOS runner in CI,
     /// where it is the only way to see what Vision reads. The text is printed to the log and,
-    /// with MONEY_OCR_REPORT set (CI: the run's summary page), added to that file as Markdown.
+    /// with MONEY_OCR_REPORT set (CI: a notice on the run's page), added to that file as
+    /// Markdown, with a comparison of language settings for the Croatian letters.
     #[cfg(target_os = "macos")]
     #[test]
     fn reads_the_sample_receipts() {
+        use super::vision::{Settings, read, supported_languages};
         use std::io::Write;
+        let missing = |text: &str| -> String {
+            let plain = text.to_uppercase();
+            let m: String = ['Č', 'Ć', 'Đ', 'Š', 'Ž'].into_iter().filter(|l| !plain.contains(*l)).collect();
+            if m.is_empty() { "none".into() } else { m }
+        };
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join("ocr");
-        let mut report = String::from("## OCR (Vision) on the made-up receipts\n\n");
+        let supported = supported_languages();
+        let mut report = format!(
+            "## OCR (Vision) on the made-up receipts\n\nSupported: {}\n\nUsed: {}\n\n",
+            supported.join(", "),
+            vision_languages(&supported).join(", ")
+        );
         let mut failures = Vec::new();
         for name in ["receipt-upright.png", "receipt-rotated.png"] {
             let started = std::time::Instant::now();
             let text = super::recognize(&dir.join(name)).unwrap().expect("OCR on macOS");
             let ms = started.elapsed().as_millis();
             println!("== {name} ({ms} ms)\n{text}\n");
-            let plain = text.to_uppercase();
-            let missing: String = ['Č', 'Ć', 'Đ', 'Š', 'Ž'].into_iter().filter(|l| !plain.contains(*l)).collect();
             report.push_str(&format!(
                 "### {name} ({ms} ms)\n\nCroatian letters missing: {}\n\n```\n{text}\n```\n\n",
-                if missing.is_empty() { "none".to_string() } else { missing }
+                missing(&text)
             ));
-            if !plain.contains("UKUPNO") || !plain.contains("11,52") {
+            let lines: Vec<&str> = text.lines().collect();
+            let at = |word: &str| lines.iter().position(|l| l.contains(word));
+            let in_order = matches!((at("PRIMJER"), at("UKUPNO")), (Some(a), Some(b)) if a < b);
+            let item_row = lines.iter().any(|l| l.contains("Kruh") && l.contains("1,45"));
+            if !text.contains("UKUPNO") || !text.contains("11,52") || !in_order || !item_row {
                 failures.push(name);
             }
         }
+
+        // Which settings read the Croatian letters best (upright receipt, accurate read).
+        let bytes = std::fs::read(dir.join("receipt-upright.png")).unwrap();
+        let app = vision_languages(&supported);
+        let mut variants: Vec<(String, Vec<&str>, bool, bool)> = vec![
+            ("app languages".into(), app.clone(), false, false),
+            ("app languages + correction".into(), app.clone(), true, false),
+            ("detect language".into(), vec![], false, true),
+        ];
+        for l in ["hr-HR", "cs-CZ", "sk-SK", "pl-PL", "sl-SI", "de-DE"] {
+            if supported.iter().any(|s| s == l) {
+                variants.push((format!("only {l}"), vec![l], false, false));
+                variants.push((format!("only {l} + correction"), vec![l], true, false));
+            }
+        }
+        report.push_str("### Language settings (upright receipt)\n\n");
+        for (label, languages, correction, detect_language) in &variants {
+            let settings = Settings { languages, correction: *correction, detect_language: *detect_language };
+            let text = read(&bytes, &settings).unwrap_or_else(|e| e);
+            let sample: Vec<&str> = text.lines().filter(|l| l.contains("mlije") || l.contains("caj") || l.contains("čaj") || l.contains("ampon")).collect();
+            report.push_str(&format!("- {label}: missing {} | {}\n", missing(&text), sample.join(" / ")));
+        }
+        report.push('\n');
+        println!("{report}");
         if let Ok(path) = std::env::var("MONEY_OCR_REPORT") {
             let file = std::fs::OpenOptions::new().append(true).create(true).open(path);
             let _ = file.and_then(|mut f| f.write_all(report.as_bytes()));
         }
-        assert!(failures.is_empty(), "no UKUPNO or total in {failures:?}");
+        assert!(failures.is_empty(), "wrong text or order in {failures:?}");
     }
 
     fn piece(x: f64, y: f64, text: &str) -> TextBox {
@@ -303,6 +412,18 @@ mod tests {
             piece(0.1, 0.4, "UKUPNO"),
         ];
         assert_eq!(rows(boxes), ["Čokolada 1,99", "Kruh 1,45", "UKUPNO"]);
+    }
+
+    /// A receipt photographed with its top on the right, read at Turn::Left: the first line is
+    /// a tall box at the right edge of the stored photo, its first word at the top.
+    #[test]
+    fn upright_boxes_of_a_turned_photo() {
+        let b = upright(Turn::Left, 0.8, 0.6, 0.05, 0.3, "PRIMJER".into());
+        assert!((b.y - 0.825).abs() < 1e-9 && (b.x - 0.25).abs() < 1e-9 && b.height == 0.05, "{b:?}");
+        let b = upright(Turn::Right, 0.15, 0.1, 0.05, 0.3, "PRIMJER".into());
+        assert!((b.y - 0.825).abs() < 1e-9 && (b.x - 0.25).abs() < 1e-9, "{b:?}");
+        let b = upright(Turn::Half, 0.1, 0.1, 0.3, 0.05, "UKUPNO".into());
+        assert!((b.y - 0.875).abs() < 1e-9 && (b.x - 0.75).abs() < 1e-9, "{b:?}");
     }
 
     #[test]
