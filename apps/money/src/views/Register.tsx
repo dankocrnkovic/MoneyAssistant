@@ -148,8 +148,8 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
   const ready = payees && categories;
   return (
     <section className="view register">
-      <header className="view-header">
-        <div>
+      <header className="view-header register-header">
+        <div className="register-title">
           <h1>{account.name}</h1>
           <div className="sub">
             {/* Number with thousands separators, noun from tn() (English plural: "transakcija#pl"). */}
@@ -159,7 +159,7 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
             <span className="hint-keys">{t("Dvoklik ili Enter za uređivanje · Del za brisanje · zadnji red za novu transakciju")}</span>
           </div>
         </div>
-        <div className="header-right">
+        <div className="register-tools">
           {!account.closed && (
             <button className="btn home-add" onClick={() => setAddingExpense(true)} title={t("Novi trošak, upisan ili s fotografije računa")}>
               <Icon name="plus" size={15} /> {t("Dodaj trošak")}
@@ -171,10 +171,10 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
-          <div className="balance-box">
-            <span className="label">{t("Saldo")}</span>
-            <Amount cents={account.balance} currency={account.currency} sensitive />
-          </div>
+        </div>
+        <div className="balance-box register-balance">
+          <span className="label">{t("Saldo")}</span>
+          <Amount cents={account.balance} currency={account.currency} sensitive />
         </div>
       </header>
 

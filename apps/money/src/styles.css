@@ -118,6 +118,20 @@ input { font: inherit; }
 .btn.home-add:hover { background: var(--accent); color: #fff; }
 .sub { color: var(--muted); margin-top: 3px; }
 .header-right { display: flex; gap: 16px; align-items: flex-end; }
+/* Register: name, tools (Add expense, search) and balance in one row, centred vertically; on a
+   narrow window the tools move below the name and the balance stays right, centred on both rows. */
+.view.register { container-type: inline-size; }
+.view-header.register-header {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title tools balance";
+  align-items: center; column-gap: 20px; row-gap: 12px;
+}
+.register-title { grid-area: title; min-width: 0; }
+.register-tools { grid-area: tools; display: flex; align-items: center; gap: 16px; }
+.register-balance { grid-area: balance; }
+@container (max-width: 1180px) {
+  .view-header.register-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title balance" "tools balance"; }
+  .register-tools .search { flex: 1; max-width: 360px; }
+}
 .balance-box, .kpi { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .balance-box .amt { font-size: 22px; font-weight: 600; }
 .label { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; }
