@@ -31,6 +31,7 @@ pub fn run() {
             gmail::bill_open,
             gmail::bill_import,
             ocr::bill_ocr,
+            ocr::receipt_ocr,
             links::open_project_page,
         ])
         .run(tauri::generate_context!())

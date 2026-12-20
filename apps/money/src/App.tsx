@@ -187,7 +187,7 @@ export default function App() {
             onOpenSettings={() => setView({ kind: "settings" })} />
         )}
         {view.kind === "upcoming" && <Upcoming db={db} version={version} accounts={accounts} onChanged={onChanged} />}
-        {view.kind === "home" && <Home db={db} version={version} accounts={accounts} onNavigate={setView} />}
+        {view.kind === "home" && <Home db={db} version={version} accounts={accounts} onNavigate={setView} onChanged={onChanged} />}
         {view.kind === "portfolio" && <Portfolio db={db} version={version} accounts={accounts} onChanged={onChanged} />}
         {view.kind === "cashflow" && <CashFlow db={db} version={version} accounts={accounts} onChanged={onChanged} />}
         {view.kind === "budget" && <Budget db={db} version={version} onChanged={onChanged} />}

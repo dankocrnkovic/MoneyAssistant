@@ -110,6 +110,12 @@ input { font: inherit; }
   padding: 18px 24px 14px; background: var(--surface); border-bottom: 1px solid var(--border);
 }
 .view-header h1 { margin: 0; font-size: 22px; font-weight: 620; }
+/* Home: greeting and date in the header's vertical middle, the add button centred beside them. */
+.view-header.home-header { align-items: center; }
+.home-title { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.btn.home-add { display: inline-flex; align-items: center; gap: 5px; padding: 5px 14px 5px 10px; font-size: 13px; line-height: 18px;
+  background: var(--accent-soft); color: var(--accent); border-color: transparent; border-radius: 999px; }
+.btn.home-add:hover { background: var(--accent); color: #fff; }
 .sub { color: var(--muted); margin-top: 3px; }
 .header-right { display: flex; gap: 16px; align-items: flex-end; }
 .balance-box, .kpi { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
