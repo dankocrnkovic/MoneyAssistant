@@ -47,7 +47,10 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
   const { data: bills } = useAsync(() => billsByTransaction(db, account.id), [db, account.id, version]);
   const [filter, setFilter] = useState("");
   const [addingExpense, setAddingExpense] = useState(false);
-  /** On a phone: a new transaction in a full-screen form (the desktop has the last row). */
+  /**
+   * On a phone: a new transaction in a full-screen form, for income, transfers and the rest
+   * "Dodaj trošak" does not cover (the desktop has the last row).
+   */
   const [adding, setAdding] = useState(false);
   const narrow = useNarrow();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -170,6 +173,11 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
               <Icon name="plus" size={15} /> {t("Dodaj trošak")}
             </button>
           )}
+          {narrow && !account.closed && (
+            <button className="btn register-new" onClick={() => setAdding(true)} title={t("Nova transakcija")}>
+              <Icon name="plus" size={15} /> {t("Nova transakcija")}
+            </button>
+          )}
           <input
             className="search"
             placeholder={t("Traži primatelja, kategoriju, bilješku…")}
@@ -283,8 +291,9 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
         </div>
       </div>
       )}
+      {/* On a phone the round button adds an expense, typed or from a receipt photo, to this account. */}
       {narrow && !account.closed && (
-        <button className="fab" onClick={() => setAdding(true)} title={t("Nova transakcija")} aria-label={t("Nova transakcija")}>
+        <button className="fab" onClick={() => setAddingExpense(true)} title={t("Dodaj trošak")} aria-label={t("Dodaj trošak")}>
           <Icon name="plus" size={26} />
         </button>
       )}

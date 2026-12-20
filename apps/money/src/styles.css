@@ -875,7 +875,9 @@ button.home-list-row:hover { background: var(--row-hover); }
   /* register: cards instead of the table (Register.tsx, RegisterCards) */
   .view-header.register-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title balance" "tools tools"; row-gap: 10px; }
   .register-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .register-tools .search { flex: 1; max-width: none; }
+  .register-tools { gap: 8px; }
+  .register-tools .search { flex: 1; min-width: 0; max-width: none; }
+  .btn.register-new { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 42px; padding: 8px 12px; white-space: nowrap; }
   .hint-keys { display: none; }
   .reg-cards { padding-bottom: 96px; }
   .reg-card {
