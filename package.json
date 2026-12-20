@@ -9,7 +9,9 @@
     "test": "vitest run",
     "typecheck": "pnpm -r typecheck",
     "app:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1",
-    "notices": "node scripts/third-party-notices.mjs"
+    "notices": "node scripts/third-party-notices.mjs",
+    "demo:db": "node scripts/demo-db.ts data/demo.db",
+    "screenshots": "node scripts/screenshots.ts"
   },
   "devDependencies": {
     "typescript": "~6.0.3",

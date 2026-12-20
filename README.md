@@ -1,6 +1,6 @@
 # Money Assistant
 
-A personal finance desktop app built as a replacement for **Microsoft Money Plus Sunset**. It imports a Money `.mny` file with its whole history and keeps the parts of Money that matter day to day: a fast keyboard register, recurring bills, a budget and a cash flow forecast. On top of that it reads bills from Gmail and shows the payment barcode, and it tracks an investment portfolio.
+A personal finance desktop app built as a replacement for **Microsoft Money Plus Sunset**. It imports a Money `.mny` file with its whole history and keeps the parts of Money that matter day to day: a fast keyboard register, recurring bills, a budget and a cash flow forecast. On top of that it reads bills from Gmail and paper bills from photos, shows the payment barcode ready to scan, adds an expense from a photo of a receipt and tracks an investment portfolio.
 
 Your data is one local SQLite file and never leaves your computer. There is no server and no account.
 
@@ -8,16 +8,84 @@ Windows desktop first, Android later. Built with Tauri 2, React, TypeScript and 
 
 [Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
+![Home: balances, alerts, cash flow, income and expenses, budget and upcoming items](docs/screenshots/home.png)
+
+*All screenshots show a demo database with made-up data (`pnpm demo:db`).*
+
 ## Features
 
-- **Accounts and register.** Fast entry by keyboard, splits and transfers between accounts. A payee you pick fills in the category, amount and memo from its last transaction. Amount fields work as a Money-style calculator (`12,50+7,30`, `3*19,99`).
-- **Home.** A dashboard with alerts, key figures, a balance chart, income and expenses, the budget, upcoming items and recent transactions.
-- **Upcoming.** Recurring bills and deposits. You can enter, skip or edit them, or change a single occurrence only (date, amount, split). Items set to automatic entry are entered when the database opens.
-- **Bills from Gmail.** The app reads PDF bills from the Gmail labels you choose (read-only access). It decodes the Croatian HUB3 (PDF417) payment barcode and matches each bill to its recurring item. When you enter the bill, the barcode is on screen, ready to scan with a mobile banking app. Paper bills work too: add a PDF or a phone photo (JPG, PNG, WebP). The barcode is read from the photo, and its text, such as the due date, comes from the offline OCR built into Windows.
-- **Cash flow.** Actual balance history plus a forecast for 1 month to 3 years. The forecast uses recurring items, scheduled transactions and optional estimated spending.
-- **Budget.** Plan against actual for each month, for both income and expenses.
-- **Analytics.** Breakdowns by category or payee, by month or year, with comparisons and trends.
-- **Portfolio.** Stocks and funds use prices from Yahoo Finance and ECB exchange rates. Savings accounts are tracked too. Buying and selling picks the cash account that pays or receives.
+### Home
+
+A dashboard for the day: total balance, alerts (overdue items, categories over budget, a balance that will drop below zero), this month's income and expenses, the end-of-month forecast, a cash flow chart with the last 3 months and the next 3, income and expenses for the last 12 months, spending by category against its 6-month average, the budget, upcoming items and recent transactions. Every card opens the screen behind it.
+
+### Accounts and register
+
+![Register of a checking account](docs/screenshots/register.png)
+
+- Fast entry by keyboard, with splits and transfers between accounts. A payee you pick fills in the category, amount and memo from its last transaction.
+- Amount fields work as a Money-style calculator (`12,50+7,30`, `3*19,99`), and date fields have a calendar.
+- The running balance, search by payee, category or memo, and the bill behind a payment one click away (PDF or photo).
+- Closed accounts stay in their own list, and can be deleted after a confirmation that says what goes with them. Transfers to other accounts stay there as ordinary transactions, so their balances do not change.
+
+### Add an expense from a receipt photo
+
+![New expense dialog with the receipt photo button](docs/screenshots/add-expense.png)
+
+*Add expense* on Home or in an account's register opens a short form for a single expense: account, amount, date, payee, category and memo. Pick or drop a photo of a fiscal receipt from a café, a restaurant or a shop, and the form fills itself in:
+
+- the amount and date come from the receipt's QR code, and the shop's name, tax number (OIB) and total from the receipt text, read by the offline OCR built into Windows;
+- the payee is found by the shop's tax number or name, and remembered for next time;
+- the category comes from what you used for that payee before, or from the kind of shop.
+
+You check the form and save. Nothing is sent anywhere; there is no AI and no cloud service involved.
+
+### Upcoming
+
+![Upcoming recurring items, with an overdue one](docs/screenshots/upcoming.png)
+
+Recurring bills and deposits, with overdue items on top and the totals for this month and the next. You can enter, skip or edit them, or change a single occurrence only (date, amount, split). Items set to automatic entry are entered when the database opens.
+
+### Bills: Gmail, PDFs and photos, with the payment barcode
+
+![Paying a bill: the HUB3 barcode next to the transaction it becomes](docs/screenshots/bill-barcode.png)
+
+- The app reads PDF bills from the Gmail labels you choose (read-only access). Paper bills work too: add a PDF or a phone photo (JPG, PNG, WebP).
+- It decodes the Croatian HUB3 (PDF417) payment barcode, also from tilted photos, and reads the due date from the bill text with the offline Windows OCR.
+- Each bill is matched to its recurring item by IBAN, sender and reference pattern, and to the occurrence nearest its due date. Bills already paid in the register are marked paid.
+- When you pay, the barcode is on screen next to the transaction it becomes, ready to scan with a mobile banking app, with every field one click from the clipboard.
+
+### Cash flow
+
+![Cash flow: balance history and forecast](docs/screenshots/cash-flow.png)
+
+The actual balance of the accounts you choose, followed by a forecast from recurring items, scheduled transactions and, optionally, an estimate of everyday spending. By default it shows the last 3 months and the next 6; history goes back up to 2 years and the forecast up to 3. A warning threshold marks the days the balance would drop below it, and a monthly table sums inflows, outflows and the ending balance.
+
+### Budget
+
+![Budget: plan against actual for each item](docs/screenshots/budget.png)
+
+Plan against actual for each month, for income and expenses, monthly or yearly amounts. A budget item counts its category and the subcategories that have no item of their own; spending outside every item is shown apart.
+
+### Analytics
+
+![Analytics: expenses by month, compared with the year before](docs/screenshots/analytics.png)
+
+Expenses or income by category or by payee, for the last 12 months, a calendar year or all time, compared with the period before. Drill down from a category to its subcategories and payees, open a month to see its transactions, and follow trend lines per row.
+
+### Portfolio
+
+![Portfolio: value over time, stocks, funds and savings](docs/screenshots/portfolio.png)
+
+Stocks and funds with prices from Yahoo Finance and ECB exchange rates, and savings accounts with their interest. Buying, selling, deposits and withdrawals move money to or from the cash account you pick. Value over time against what was invested, unrealized and realized gains.
+
+### Private mode
+
+![Home in private mode: balances and income blurred](docs/screenshots/private-mode.png)
+
+For demos and screenshots: *Settings → Privacy* blurs account balances, income and the portfolio everywhere, while spending stays readable.
+
+### And also
+
 - **Categories and payees.** Add, rename, move, hide, merge, or delete with transactions moved elsewhere.
 - **Microsoft Money import.** Reads a `.mny` file, including password-protected ones, into a new database. Balances, recurring items and the budget are then checked against Money's own figures.
 - **Settings.** Pick the database, keep a list of recent ones, back up to a folder of your choice when the app closes, choose the interface language, and install updates from GitHub Releases.
@@ -26,6 +94,7 @@ Windows desktop first, Android later. Built with Tauri 2, React, TypeScript and 
 
 - All data is stored in a SQLite file that you choose. Nothing is uploaded anywhere.
 - **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in Windows Credential Manager. Bill PDFs are saved in a `bills/` folder next to your database.
+- **Photos of bills and receipts** are read on your computer, with the barcode reader in the app and the OCR built into Windows. Bill photos you add are saved in the same `bills/` folder; receipt photos are not kept.
 - **Portfolio prices** go to Yahoo Finance and send only ticker symbols. ECB exchange rates send nothing.
 - **Update checks** read the latest release from GitHub and send nothing about you; they can be turned off in Settings.
 
@@ -81,6 +150,9 @@ pnpm install
 pnpm app                        # desktop app (Tauri dev, own identifier hr.money.app.dev)
 pnpm --filter money dev         # UI only, in the browser, on data/money.db through the Vite server
 pnpm --filter money dev:test    # the same on data/money-test.db, for experiments
+pnpm demo:db                    # a demo database with made-up data, data/demo.db
+pnpm --filter money dev:demo    # the UI on the demo database, http://localhost:1440
+pnpm screenshots                # the README screenshots from the demo (needs dev:demo running)
 pnpm test                       # tests (Vitest)
 pnpm typecheck
 ```
@@ -131,13 +203,13 @@ Reading bills from Gmail needs a Google Cloud project that represents the app. *
 1. **Project.** In the [Google Cloud Console](https://console.cloud.google.com/projectcreate), create a project, for example "Money Assistant".
 2. **Gmail API.** Enable the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
 3. **Consent screen** ([Google Auth Platform](https://console.cloud.google.com/auth/overview)):
-   - **Branding:** set the app name to "Money Assistant" and add your e-mail address. For publishing you also need these pages from this repository:
-     - home page: `https://github.com/dankocrnkovic/MoneyAssistant`;
-     - privacy policy: `https://github.com/dankocrnkovic/MoneyAssistant/blob/main/PRIVACY.md`;
-     - terms: `https://github.com/dankocrnkovic/MoneyAssistant/blob/main/TERMS.md`;
+   - **Branding:** set the app name to "Money Assistant" and add your e-mail address. For publishing you also need these pages from the repository (`xxx` is the GitHub account it is on):
+     - home page: `https://github.com/xxx/MoneyAssistant`;
+     - privacy policy: `https://github.com/xxx/MoneyAssistant/blob/main/PRIVACY.md`;
+     - terms: `https://github.com/xxx/MoneyAssistant/blob/main/TERMS.md`;
      - authorized domain: `github.com`.
 
-     If Google does not accept `github.com`, turn on GitHub Pages (*Settings → Pages*, branch `main`, folder `/`). It renders the same Markdown files at `https://dankocrnkovic.github.io/MoneyAssistant/` (`PRIVACY.html`, `TERMS.html`), and the authorized domain becomes `dankocrnkovic.github.io`.
+     If Google does not accept `github.com`, turn on GitHub Pages (*Settings → Pages*, branch `main`, folder `/`). It renders the same Markdown files at `https://xxx.github.io/MoneyAssistant/` (`PRIVACY.html`, `TERMS.html`), and the authorized domain becomes `xxx.github.io`.
    - **Audience:** External.
    - **Data access:** add the scope `https://www.googleapis.com/auth/gmail.readonly`.
 4. **Client.** Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client and download its JSON. Save it as `apps/money/src-tauri/google-client.json`; `build.rs` builds it into the app. The file is git-ignored and must never be committed. Without it, the Client ID and secret can be entered in Settings.

@@ -35,6 +35,16 @@
         "1430"
       ],
       "port": 1430
+    },
+    {
+      "name": "money-web-demo",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "money",
+        "dev:demo"
+      ],
+      "port": 1440
     }
   ]
 }

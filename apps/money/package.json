@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
-    "dev:test": "vite --mode test"
+    "dev:test": "vite --mode test",
+    "dev:demo": "vite --mode demo --port 1440"
   },
   "dependencies": {
     "@money/core": "workspace:*",

@@ -41,6 +41,10 @@ You can disconnect Gmail at any time in the app (*Settings → Bills from Gmail 
 
 You can add bills by hand: PDF files, or photos of paper bills (JPG, PNG, WebP). They are read entirely on your computer. The payment barcode is read inside the app. The text of a photo, such as the due date, is read with the text recognition built into Windows (Windows OCR), which works offline. The file is copied into the `bills/` folder next to your database. Nothing is uploaded anywhere.
 
+## Receipt photos
+
+When you add an expense from a photo of a receipt, the photo is read the same way, on your computer: the QR code inside the app, the text with Windows OCR. For the OCR the photo is written to a temporary file that is deleted right after. The photo itself is not kept; only the expense you save goes into your database.
+
 ## Other online services
 
 The app connects to the internet only for the following, and only directly from your computer:
