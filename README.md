@@ -6,7 +6,7 @@ Your data is one local SQLite file and never leaves your computer. There is no s
 
 Windows desktop first, Android later. Built with Tauri 2, React, TypeScript and SQLite. The interface is in English and Croatian.
 
-[Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md) · [MIT License](LICENSE)
+[Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Features
 
@@ -152,5 +152,7 @@ The full design is in [docs/05-pametni-racuni.md](docs/05-pametni-racuni.md) (in
 ## License
 
 [MIT](LICENSE) © 2026 Danko Crnković.
+
+The app includes third-party components under their own licenses (MIT, Apache 2.0, BSD, ISC, MPL 2.0 and others), listed with their license texts in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The file is installed with the app; `pnpm notices` regenerates it after dependencies change, and the installer build does so automatically.
 
 Money Assistant is an independent project, not affiliated with or endorsed by Microsoft. Microsoft Money is a trademark of Microsoft Corporation. Personal financial data (`*.mny`, `data/`) is git-ignored and is not part of this repository.

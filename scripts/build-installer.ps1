@@ -23,6 +23,10 @@ if ($RefreshTools -or -not (Test-Path (Join-Path $dist 'runtime\bin\java.exe')))
     & (Join-Path $root 'tools\mny-export\build-bundle.ps1')
 }
 
+Write-Host '== Third-party notices' -ForegroundColor Cyan
+& node (Join-Path $root 'scripts\third-party-notices.mjs')
+if ($LASTEXITCODE -ne 0) { throw 'third-party-notices.mjs failed' }
+
 if (-not (Test-Path (Join-Path $tauri 'google-client.json'))) {
     Write-Warning 'google-client.json not found: the installer will not contain a Gmail client.'
 }

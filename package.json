@@ -8,7 +8,8 @@
     "import-mny": "pnpm --filter @money/import-mny start",
     "test": "vitest run",
     "typecheck": "pnpm -r typecheck",
-    "app:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1"
+    "app:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1",
+    "notices": "node scripts/third-party-notices.mjs"
   },
   "devDependencies": {
     "typescript": "~6.0.3",
