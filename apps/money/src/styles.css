@@ -790,3 +790,179 @@ button.home-list-row:hover { background: var(--row-hover); }
 /* Portfolio: price in EUR, with the quote in its own currency below, and its date when it is stale. */
 .price-cell { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.25; white-space: nowrap; }
 .price-cell .stale { color: var(--warn); }
+
+/* ---------- phone-sized screen (docs/07-android.md, phase 1; narrow.ts) ----------
+   Everything below 700px only; the desktop sees just these three neutral rules: the dialog's
+   header row adds nothing to its layout, and its close button and the floating add button
+   are hidden. */
+.modal-head { display: contents; }
+.modal-close, .fab { display: none; }
+
+@media (max-width: 700px) {
+  :root { font-size: 14.5px; }
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100dvh; }
+
+  /* bottom navigation (BottomNav.tsx) */
+  .bottom-nav {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); z-index: 10;
+    background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom);
+  }
+  .bottom-tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px;
+    padding: 6px 0; border: 0; background: none; color: var(--muted); font-size: 11px;
+  }
+  .bottom-tab.active { color: var(--accent); font-weight: 650; }
+  .bottom-icon { position: relative; display: inline-flex; }
+  .bottom-icon .nav-count { position: absolute; top: -5px; left: 15px; min-width: 17px; padding: 0 4px; font-size: 10px; line-height: 15px; }
+  .bottom-label { max-width: 100%; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Accounts and More: rows a thumb can hit. */
+  .card.menu-card { padding: 4px 0; }
+  .menu-row {
+    display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 8px 16px;
+    border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); text-align: left;
+  }
+  .menu-card > .menu-row:last-child, .menu-closed:last-child .menu-row { border-bottom: 0; }
+  .menu-row .icon { color: var(--muted); }
+  .menu-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-weight: 550; }
+  .menu-sub { font-size: 12px; font-weight: 400; }
+  .menu-row .amt { font-weight: 600; white-space: nowrap; }
+  .menu-closed { display: flex; align-items: center; }
+  .menu-closed .menu-row { flex: 1; min-width: 0; }
+  .menu-del { flex: none; width: 48px; height: 48px; margin-right: 4px; border: 0; border-radius: 8px; background: none; color: var(--neg); }
+  .btn.menu-add { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
+  .menu-db { padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* the floating add button, above the bottom bar */
+  .fab {
+    display: flex; align-items: center; justify-content: center; position: fixed; z-index: 20;
+    right: 16px; bottom: calc(58px + env(safe-area-inset-bottom) + 16px); width: 58px; height: 58px; padding: 0;
+    border: 0; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 6px 18px #0005;
+  }
+  .view-header .home-add { display: none; }
+
+  /* views */
+  .view-header { padding: 12px 16px 10px; gap: 10px; align-items: center; }
+  .view-header h1 { font-size: 20px; }
+  .header-right { flex-wrap: wrap; gap: 10px; }
+  /* Header, filters and content scroll as one, or tall filter bars leave little room (the
+     register keeps its own scrolling list). */
+  .view:not(.register) { overflow-y: auto; }
+  .view:not(.register) > .scroll { flex: none; overflow: visible; }
+  .scroll { padding: 12px 12px 96px; gap: 12px; }
+  .card { padding: 12px; }
+  .filters { padding: 10px 12px; gap: 8px; }
+  .search, .search.small { width: 100%; padding: 10px 12px; font-size: 16px; }
+  .error { padding: 0 16px; }
+  .notice-banner { margin: 8px 12px 0; flex-wrap: wrap; }
+  .balance-box .amt { font-size: 20px; }
+  .kpis { gap: 16px; flex-wrap: wrap; }
+
+  /* home */
+  .home-title { gap: 0; }
+  .kpis-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 10px 12px; }
+  .stat .value { font-size: 18px; }
+  .home-grid { gap: 12px; }
+  .home-grid > .home-card { grid-column: span 12; }
+  .alert { min-height: 38px; }
+  .home-list-row { min-height: 46px; grid-template-columns: 76px minmax(0, 1fr) auto; }
+  .home-list-row.account-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .home-list-row.account-row > :nth-child(2) { display: none; }
+  .home-list-row.recent { grid-template-columns: 76px minmax(0, 1fr) auto; }
+  .home-list-row.recent > :nth-child(3), .home-list-row.recent > :nth-child(4) { display: none; }
+  .hbar-row { padding: 8px 4px; }
+
+  /* register: cards instead of the table (Register.tsx, RegisterCards) */
+  .view-header.register-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title balance" "tools tools"; row-gap: 10px; }
+  .register-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .register-tools .search { flex: 1; max-width: none; }
+  .hint-keys { display: none; }
+  .reg-cards { padding-bottom: 96px; }
+  .reg-card {
+    display: flex; flex-direction: column; justify-content: center; gap: 4px; width: 100%; min-height: 62px; padding: 10px 16px;
+    border: 0; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text); text-align: left;
+  }
+  .reg-card:active, .reg-card.selected { background: var(--row-sel); }
+  .reg-card-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-width: 0; }
+  .reg-card-payee { font-weight: 600; }
+  .reg-card-line > .amt { flex: none; font-weight: 650; }
+  .reg-card-line.small { font-size: 12.5px; }
+  .reg-card-balance { flex: none; }
+  .reg-card-balance .amt { color: var(--muted); }
+
+  /* dialogs fill the screen; a confirmation stays a card */
+  .modal-backdrop.full { align-items: stretch; }
+  .modal-backdrop.full .modal {
+    width: 100% !important; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none;
+    padding: 0 16px; display: flex; flex-direction: column;
+  }
+  .modal-backdrop.full .modal-head {
+    display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 3; flex: none;
+    margin: 0 -16px 14px; padding: 6px 4px 6px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .modal-backdrop.full .modal-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modal-backdrop.full .modal-close {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; width: 46px; height: 46px; padding: 0;
+    border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 18px;
+  }
+  .modal-backdrop.full .modal-actions {
+    position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; margin-top: auto; padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--border);
+  }
+  .modal-backdrop.full .modal > :not(.modal-head):last-child:not(.modal-actions) { padding-bottom: 16px; }
+  .modal-backdrop:not(.full) .modal { width: calc(100vw - 32px) !important; }
+  .modal-actions .btn { flex: 1 1 auto; }
+  .modal-actions .spacer { display: none; }
+
+  /* forms: labels above the fields, fields a finger can hit, 16px text (no zoom on focus) */
+  .form-grid, .editor-form .form-grid { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .form-grid > label { margin-top: 10px; font-size: 12.5px; }
+  .form-grid > label:first-child { margin-top: 0; }
+  .cell, .cell.select { height: 44px; padding: 6px 10px; font-size: 16px; }
+  .mini { height: 44px; min-width: 44px; padding: 0 12px; }
+  .btn { min-height: 44px; padding: 10px 16px; }
+  .seg button { min-height: 44px; padding: 8px 18px; }
+  .amount-input .cell { padding-left: 30px; }
+  .calc-toggle { width: 26px; height: 38px; font-size: 12px; }
+  .date-input .cell { padding-right: 36px; }
+  .cal-toggle { width: 32px; height: 38px; }
+  .form-amount, .editor-form .big-amount { width: auto; flex: 1; min-width: 140px; }
+  .editor-form .big-amount .cell { height: 50px; font-size: 20px; }
+  .form-inline .date-input, .cell.date-field { width: 170px; }
+  .combo-list { font-size: 15px; }
+  .combo-item { padding: 10px; }
+  .calc { width: 240px; }
+  .calc-key { height: 44px; font-size: 17px; }
+  .cal { width: 244px; }
+  .cal-day { height: 34px; }
+  .row-menu-item { padding: 12px 12px; font-size: 15px; }
+  .split-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 110px; }
+
+  /* toasts sit above the bottom bar */
+  .toast { left: 12px; right: 12px; width: auto; top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); }
+
+  /* other views: usable, not polished; wide tables scroll sideways inside their card */
+  .card:has(:is(.bill-cols, .bills-cols, .cf-cols, .cfm-cols, .payee-cols, .an-cols, .tx-cols, .pf-cols, .mt-row, .pf-hist-cols)) { overflow-x: auto; }
+  :is(.bill-cols, .bills-cols, .cf-cols, .cfm-cols, .payee-cols, .an-cols, .tx-cols, .pf-cols, .mt-row) { min-width: 640px; }
+  .row-actions { opacity: 1; }
+  .row-actions .mini { height: 36px; min-width: 36px; }
+  .bills-cols { min-width: 780px; }
+  .check { white-space: normal; align-items: flex-start; }
+  .check input { flex: none; margin-top: 3px; }
+  .settings-row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px 0; }
+  .form-inline.grow { flex-wrap: wrap; }
+  .cell.path-input { min-width: 0; }
+  .filters.cf-filters { column-gap: 12px; }
+  .filter-group { flex-wrap: wrap; white-space: normal; }
+  .seg { max-width: 100%; overflow-x: auto; }
+  .seg button { flex: none; min-height: 40px; }
+  .month-picker span { min-width: 110px; }
+  .month-picker button { width: 40px; height: 36px; }
+  .cat-row { grid-template-columns: minmax(0, 1fr) auto; min-height: 44px; }
+  .cat-row > .cat-usage { display: none; }
+  .budget-top { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
+  .budget-top > :nth-child(2) { display: none; }
+  .expense-source .btn { flex: 1; justify-content: center; }
+  .welcome { padding: 12px; }
+  .welcome-card { padding: 20px 16px; }
+}

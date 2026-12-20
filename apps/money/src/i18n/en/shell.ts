@@ -20,6 +20,10 @@ export const shell: Record<string, string> = {
   "Dionice i štednja po trenutnoj vrijednosti": "Stocks and savings at current value",
   "Zatvoreni računi ({n})": "Closed accounts ({n})",
   "Zatvoreni ({n})": "Closed ({n})",
+  // phone: bottom navigation
+  "Više": "More",
+  "Glavni izbornik": "Main menu",
+  "Otvoreni računi: {n}": "Open accounts: {n}",
   // auto-entry notice
   "Automatski uneseno: {n}": "Entered automatically: {n}",
   "Otvori Nadolazeće": "Open Upcoming",
