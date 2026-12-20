@@ -1,19 +1,24 @@
 //! Text of a bill photo, read on this computer (docs/05-pametni-racuni.md): a photo has no text
 //! layer like a PDF, so the due date and the fallback without a barcode need OCR. Windows has
 //! its own (Windows.Media.Ocr), offline, with Croatian when that language is installed; macOS
-//! has Vision (docs/08-macos.md). Other systems get no text for now (the barcode is still read
-//! in the web view).
+//! has Vision (docs/08-macos.md); Android has ML Kit (OcrPlugin.kt, the module `mlkit` below).
+//! Other systems get no text for now (the barcode is still read in the web view).
 
 use crate::bills::bill_file;
 
 /// The lines of text in a saved bill photo (bills/…), top to bottom, joined with "\n"; None
 /// when this system has no OCR.
 #[tauri::command]
-pub async fn bill_ocr(db_path: String, path: String) -> Result<Option<String>, String> {
+pub async fn bill_ocr(app: tauri::AppHandle, db_path: String, path: String) -> Result<Option<String>, String> {
     let file = bill_file(&db_path, &path)?;
     if !file.is_file() {
         return Err("Datoteka računa ne postoji.".into());
     }
+    #[cfg(target_os = "android")]
+    return tauri::async_runtime::spawn_blocking(move || mlkit::recognize(&app, &file)).await.map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
+    #[cfg(not(target_os = "android"))]
     tauri::async_runtime::spawn_blocking(move || recognize(&file))
         .await
         .map_err(|e| e.to_string())?
@@ -47,6 +52,66 @@ pub async fn receipt_ocr(request: tauri::ipc::Request<'_>) -> Result<Option<Stri
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Android: the receipt photo as base64 (Android's IPC sends no raw bytes, see receipt_ocr),
+/// read with ML Kit through a temporary file in the app's cache that is deleted right after.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn receipt_ocr_data(app: tauri::AppHandle, data: String) -> Result<Option<String>, String> {
+    use base64::Engine;
+    use tauri::Manager;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|_| "Slika se ne može otvoriti.".to_string())?;
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let file = dir.join(format!("money-receipt-{nanos}.img"));
+    std::fs::write(&file, &bytes).map_err(|e| e.to_string())?;
+    let result = tauri::async_runtime::spawn_blocking({
+        let file = file.clone();
+        move || mlkit::recognize(&app, &file)
+    })
+    .await
+    .map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&file);
+    result?
+}
+
+/// ML Kit Text Recognition on the Kotlin side (OcrPlugin.kt).
+#[cfg(target_os = "android")]
+pub mod mlkit {
+    use serde_json::Value;
+    use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
+    use tauri::{AppHandle, Manager, Runtime, Wry};
+
+    pub struct Ocr<R: Runtime>(PluginHandle<R>);
+
+    pub fn init<R: Runtime>() -> TauriPlugin<R> {
+        Builder::new("mlkit-ocr")
+            .setup(|app, api| {
+                app.manage(Ocr(api.register_android_plugin("hr.money.app", "OcrPlugin")?));
+                Ok(())
+            })
+            .build()
+    }
+
+    #[derive(serde::Serialize)]
+    struct Args {
+        path: String,
+    }
+
+    /// The photo's lines, top to bottom, joined with "\n".
+    pub fn recognize(app: &AppHandle, file: &std::path::Path) -> Result<Option<String>, String> {
+        let ocr = app.state::<Ocr<Wry>>();
+        let out = ocr
+            .0
+            .run_mobile_plugin::<Value>("recognize", Args { path: file.to_string_lossy().into_owned() })
+            .map_err(|e| match e {
+                tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => r.message.unwrap_or_else(|| "Prepoznavanje teksta nije uspjelo.".into()),
+                other => other.to_string(),
+            })?;
+        Ok(Some(out["text"].as_str().unwrap_or_default().to_string()))
+    }
 }
 
 #[cfg(windows)]

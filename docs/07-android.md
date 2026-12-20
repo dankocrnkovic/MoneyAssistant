@@ -211,7 +211,7 @@ Napravljeno: posao **`android`** u `release.yml` (ubuntu-latest) gradi APK za ar
 | **2a. Sinkronizacija, jezgra** ✅ napravljeno | migracija sa `sync_*` tablicama i okidačima, deterministički ID-jevi ponavljajućih instanci, izvoz, uvoz, cjeline, snimke, testovi s više `NodeDb` baza, `FolderStore` na desktopu. Isprobava se s dvije desktop baze (prava i razvojna) preko iste OneDrive mape. | 4–6 dana |
 | **2b. Sinkronizacija, Android** ✅ napravljeno | Kotlin plugin za MSAL, `OneDriveStore` (Graph), povezivanje iz snimke, status i popis sukoba u sučelju (vidi „OneDrive na Androidu”) | 4–6 dana |
 | **2c. Google Drive** (po želji) | `GoogleDriveStore` na oba uređaja, Google `AuthorizationClient` na Androidu | 2–3 dana |
-| **3. Računi s kamerom** | kamera, ML Kit plugin, isti tok „Dodaj trošak” (faza C iz dok. 06) | 3–5 dana |
+| **3. Računi s kamerom** ✅ napravljeno | kamera, ML Kit plugin, isti tok „Dodaj trošak” (faza C iz dok. 06). Kamera radi kroz `<input capture>`. `OcrPlugin.kt` (ML Kit Text Recognition 16.0.1, latinični model u APK-u) spaja retke po visini kao desktop OCR. `bill_ocr` ga zove s putom, a `receipt_ocr_data` s fotografijom u base64, jer Androidov IPC ne šalje sirove bajtove. | 3–5 dana |
 | **4. Isporuka** | keystore, CI posao, Play Console i interni test | 2–4 dana (+14 dana testa za javnu objavu) |
 | **5. Opcionalno** | Gemma 4 / Gemini Nano (dok. 06), Gmail na mobitelu, javna objava | po potrebi |
 

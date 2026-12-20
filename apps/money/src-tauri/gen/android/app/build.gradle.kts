@@ -99,6 +99,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     // Sign-in to OneDrive (MsalPlugin.kt).
     implementation("com.microsoft.identity.client:msal:8.7.1")
+    // Text of bill and receipt photos, on the phone (OcrPlugin.kt; Latin model in the APK).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

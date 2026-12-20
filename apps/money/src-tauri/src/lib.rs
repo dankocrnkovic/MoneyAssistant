@@ -31,7 +31,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init());
+    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(ocr::mlkit::init());
     builder
         .invoke_handler(tauri::generate_handler![
             batch::db_batch, quotes::http_get, backup::prune_backups,
@@ -75,6 +75,8 @@ pub fn run() {
             apk_update::apk_update_check,
             #[cfg(target_os = "android")]
             apk_update::apk_update_install,
+            #[cfg(target_os = "android")]
+            ocr::receipt_ocr_data,
             #[cfg(target_os = "android")]
             onedrive::onedrive_list,
             #[cfg(target_os = "android")]
