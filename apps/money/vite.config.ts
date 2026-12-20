@@ -10,9 +10,11 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(({ mode }) => {
 /**
  * Database used by the browser-only dev mode (`pnpm dev` without Tauri).
- * `vite --mode test` uses a scratch copy (data/money-test.db) so experiments never touch real data.
+ * `vite --mode test` uses a scratch copy (data/money-test.db) so experiments never touch real data;
+ * `vite --mode demo` the made-up demo database (data/demo.db, from `pnpm demo:db`).
  */
-const devDbPath = resolve(import.meta.dirname, mode === "test" ? "../../data/money-test.db" : "../../data/money.db");
+const devDbPath = resolve(import.meta.dirname,
+  mode === "test" ? "../../data/money-test.db" : mode === "demo" ? "../../data/demo.db" : "../../data/money.db");
 return {
   plugins: [react(), devDbServer(devDbPath), devFetchProxy()],
   define: {
