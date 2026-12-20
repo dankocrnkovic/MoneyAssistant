@@ -230,7 +230,7 @@ export async function importBillPdfs(
 
 /**
  * Desktop app: files by path (drag and drop, file dialog) → copies in bills/ → bills. Photos get
- * their text from the OCR built into Windows.
+ * their text from the OCR built into Windows or macOS.
  */
 export async function importBillPaths(db: Db, dbPath: string, paths: readonly string[]): Promise<ImportSummary> {
   const files = await importBillFiles(dbPath, paths);

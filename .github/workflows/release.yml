@@ -1,27 +1,38 @@
-# Builds the Windows installers and attaches them to a GitHub Release (as a draft to review).
+# Builds the Windows installer and the macOS app (Apple silicon) and attaches them to a GitHub
+# Release (as a draft to review).
 #
 # Start it by pushing a tag that matches the version in apps/money/src-tauri/tauri.conf.json:
 #   git tag v0.1.0
 #   git push origin v0.1.0
 # or run it by hand from the Actions tab (Release -> Run workflow), which builds the current
-# version and creates the draft release v<version>.
+# version and creates the draft release v<version>. Untick "draft" for a trial run: the files
+# and latest.json are then kept as a workflow artifact and no release is touched.
 #
 # Repository secrets:
 # - TAURI_SIGNING_PRIVATE_KEY (required for updates): the contents of the update signing key
-#   (%USERPROFILE%\.tauri\money-assistant.key). The installer is signed with it, and the app
-#   installs only updates that match the public key in tauri.conf.json.
+#   (%USERPROFILE%\.tauri\money-assistant.key). The installer and the macOS update are signed
+#   with it, and the app installs only updates that match the public key in tauri.conf.json.
 # - GOOGLE_CLIENT_JSON (optional): the contents of google-client.json (the Desktop OAuth
-#   client). With it the installer has the Gmail client built in; without it, users enter
-#   their own Client ID and secret in Settings.
+#   client). With it the apps have the Gmail client built in; without it, users enter their
+#   own Client ID and secret in Settings.
 #
-# Assets: MoneyAssistant_<version>_x64-setup.exe (+ .sig), the .msi, and latest.json, which
-# the app's updater reads from the latest published release.
+# Assets: MoneyAssistant_<version>_x64-setup.exe (Windows install and update),
+# MoneyAssistant_<version>_aarch64.dmg (first install on a Mac),
+# MoneyAssistant_<version>_aarch64.app.tar.gz (the macOS update), and latest.json, which the
+# app's updater reads from the latest published release. The update signatures are inside
+# latest.json, so the .sig files are not attached. The release needs the Windows
+# build; when only the macOS build fails, it goes out for Windows alone (with a warning).
 name: Release
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Create or update the draft release (untick for a trial run)
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -31,9 +42,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 60
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -51,6 +64,13 @@ jobs:
           }
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
         with:
@@ -98,43 +118,159 @@ jobs:
         run: |
           ./scripts/build-installer.ps1
 
-      - name: Release files and latest.json
+      - name: Release files
         shell: pwsh
         env:
-          TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
-          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           $bundle = 'apps/money/src-tauri/target/release/bundle'
           $out = New-Item -ItemType Directory -Force release
           # Names without spaces, so the download URLs are predictable.
           $setup = Get-ChildItem "$bundle/nsis/*-setup.exe" | Select-Object -First 1
-          $msi = Get-ChildItem "$bundle/msi/*.msi" | Select-Object -First 1
-          if (-not $setup -or -not $msi -or -not (Test-Path "$($setup.FullName).sig")) { throw 'Installer or its .sig is missing.' }
+          if (-not $setup -or -not (Test-Path "$($setup.FullName).sig")) { throw 'Installer or its .sig is missing.' }
           $setupName = "MoneyAssistant_${env:VERSION}_x64-setup.exe"
           Copy-Item $setup.FullName "$out/$setupName"
-          Copy-Item "$($setup.FullName).sig" "$out/$setupName.sig"
-          Copy-Item $msi.FullName "$out/MoneyAssistant_${env:VERSION}_x64_en-US.msi"
+          # This platform's entry in latest.json (the release job puts them together).
+          [ordered]@{
+            signature = (Get-Content "$($setup.FullName).sig" -Raw).Trim()
+            file = $setupName
+          } | ConvertTo-Json | Set-Content "$out/windows-x86_64.platform.json" -Encoding utf8NoBOM
+          Get-ChildItem $out | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release/
+          retention-days: 7
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/money/src-tauri
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Java runtime for .mny import
+        shell: pwsh
+        run: ./tools/mny-export/build-bundle.ps1
+
+      - name: Gmail client
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          if [ -n "$GOOGLE_CLIENT_JSON" ]; then
+            printf '%s' "$GOOGLE_CLIENT_JSON" > apps/money/src-tauri/google-client.json
+            echo 'Gmail client: built in'
+          else
+            echo 'Gmail client: none (secret GOOGLE_CLIENT_JSON not set)'
+          fi
+
+      # Ad-hoc signed (tauri.macos.conf.json, docs/08-macos.md); the update key has no
+      # password, and CI=true (set by GitHub) makes tauri use the empty one.
+      - name: Build app and .dmg
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: pnpm --filter money tauri build --bundles app,dmg
+
+      - name: Release files
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          bundle=apps/money/src-tauri/target/release/bundle
+          dmg=$(ls "$bundle"/dmg/*.dmg | head -n 1)
+          update="$bundle/macos/Money Assistant.app.tar.gz"
+          if [ ! -f "$dmg" ] || [ ! -f "$update" ] || [ ! -f "$update.sig" ]; then
+            echo '.dmg, update or its .sig is missing.'; exit 1
+          fi
+          mkdir -p release
+          name="MoneyAssistant_${VERSION}_aarch64"
+          cp "$dmg" "release/$name.dmg"
+          cp "$update" "release/$name.app.tar.gz"
+          # This platform's entry in latest.json (the release job puts them together).
+          SIG_FILE="$update.sig" FILE="$name.app.tar.gz" node -e '
+            const fs = require("fs");
+            const entry = { signature: fs.readFileSync(process.env.SIG_FILE, "utf8").trim(), file: process.env.FILE };
+            fs.writeFileSync("release/darwin-aarch64.platform.json", JSON.stringify(entry, null, 2));'
+          ls -la release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release/
+          retention-days: 7
+
+  release:
+    needs: [version, windows, macos]
+    # Windows is required; a failed macOS build leaves the release to Windows alone.
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+
+      - name: latest.json
+        shell: pwsh
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          $platforms = [ordered]@{}
+          foreach ($file in Get-ChildItem release/*.platform.json | Sort-Object Name -Descending) {
+            $entry = Get-Content $file -Raw | ConvertFrom-Json
+            $platforms[$file.Name -replace '\.platform\.json$', ''] = [ordered]@{
+              signature = $entry.signature
+              url = "https://github.com/$env:REPO/releases/download/$env:TAG/$($entry.file)"
+            }
+            Remove-Item $file
+          }
+          if (-not $platforms.Contains('darwin-aarch64')) {
+            "::warning::No macOS build: this release and its latest.json are for Windows only."
+          }
           $latest = [ordered]@{
             version = $env:VERSION
             notes = "Money Assistant $env:VERSION"
             pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-            platforms = [ordered]@{
-              'windows-x86_64' = [ordered]@{
-                signature = (Get-Content "$($setup.FullName).sig" -Raw).Trim()
-                url = "https://github.com/$env:REPO/releases/download/$env:TAG/$setupName"
-              }
-            }
+            platforms = $platforms
           }
-          $latest | ConvertTo-Json -Depth 5 | Set-Content "$out/latest.json" -Encoding utf8NoBOM
-          Get-ChildItem $out | Format-Table Name, Length
+          $latest | ConvertTo-Json -Depth 5 | Set-Content release/latest.json -Encoding utf8NoBOM
+          Get-Content release/latest.json
+          Get-ChildItem release | Format-Table Name, Length
 
       - name: Draft release
+        if: ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.draft) }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           $files = Get-ChildItem release | ForEach-Object FullName
           gh release view $env:TAG *> $null
@@ -145,3 +281,11 @@ jobs:
               --title "Money Assistant $env:VERSION" --generate-notes
           }
           if ($LASTEXITCODE -ne 0) { throw 'gh release failed' }
+
+      - name: Trial run (no release)
+        if: ${{ !(github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.draft)) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-trial
+          path: release/
+          retention-days: 7

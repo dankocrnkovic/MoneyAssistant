@@ -1,0 +1,123 @@
+# Builds Money Assistant for macOS (Apple Silicon) on a GitHub macOS runner, the "Mac for
+# development" of docs/08-macos.md: the Rust tests (with OCR by Vision on the made-up receipts
+# in src-tauri/testdata/ocr, text printed to the log) and an ad-hoc signed .dmg to try on a Mac,
+# kept as a workflow artifact (Actions -> the run -> Artifacts). Releases are not touched.
+#
+# Runs on every push to the branch `macos` (or `macos/...`) and by hand (Actions -> macOS ->
+# Run workflow). The test build has the web inspector on (Safari -> Develop -> the app's window).
+#
+# Repository secret: GOOGLE_CLIENT_JSON (optional), as in release.yml.
+name: macOS
+
+on:
+  push:
+    branches: ['macos', 'macos/**']
+  workflow_dispatch:
+    inputs:
+      devtools:
+        description: Web inspector in the build (Safari -> Develop)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/money/src-tauri
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Java runtime for .mny import
+        shell: pwsh
+        run: ./tools/mny-export/build-bundle.ps1
+
+      - name: Gmail client
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          if [ -n "$GOOGLE_CLIENT_JSON" ]; then
+            printf '%s' "$GOOGLE_CLIENT_JSON" > apps/money/src-tauri/google-client.json
+            echo 'Gmail client: built in'
+          else
+            echo 'Gmail client: none (secret GOOGLE_CLIENT_JSON not set)'
+          fi
+
+      # The Rust code checks that the web build (../dist) exists.
+      - name: Web build
+        run: pnpm --filter money build
+
+      # Logs and the step summary need a sign-in on GitHub; the OCR text also goes out as a
+      # notice (annotation), which anyone can read on the run's page or through the API.
+      - name: Rust tests (OCR text as a notice)
+        working-directory: apps/money/src-tauri
+        run: |
+          status=0
+          MONEY_OCR_REPORT="$RUNNER_TEMP/ocr.md" cargo test --lib -- --nocapture || status=$?
+          if [ -f "$RUNNER_TEMP/ocr.md" ]; then
+            cat "$RUNNER_TEMP/ocr.md" >> "$GITHUB_STEP_SUMMARY"
+            text=$(sed -e 's/%/%25/g' -e 's/\r/%0D/g' "$RUNNER_TEMP/ocr.md" | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::notice title=OCR (Vision)::$text"
+          fi
+          exit $status
+
+      - name: Build .app and .dmg
+        env:
+          FEATURES: ${{ github.event.inputs.devtools != 'false' && '--features devtools' || '' }}
+        run: |
+          # No update files: this build is for trying, not for the updater (release.yml).
+          pnpm --filter money tauri build --bundles app,dmg \
+            --config '{"bundle":{"createUpdaterArtifacts":false}}' $FEATURES
+
+      - name: Artifact files
+        id: files
+        run: |
+          version=$(node -p "require('./apps/money/src-tauri/tauri.conf.json').version")
+          dmg=$(ls apps/money/src-tauri/target/release/bundle/dmg/*.dmg | head -n 1)
+          mkdir -p out
+          cp "$dmg" "out/MoneyAssistant_${version}_aarch64.dmg"
+          ls -la out
+          du -sh "apps/money/src-tauri/target/release/bundle/macos/Money Assistant.app"
+          codesign -dv "apps/money/src-tauri/target/release/bundle/macos/Money Assistant.app" 2>&1 || true
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Build"
+            echo
+            echo "- \`MoneyAssistant_${version}_aarch64.dmg\`: $(du -h "out/MoneyAssistant_${version}_aarch64.dmg" | cut -f1)"
+            echo "- Java runtime for .mny: $(du -sh "apps/money/src-tauri/target/release/bundle/macos/Money Assistant.app/Contents/Resources/mny-export" 2>/dev/null | cut -f1 || echo missing)"
+            echo "- Signature: $(codesign -dv "apps/money/src-tauri/target/release/bundle/macos/Money Assistant.app" 2>&1 | grep -E '^Signature' || echo none)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoneyAssistant_${{ steps.files.outputs.version }}_aarch64-dmg
+          path: out/*.dmg
+          retention-days: 14

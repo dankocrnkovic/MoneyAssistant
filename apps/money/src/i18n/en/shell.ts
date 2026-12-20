@@ -122,6 +122,7 @@ export const shell: Record<string, string> = {
   "Napravi kopiju baze pri zatvaranju aplikacije": "Back up the database when the app closes",
   "Mapa za kopije": "Backup folder",
   "npr. D:\\Backup\\Money ili mapa na OneDriveu": "e.g. D:\\Backup\\Money or a OneDrive folder",
+  "npr. ~/Documents/Money Backup ili mapa na OneDriveu": "e.g. ~/Documents/Money Backup or a OneDrive folder",
   "Odaberi mapu…": "Choose folder…",
   "Čuvaj": "Keep",
   "zadnjih kopija (starije se brišu)": "latest backups (older ones are deleted)",
