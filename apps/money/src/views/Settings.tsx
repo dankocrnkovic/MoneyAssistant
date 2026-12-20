@@ -9,6 +9,7 @@ import { UpdateSettings } from "../components/UpdateSettings.tsx";
 import { SyncSettings } from "../components/SyncSettings.tsx";
 import { AboutSettings } from "../components/AboutSettings.tsx";
 import { setPrivateMode } from "../privacy.ts";
+import { isMac } from "../platform.ts";
 import { backupDatabase, lastBackup, loadSettings, saveSettings, type BackupResult } from "../settings.ts";
 
 interface Props {
@@ -150,7 +151,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           <div className="settings-row">
             <label className="settings-label" htmlFor="backup-dir">{t("Mapa za kopije")}</label>
             <div className="form-inline grow">
-              <input id="backup-dir" className="cell path-input" value={dirText} placeholder={t("npr. D:\\Backup\\Money ili mapa na OneDriveu")}
+              <input id="backup-dir" className="cell path-input" value={dirText} placeholder={isMac ? t("npr. ~/Documents/Money Backup ili mapa na OneDriveu") : t("npr. D:\\Backup\\Money ili mapa na OneDriveu")}
                 onChange={(e) => setDirText(e.target.value)}
                 onBlur={() => update({ backupDir: dirText.trim() || null })} />
               {inTauri && <button className="btn" onClick={() => void chooseFolder()}>{t("Odaberi mapu…")}</button>}

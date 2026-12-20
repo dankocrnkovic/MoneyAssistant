@@ -113,22 +113,25 @@ pnpm install
 pnpm app:installer
 ```
 
-`scripts/build-installer.ps1` first builds a small Java runtime for the `.mny` import if needed (`tools\mny-export\build-bundle.ps1`). It then builds the app in release mode and writes the installers to `apps\money\src-tauri\target\release\bundle\`:
-
-- `nsis\Money Assistant_<version>_x64-setup.exe` installs for your user only, with no administrator rights. It adds a Start menu shortcut and a clean uninstall. The installer itself is in English or Croatian.
-- `msi\Money Assistant_<version>_x64_en-US.msi` is for installing on several computers.
+`scripts/build-installer.ps1` first builds a small Java runtime for the `.mny` import if needed (`tools\mny-export\build-bundle.ps1`). It then builds the app in release mode and writes the installer to `apps\money\src-tauri\target\release\bundle\nsis\Money Assistant_<version>_x64-setup.exe`. It installs for your user only, with no administrator rights, and adds a Start menu shortcut and a clean uninstall. The installer itself is in English or Croatian.
 
 The database is not part of the installation, so uninstalling or upgrading never touches it. To release a new version, bump `version` in `apps/money/src-tauri/tauri.conf.json`.
 
 ### Releases
 
-`.github/workflows/release.yml` builds the installers on GitHub Actions (Windows runner). It builds the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`) and attaches the installers, their update signature and `latest.json` to a **draft** release. To release:
+`.github/workflows/release.yml` builds the Windows installer and the macOS app on GitHub Actions, side by side (a Windows and a macOS runner). Each build makes the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`). A last job attaches the files to a **draft** release:
+
+- Windows: `MoneyAssistant_<version>_x64-setup.exe`, for the first install and for updates;
+- macOS: `MoneyAssistant_<version>_aarch64.dmg` for the first install, and `MoneyAssistant_<version>_aarch64.app.tar.gz` for updates;
+- `latest.json` with both platforms and the update signatures (so no `.sig` files are attached).
+
+The Windows build is required. If only the macOS build fails, the release goes out for Windows alone, with a warning on the run. To release:
 
 1. bump `version` in `apps/money/src-tauri/tauri.conf.json` and commit;
-2. push a matching tag: `git tag v0.2.0` and `git push origin v0.2.0` (or run *Release* by hand in the Actions tab);
+2. push a matching tag: `git tag v0.2.0` and `git push origin v0.2.0` (or run *Release* by hand in the Actions tab; with *draft* unticked it is a trial run that keeps the files as an artifact and touches no release);
 3. when the workflow finishes, open the draft under Releases, check it and click *Publish release*.
 
-**Updates.** The app's updater (Tauri) reads `latest.json` from the latest *published* release and installs only an installer signed with the update key; its public half is `plugins.updater.pubkey` in `tauri.conf.json`. The private key is `%USERPROFILE%\.tauri\money-assistant.key` (no password) and must never be committed. Add its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; the release workflow fails without it. Keep a copy of the key somewhere safe: without it, installed apps cannot be updated anymore. A local `pnpm app:installer` uses the same key file if it exists and otherwise builds without update files.
+**Updates.** The app's updater (Tauri) reads `latest.json` from the latest *published* release and installs only an update signed with the update key (on both systems); its public half is `plugins.updater.pubkey` in `tauri.conf.json`. The private key is `%USERPROFILE%\.tauri\money-assistant.key` (no password) and must never be committed. Add its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; the release workflow fails without it. Keep a copy of the key somewhere safe: without it, installed apps cannot be updated anymore. A local `pnpm app:installer` uses the same key file if it exists and otherwise builds without update files.
 
 For the Gmail client to be built in, add the repository secret `GOOGLE_CLIENT_JSON` (*Settings → Secrets and variables → Actions*) with the contents of `google-client.json`. Without it, users enter their own Client ID and secret in Settings.
 
@@ -140,6 +143,28 @@ An installer you build on your own computer has no "downloaded from the internet
 2. Install the Windows SDK, which provides `signtool.exe`.
 3. Copy `apps/money/src-tauri/tauri.sign.example.json` to `tauri.sign.conf.json` (git-ignored) and fill in the certificate thumbprint.
 4. Run `pnpm app:installer -- -Sign`.
+
+## Install (macOS)
+
+For Macs with Apple silicon (M1 or later), macOS 13 or later. Download `MoneyAssistant_<version>_aarch64.dmg` from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases). (Until a release has it, a test build comes from the *macOS* workflow: *Actions → macOS →* the latest run *→ Artifacts*, a zip with the `.dmg` inside; downloading it needs a GitHub sign-in.) Plan and status: [docs/08-macos.md](docs/08-macos.md) (in Croatian).
+
+1. Open `MoneyAssistant_<version>_aarch64.dmg` and drag *Money Assistant* onto *Applications*.
+2. Start it from *Applications* (Launchpad or Spotlight), not from the `.dmg`: updates replace the app in place.
+3. The app is not signed by an Apple developer account, so the first start is blocked with a message that Apple cannot check it. Open *System Settings → Privacy & Security*, scroll to *Security*, click **Open Anyway** (shown for about an hour after the attempt) and confirm with your password. This is needed only once. Control-click *→ Open* no longer does this since macOS 15.
+
+   Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Money Assistant.app"`
+
+Later versions install from the app, as on Windows: *Settings → Updates*. The Gmail token is kept in the Keychain; after an update macOS may ask once more to allow Money Assistant to use it (*Always Allow*). Text from photos of bills and receipts comes from Apple's Vision, which has no Croatian: amounts and dates read well, but š and đ are often read without the mark.
+
+### Build on a Mac
+
+```sh
+pnpm install
+pwsh tools/mny-export/build-bundle.ps1   # Java runtime for the .mny import (needs JDK 21 and PowerShell)
+pnpm app:build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+```
+
+Without the update key (see *Releases*) the build must skip the update files, as above. The app and the `.dmg` are written to `apps/money/src-tauri/target/release/bundle/`. Without a Mac, `.github/workflows/macos.yml` does the same on GitHub Actions on every push to the `macos` branch: it runs the Rust tests (including OCR on the made-up receipts in `apps/money/src-tauri/testdata/ocr`, whose text it shows as a notice on the run's page) and keeps the `.dmg` as an artifact for 14 days.
 
 ## Development
 

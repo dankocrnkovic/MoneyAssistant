@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { parseFiscalQr, type FiscalQr } from "@money/core";
-import { pixels } from "./image.ts";
+import { decodeImage, pixels } from "./image.ts";
 import { readBarcodes } from "./zxing.ts";
 import { onAndroid } from "../db.ts";
 
@@ -12,7 +12,7 @@ import { onAndroid } from "../db.ts";
 export interface ReceiptPhoto {
   qr: FiscalQr | null;
   text: string;
-  /** False when this system has no OCR (the browser in development, systems other than Windows). */
+  /** False when this system has no OCR (the browser in development, systems other than Windows and macOS). */
   ocr: boolean;
 }
 
@@ -32,7 +32,7 @@ export async function readReceiptPhoto(bytes: Uint8Array, ocr = receiptOcr): Pro
 
 /** The fiscal QR in the photo: first at a size zxing reads quickly, then at full detail. */
 async function fiscalQr(bytes: Uint8Array): Promise<FiscalQr | null> {
-  const bitmap = await createImageBitmap(new Blob([bytes.slice()]), { imageOrientation: "from-image" });
+  const bitmap = await decodeImage(bytes);
   try {
     for (const max of [1600, 4000]) {
       const results = await readBarcodes(pixels(bitmap, max, 0), { formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 4 });

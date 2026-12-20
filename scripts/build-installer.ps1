@@ -1,4 +1,4 @@
-# Builds the Windows installers (NSIS setup .exe and .msi) into
+# Builds the Windows installer (NSIS setup .exe, with its update signature .sig) into
 # apps\money\src-tauri\target\release\bundle\.
 #
 #   pnpm app:installer            unsigned build
@@ -68,6 +68,6 @@ try {
 
 $bundle = Join-Path $tauri 'target\release\bundle'
 Write-Host '== Installers' -ForegroundColor Cyan
-Get-ChildItem -Recurse $bundle -Include *.exe, *.msi, *.sig |
+Get-ChildItem -Recurse $bundle -Include *-setup.exe, *.sig |
     Select-Object @{ n = 'File'; e = { $_.FullName } }, @{ n = 'MB'; e = { '{0:N1}' -f ($_.Length / 1MB) } } |
     Format-Table -AutoSize
