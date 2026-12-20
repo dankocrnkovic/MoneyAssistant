@@ -158,6 +158,7 @@ export const bills: Record<string, string> = {
   "Preglednik se ne može otvoriti: {error}": "The browser cannot be opened: {error}",
   "Gmail: HTTP {status}": "Gmail: HTTP {status}",
   "Adresa nije dopuštena: {host}": "Address not allowed: {host}",
+  "Adresa nije dopuštena.": "Address not allowed.",
   "Dodaj barem jednu Gmail oznaku u Postavkama.": "Add at least one Gmail label in Settings.",
   "U Gmailu nema oznake „{label}”.": "Gmail has no label \"{label}\".",
   "Neispravna putanja baze.": "Invalid database path.",

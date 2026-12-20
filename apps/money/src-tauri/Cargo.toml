@@ -41,6 +41,13 @@ base64 = "0.22"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
+# Android updates from GitHub Releases (src/apk_update.rs): version comparison, as in Tauri.
+[target.'cfg(target_os = "android")'.dependencies]
+semver = "1"
+
+[dev-dependencies]
+semver = "1"
+
 # Text of bill photos with the OCR built into Windows (src/ocr.rs); same windows crate as Tauri.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [

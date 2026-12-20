@@ -1,3 +1,4 @@
+import java.io.FileInputStream
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -15,6 +16,21 @@ val tauriProperties = Properties().apply {
 }
 
 android {
+    // Release signing (docs/07-android.md): gen/android/keystore.properties with storeFile,
+    // keyAlias and password. Never in git; CI writes it from secrets. Without it the release
+    // APK is unsigned.
+    val keystorePropertiesFile = rootProject.file("keystore.properties")
+    if (keystorePropertiesFile.exists()) {
+        val keystoreProperties = Properties().apply { FileInputStream(keystorePropertiesFile).use { load(it) } }
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                storePassword = keystoreProperties.getProperty("password")
+                keyPassword = keystoreProperties.getProperty("password")
+            }
+        }
+    }
     compileSdk = 36
     namespace = "hr.money.app"
     defaultConfig {
@@ -39,6 +55,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
             }

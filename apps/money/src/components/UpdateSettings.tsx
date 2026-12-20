@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Db } from "@money/db";
 import { t, tError, textLocale } from "../i18n/index.ts";
-import { inTauri } from "../db.ts";
+import { inTauri, onAndroid } from "../db.ts";
 import { backupDatabase, loadSettings } from "../settings.ts";
 import { appVersion, checkForUpdate, type AvailableUpdate } from "../updates.ts";
 
@@ -101,7 +101,9 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
               {state.kind === "installing" && (
                 <span className="muted">
                   {state.total !== null && state.done >= state.total
-                    ? t("Pokrećem instalaciju; aplikacija će se zatvoriti i otvoriti nova verzija.")
+                    ? onAndroid
+                      ? t("Android otvara instalaciju: potvrdi je. Prvi put traži i dopuštenje za instaliranje iz Money Assistanta.")
+                      : t("Pokrećem instalaciju; aplikacija će se zatvoriti i otvoriti nova verzija.")
                     : t("Preuzimam…") + percent(state.done, state.total)}
                 </span>
               )}

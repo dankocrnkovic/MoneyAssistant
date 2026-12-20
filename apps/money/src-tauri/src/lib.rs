@@ -1,3 +1,6 @@
+// Updates of the Android app from GitHub Releases (the Tauri updater is desktop only).
+#[cfg(any(target_os = "android", test))]
+mod apk_update;
 mod backup;
 mod batch;
 mod bills;
@@ -24,6 +27,8 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(apk_update::init());
     builder
         .invoke_handler(tauri::generate_handler![
             batch::db_batch, quotes::http_get, backup::prune_backups,
@@ -61,6 +66,10 @@ pub fn run() {
             sync::sync_get_file,
             sync::sync_temp_path,
             sync::sync_device_name,
+            #[cfg(target_os = "android")]
+            apk_update::apk_update_check,
+            #[cfg(target_os = "android")]
+            apk_update::apk_update_install,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

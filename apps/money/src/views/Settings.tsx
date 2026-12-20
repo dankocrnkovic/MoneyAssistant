@@ -187,11 +187,11 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           </p>
         </div>}
 
-        {/* Desktop only (docs/07-android.md): Gmail sign-in and the Tauri updater. */}
+        {/* Desktop only (docs/07-android.md): Gmail sign-in. */}
         {!onAndroid && <GmailSettings db={db} dbPath={dbPath} />}
 
-        {!onAndroid && <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
-          onCheckOnStart={(on) => update({ checkUpdates: on })} />}
+        <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
+          onCheckOnStart={(on) => update({ checkUpdates: on })} />
 
         <AboutSettings />
       </div>
