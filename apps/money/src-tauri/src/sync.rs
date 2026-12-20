@@ -115,6 +115,35 @@ pub fn sync_temp_path(app: tauri::AppHandle, name: String) -> Result<String, Str
     path.into_os_string().into_string().map_err(|_| "Neispravan put.".into())
 }
 
+/// The usual sync folder on this computer: `Apps/Money Assistant` in the personal OneDrive, the
+/// folder the Android app reaches through Microsoft Graph (onedrive.rs). None when OneDrive is
+/// not set up here; the folder itself is made when sync is turned on.
+#[tauri::command]
+pub fn sync_default_folder() -> Option<String> {
+    let mut roots: Vec<PathBuf> = ["OneDriveConsumer", "OneDrive"]
+        .iter()
+        .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
+        .collect();
+    // macOS: the OneDrive app keeps a personal account here.
+    if let Some(home) = std::env::var_os("HOME") {
+        roots.push(Path::new(&home).join("Library/CloudStorage/OneDrive-Personal"));
+    }
+    roots
+        .into_iter()
+        .find(|r| r.is_dir())
+        .map(|r| r.join("Apps").join("Money Assistant").to_string_lossy().into_owned())
+}
+
+/// Makes the sync folder (sync_default_folder) when it does not exist yet.
+#[tauri::command]
+pub fn sync_make_folder(dir: String) -> Result<(), String> {
+    let path = Path::new(&dir);
+    if !path.is_absolute() {
+        return Err("Mapa za sinkronizaciju mora biti puni put.".into());
+    }
+    fs::create_dir_all(path).map_err(|e| e.to_string())
+}
+
 /// The computer's name, shown to other devices in the sync folder; on Android the phone's model.
 #[tauri::command]
 pub fn sync_device_name() -> String {

@@ -923,7 +923,6 @@ button.home-list-row:hover { background: var(--row-hover); }
   .cell, .cell.select { height: 44px; padding: 6px 10px; font-size: 16px; }
   .mini { height: 44px; min-width: 44px; padding: 0 12px; }
   .btn { min-height: 44px; padding: 10px 16px; }
-  .seg button { min-height: 44px; padding: 8px 18px; }
   .amount-input .cell { padding-left: 30px; }
   .calc-toggle { width: 26px; height: 38px; font-size: 12px; }
   .date-input .cell { padding-right: 36px; }
@@ -956,8 +955,9 @@ button.home-list-row:hover { background: var(--row-hover); }
   .cell.path-input { min-width: 0; }
   .filters.cf-filters { column-gap: 12px; }
   .filter-group { flex-wrap: wrap; white-space: normal; }
-  .seg { max-width: 100%; overflow-x: auto; }
-  .seg button { flex: none; min-height: 40px; }
+  /* segmented choices share the width (two lines where a label is long) instead of scrolling */
+  .seg { display: flex; width: 100%; max-width: 100%; }
+  .seg button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 4px; white-space: normal; line-height: 1.2; }
   .month-picker span { min-width: 110px; }
   .month-picker button { width: 40px; height: 36px; }
   .cat-row { grid-template-columns: minmax(0, 1fr) auto; min-height: 44px; }
@@ -967,4 +967,97 @@ button.home-list-row:hover { background: var(--row-hover); }
   .expense-source .btn { flex: 1; justify-content: center; }
   .welcome { padding: 12px; }
   .welcome-card { padding: 20px 16px; }
+
+  /* header totals sit under the title, aligned left like it */
+  .header-right { width: 100%; }
+  .header-right > .balance-box, .header-right > .kpis .kpi, .view-header > .balance-box { align-items: flex-start; }
+  /* Upcoming: the two month totals side by side, the add button below them */
+  .view-header:has(.month-total) .header-right {
+    width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px 12px;
+  }
+  .month-total { min-width: 0; align-items: flex-start; }
+  .header-right > .btn.primary { grid-column: 1 / -1; }
+  .upcoming-filter > .muted:first-child { display: none; }
+  /* Upcoming rows as cards: payee and amount, then date and category, then frequency and
+     account, with Enter and the menu on the right (the header row is not needed). */
+  .bill-cols.grid-head { display: none; }
+  .bill-cols.line {
+    min-width: 0; grid-template-columns: max-content minmax(0, 1fr) auto;
+    grid-template-areas: "payee payee amount" "date cat actions" "freq acct actions";
+    gap: 2px 10px; padding-top: 9px; padding-bottom: 9px; border-bottom: 1px solid var(--border);
+  }
+  .bill-cols.line:last-child { border-bottom: 0; }
+  .bill-cols.line > :nth-child(1) { grid-area: date; }
+  .bill-cols.line > :nth-child(2) { grid-area: payee; font-weight: 600; }
+  .bill-cols.line > :nth-child(3) { grid-area: cat; }
+  .bill-cols.line > :nth-child(4) { grid-area: freq; font-size: 12.5px; }
+  .bill-cols.line > :nth-child(5) { grid-area: acct; font-size: 12.5px; }
+  .bill-cols.line > :nth-child(6) { grid-area: amount; font-weight: 650; }
+  .bill-cols.line > :nth-child(7) { grid-area: actions; align-self: center; }
+  .card:has(.bill-cols) { overflow-x: visible; }
+
+  /* The other lists the same way: a card per row, the main name and amount on top, details
+     below in smaller text; the column headers go (Payees keeps its sort buttons in a row). */
+  :is(.bills-cols, .cf-cols, .tx-cols, .payee-cols, .pf-cols).line {
+    min-width: 0; grid-template-columns: max-content minmax(0, 1fr) auto; gap: 2px 10px;
+    padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  :is(.bills-cols, .cf-cols, .tx-cols, .pf-cols).grid-head { display: none; }
+  .card:has(:is(.bills-cols, .cf-cols, .tx-cols, .payee-cols, .pf-cols, .an-cols, .cfm-cols)) { overflow-x: visible; }
+  :is(.bills-cols, .cf-cols, .tx-cols, .payee-cols, .pf-cols).line > * { min-width: 0; }
+
+  /* Bills: issuer and amount; due date, item, status; received; actions on the right */
+  .bills-cols.line { grid-template-areas: "issuer issuer amount" "due item actions" "recv status actions"; }
+  .bills-cols.line > :nth-child(1) { grid-area: recv; font-size: 12.5px; color: var(--muted); }
+  .bills-cols.line > :nth-child(2) { grid-area: issuer; font-weight: 600; }
+  .bills-cols.line > :nth-child(3) { grid-area: item; }
+  .bills-cols.line > :nth-child(4) { grid-area: due; }
+  .bills-cols.line > :nth-child(5) { grid-area: amount; font-weight: 650; }
+  .bills-cols.line > :nth-child(6) { grid-area: status; font-size: 12.5px; }
+  .bills-cols.line > :nth-child(7) { grid-area: actions; align-self: center; }
+
+  /* Cash flow: payee and amount; date, category, balance after; account; actions */
+  .cf-cols.line { grid-template-areas: "payee payee amount" "date cat balance" "acct acct actions"; }
+  .cf-cols.line > :nth-child(1) { grid-area: date; }
+  .cf-cols.line > :nth-child(2) { grid-area: payee; font-weight: 600; }
+  .cf-cols.line > :nth-child(3) { grid-area: cat; }
+  .cf-cols.line > :nth-child(4) { grid-area: acct; font-size: 12.5px; color: var(--muted); }
+  .cf-cols.line > :nth-child(5) { grid-area: amount; font-weight: 650; }
+  .cf-cols.line > :nth-child(6) { grid-area: balance; font-size: 12.5px; }
+  .cf-cols.line > :nth-child(7) { grid-area: actions; }
+  /* months: the net column goes, the rest fits */
+  .cfm-cols { min-width: 0; grid-template-columns: minmax(0, 1fr) repeat(3, auto); font-size: 13px; }
+  .cfm-cols > :nth-child(4) { display: none; }
+  .cfm-cols .small-note { display: block; }
+
+  /* Analytics: the transactions of a selection */
+  .tx-cols.line { grid-template-areas: "payee payee amount" "date cat cat" "memo memo acct"; }
+  .tx-cols.line > :nth-child(1) { grid-area: date; }
+  .tx-cols.line > :nth-child(2) { grid-area: payee; font-weight: 600; }
+  .tx-cols.line > :nth-child(3) { grid-area: cat; }
+  .tx-cols.line > :nth-child(4) { grid-area: memo; font-size: 12.5px; }
+  .tx-cols.line > :nth-child(5) { grid-area: acct; font-size: 12.5px; text-align: right; }
+  .tx-cols.line > :nth-child(6) { grid-area: amount; font-weight: 650; }
+  /* Analytics: name, amount and share; previous period, change, count and trend go */
+  .an-cols, .an-cols.no-prev { min-width: 0; grid-template-columns: minmax(0, 1fr) auto 72px; }
+  .an-cols > :nth-child(n + 4) { display: none; }
+
+  /* Payees: name and total; count and last date; actions */
+  .payee-cols.grid-head { display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+  .payee-cols.grid-head > span { display: none; }
+  .payee-cols.line { grid-template-areas: "name name total" "usage last actions"; }
+  .payee-cols.line > :nth-child(1) { grid-area: name; font-weight: 600; }
+  .payee-cols.line > :nth-child(2) { grid-area: usage; text-align: left; font-size: 12.5px; color: var(--muted); }
+  .payee-cols.line > :nth-child(3) { grid-area: last; text-align: left; font-size: 12.5px; color: var(--muted); }
+  .payee-cols.line > :nth-child(4) { grid-area: total; font-weight: 650; }
+  .payee-cols.line > :nth-child(5) { grid-area: actions; }
+
+  /* Portfolio: name and value; gain and share; actions (quantity and prices in the details) */
+  .pf-cols.line { grid-template-areas: "name name value" "gain share actions"; }
+  .pf-cols.line > :nth-child(1) { grid-area: name; font-weight: 600; }
+  .pf-cols.line > :nth-child(2), .pf-cols.line > :nth-child(3), .pf-cols.line > :nth-child(4) { display: none; }
+  .pf-cols.line > :nth-child(5) { grid-area: value; font-weight: 650; }
+  .pf-cols.line > :nth-child(6) { grid-area: gain; text-align: left; }
+  .pf-cols.line > :nth-child(7) { grid-area: share; font-size: 12.5px; color: var(--muted); }
+  .pf-cols.line > :nth-child(8) { grid-area: actions; }
 }

@@ -43,6 +43,10 @@ export function setSyncFolder(dbPath: string, dir: string | null): void {
   savePrefs();
 }
 
+/** Apps/Money Assistant in this computer's OneDrive, or null when OneDrive is not set up here. */
+export const defaultSyncFolder = () => invoke<string | null>("sync_default_folder");
+export const makeSyncFolder = (dir: string) => invoke<void>("sync_make_folder", { dir });
+
 /** This installation's id: a database moved to another one becomes a new replica. */
 export function deviceId(): string {
   let id = localStorage.getItem(DEVICE_KEY);

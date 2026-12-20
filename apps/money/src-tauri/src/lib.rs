@@ -69,6 +69,8 @@ pub fn run() {
             sync::sync_get_file,
             sync::sync_temp_path,
             sync::sync_device_name,
+            sync::sync_default_folder,
+            sync::sync_make_folder,
             #[cfg(target_os = "android")]
             apk_update::apk_update_check,
             #[cfg(target_os = "android")]

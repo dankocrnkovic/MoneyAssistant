@@ -22,8 +22,8 @@ export const sync: Record<string, string> = {
   "Nova baza iz mape…": "New database from folder…",
   "Uključi: odaberi mapu…": "Turn on: choose folder…",
   "Preuzimam…": "Downloading…",
-  "Svaki uređaj ima svoju bazu, a kroz mapu na OneDriveu ili Google Driveu putuju samo promjene. Na svim uređajima odaberi istu mapu, npr. OneDrive\\Apps\\Money Assistant. Bazu ne drži u toj mapi. Drugo računalo počinje s Nova baza iz mape… Podaci idu samo u tvoj oblak.":
-    "Each device has its own database; only changes travel through a folder in OneDrive or Google Drive. Choose the same folder on every device, e.g. OneDrive\\Apps\\Money Assistant. Do not keep the database in that folder. Another computer starts with New database from folder… Data goes only to your own cloud.",
+  "Svaki uređaj ima svoju bazu, a kroz mapu Apps\\Money Assistant u tvom OneDriveu putuju samo promjene; istu mapu koristi i mobitel. Bazu ne drži u toj mapi. Drugo računalo počinje s Nova baza iz OneDrivea… Podaci idu samo u tvoj OneDrive.":
+    "Each device has its own database, and only changes travel through the folder Apps\\Money Assistant in your OneDrive; the phone uses the same folder. Do not keep the database in that folder. Another computer starts with New database from OneDrive… Data goes only to your OneDrive.",
   // sync.ts and the database layer
   "U mapi još nema snimke baze. Uključi sinkronizaciju prvo na računalu koje ima bazu.":
     "The folder has no snapshot of the database yet. Turn on sync first on the computer that has the database.",
@@ -31,6 +31,9 @@ export const sync: Record<string, string> = {
   "Baza nema podatke za sinkronizaciju.": "The database has no sync data.",
   "OneDrive: Apps/Money Assistant": "OneDrive: Apps/Money Assistant",
   "Još nijedan.": "None yet.",
+  "Uključi u OneDriveu": "Turn on in OneDrive",
+  "Nova baza iz OneDrivea…": "New database from OneDrive…",
+  "Druga mapa…": "Another folder…",
   "OneDrive": "OneDrive",
   "Odjavi se iz OneDrivea": "Sign out of OneDrive",
   "Nova baza iz OneDrivea": "New database from OneDrive",
