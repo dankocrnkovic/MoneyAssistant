@@ -3,13 +3,19 @@ import {
   adoptSnapshot, connectReplica, exportChanges, getSyncMeta, importChanges, listSnapshots, migrate, writeSnapshot,
   type Db, type ImportResult, type SyncStore,
 } from "@money/db";
-import { inTauri, onDbWrite, openDb } from "./db.ts";
+import { androidDbPath, inTauri, onDbWrite, openDb } from "./db.ts";
 import { savePrefs } from "./prefs.ts";
 
 /**
  * Sync of the open database through a folder in OneDrive or Google Drive (docs/07-android.md,
  * chapter 3). The logic is in @money/db (sync.ts); here: which folder, when, and the status.
+ * The desktop reaches the folder on disk; the Android app reaches the same folder in OneDrive
+ * through Microsoft Graph (src-tauri/src/onedrive.rs), saved as the folder ONEDRIVE.
  */
+
+/** The sync "folder" of a database on Android: Apps/Money Assistant in the user's OneDrive. */
+export const ONEDRIVE = "onedrive:Apps/Money Assistant";
+export const isOneDrive = (dir: string) => dir.startsWith("onedrive:");
 
 const CONFIG_KEY = "money.sync";
 const DEVICE_KEY = "money.deviceId";
@@ -63,6 +69,36 @@ export function folderStore(dir: string): SyncStore {
   };
 }
 
+/** The folder in OneDrive through Graph, with the account MSAL signed in (Android). */
+export function oneDriveStore(): SyncStore {
+  return {
+    list: (rel) => invoke<string[]>("onedrive_list", { rel }),
+    readText: (rel) => invoke<string | null>("onedrive_read_text", { rel }),
+    writeText: (rel, text) => invoke<void>("onedrive_write_text", { rel, text }),
+    remove: (rel) => invoke<void>("onedrive_remove", { rel }),
+    putFile: (rel, local) => invoke<void>("onedrive_put_file", { rel, local }),
+    getFile: (rel, local) => invoke<void>("onedrive_get_file", { rel, local }),
+  };
+}
+
+export const storeFor = (dir: string): SyncStore => (isOneDrive(dir) ? oneDriveStore() : folderStore(dir));
+
+/** The Microsoft account the Android app is signed in with (e-mail), or null. */
+export const oneDriveAccount = () => invoke<string | null>("onedrive_account");
+/** Microsoft's sign-in page; returns the account. Signed in already: that account. */
+export const oneDriveSignIn = () => invoke<string>("onedrive_sign_in");
+export const oneDriveSignOut = () => invoke<void>("onedrive_sign_out");
+
+/**
+ * The Android app joins the database in OneDrive: signs in, makes a new database in the app's
+ * folder from the newest snapshot and returns its path, ready to open.
+ */
+export async function joinOneDrive(): Promise<string> {
+  await oneDriveSignIn();
+  const stamp = new Date().toISOString().slice(0, 19).replace(/-|:/g, "").replace("T", "-");
+  return databaseFromSnapshot(ONEDRIVE, await androidDbPath(`money-${stamp}.db`));
+}
+
 const tempPath = () => invoke<string>("sync_temp_path", { name: `money-snapshot-${Date.now()}.db` });
 
 /** A new snapshot when the last one of this database is older than this. */
@@ -104,7 +140,7 @@ export function syncNow(db: Db, dbPath: string): Promise<SyncRun> | null {
   const run = (async (): Promise<SyncRun> => {
     const result: SyncRun = { at: new Date().toISOString(), exported: 0, imported: null, error: null };
     try {
-      const store = folderStore(dir);
+      const store = storeFor(dir);
       const created = await connectReplica(db, store, await device());
       result.exported = await exportChanges(db, store);
       result.imported = await importChanges(db, store);
@@ -132,7 +168,7 @@ export function syncNow(db: Db, dbPath: string): Promise<SyncRun> | null {
  * prepares it as this computer's replica. Returns the new file's path, ready to open.
  */
 export async function databaseFromSnapshot(dir: string, target: string): Promise<string> {
-  const store = folderStore(dir);
+  const store = storeFor(dir);
   const [snap] = await listSnapshots(store);
   if (!snap) throw new Error("U mapi još nema snimke baze. Uključi sinkronizaciju prvo na računalu koje ima bazu.");
   await store.getFile(`snapshots/${snap.name}.db`, target);
@@ -170,11 +206,17 @@ export function startAutoSync(db: Db, dbPath: string, onImported: () => void): (
     const last = lastRuns.get(dbPath);
     if (!last || Date.now() - Date.parse(last.at) > 30_000) tick();
   };
+  // The phone: the app comes back from the background (no window focus there).
+  const onVisible = () => {
+    if (document.visibilityState === "visible") onFocus();
+  };
   window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onVisible);
   return () => {
     onDbWrite(null);
     clearTimeout(writeTimer);
     clearInterval(timer);
     window.removeEventListener("focus", onFocus);
+    document.removeEventListener("visibilitychange", onVisible);
   };
 }

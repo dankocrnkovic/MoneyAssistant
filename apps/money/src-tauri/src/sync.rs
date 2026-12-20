@@ -91,20 +91,42 @@ pub fn sync_get_file(dir: String, rel: String, local: String) -> Result<(), Stri
     write_atomic(Path::new(&local), &bytes)
 }
 
-/// A path in the system's temp folder for a snapshot; the file does not exist yet.
+/// A path in the system's temp folder for a snapshot; the file does not exist yet. On Android
+/// the app's cache folder: the system temp folder is not the app's to write.
 #[tauri::command]
-pub fn sync_temp_path(name: String) -> Result<String, String> {
+pub fn sync_temp_path(app: tauri::AppHandle, name: String) -> Result<String, String> {
     if !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) {
         return Err("Neispravan naziv.".into());
     }
-    let path = std::env::temp_dir().join(name);
+    #[cfg(target_os = "android")]
+    let dir = {
+        use tauri::Manager;
+        let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        dir
+    };
+    #[cfg(not(target_os = "android"))]
+    let dir = {
+        let _ = &app;
+        std::env::temp_dir()
+    };
+    let path = dir.join(name);
     let _ = fs::remove_file(&path);
     path.into_os_string().into_string().map_err(|_| "Neispravan put.".into())
 }
 
-/// The computer's name, shown to other devices in the sync folder.
+/// The computer's name, shown to other devices in the sync folder; on Android the phone's model.
 #[tauri::command]
 pub fn sync_device_name() -> String {
+    #[cfg(target_os = "android")]
+    for prop in ["ro.product.marketname", "ro.product.vendor.marketname", "ro.product.model"] {
+        if let Ok(out) = std::process::Command::new("getprop").arg(prop).output() {
+            let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !name.is_empty() {
+                return name;
+            }
+        }
+    }
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "Desktop".into())

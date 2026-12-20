@@ -113,9 +113,9 @@ export async function pickNewDbFile(): Promise<string | null> {
  * The database on Android: money.db in the app's own data folder. A file picker gives content://
  * addresses there, which SQLite cannot open; importing a copy of the desktop database comes later.
  */
-export async function androidDbPath(): Promise<string> {
+export async function androidDbPath(name = "money.db"): Promise<string> {
   const { appDataDir, join } = await import("@tauri-apps/api/path");
-  return join(await appDataDir(), "money.db");
+  return join(await appDataDir(), name);
 }
 
 /** Asks for a folder (e.g. for backups). */

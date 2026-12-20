@@ -22,3 +22,11 @@
 # Found by Tauri by name (src-tauri/src/apk_update.rs), not referenced from code.
 -keep class hr.money.app.ApkInstallPlugin { *; }
 -keep class hr.money.app.InstallArgs { *; }
+-keep class hr.money.app.MsalPlugin { *; }
+# MSAL and its dependencies (reflection, Gson models).
+-keep class com.microsoft.identity.** { *; }
+-dontwarn com.microsoft.identity.**
+-dontwarn com.google.crypto.tink.**
+-dontwarn edu.umd.cs.findbugs.annotations.**
+-dontwarn io.opentelemetry.**
+-dontwarn com.nimbusds.**

@@ -26,6 +26,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Microsoft sign-in returns here (MSAL, MsalPlugin.kt); the path is the signing key's hash. -->
+        <activity
+            android:name="com.microsoft.identity.client.BrowserTabActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="msauth" android:host="hr.money.app" android:path="/${msalSignatureHash}" />
+            </intent-filter>
+        </activity>
+
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"
