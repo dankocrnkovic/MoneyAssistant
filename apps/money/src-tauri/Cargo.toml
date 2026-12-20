@@ -27,6 +27,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Price quotes (Yahoo Finance) and exchange rates (ECB), see src/quotes.rs.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Import from Microsoft Money (src/mny.rs) and receipt photos on Android (src/ocr.rs).
+base64 = "0.22"
 # Content hashes of bill files (src/bills.rs) and PKCE for Gmail (src/gmail.rs).
 sha2 = "0.11"
 
@@ -36,8 +38,6 @@ sha2 = "0.11"
 keyring = { version = "3", features = ["windows-native", "apple-native"] }
 open = "5"
 getrandom = "0.3"
-# Import from Microsoft Money (src/mny.rs).
-base64 = "0.22"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 

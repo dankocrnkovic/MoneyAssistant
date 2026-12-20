@@ -30,3 +30,5 @@
 -dontwarn edu.umd.cs.findbugs.annotations.**
 -dontwarn io.opentelemetry.**
 -dontwarn com.nimbusds.**
+-keep class hr.money.app.OcrPlugin { *; }
+-keep class hr.money.app.OcrArgs { *; }

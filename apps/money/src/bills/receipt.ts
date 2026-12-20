@@ -12,17 +12,28 @@ import { onAndroid } from "../db.ts";
 export interface ReceiptPhoto {
   qr: FiscalQr | null;
   text: string;
-  /** False when this system has no OCR (the browser in development, systems other than Windows and macOS). */
+  /** False when this system has no OCR (the browser in development, Linux). */
   ocr: boolean;
 }
 
 /**
- * The photo's text from the app's OCR; null without one. Android has none yet (ML Kit comes in
- * phase 3 of docs/07-android.md), so the photo is not sent there at all.
+ * The photo's text from the app's OCR (Windows, macOS, ML Kit on Android); null without one.
+ * Android's IPC sends no raw bytes, so there the photo goes as base64.
  */
 export async function receiptOcr(bytes: Uint8Array): Promise<string | null> {
-  if (!isTauri() || onAndroid) return null;
+  if (!isTauri()) return null;
+  if (onAndroid) return invoke<string | null>("receipt_ocr_data", { data: await toBase64(bytes) });
   return invoke<string | null>("receipt_ocr", bytes);
+}
+
+/** Base64 of the bytes, without building a huge string by hand. */
+function toBase64(bytes: Uint8Array): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(reader.error ?? new Error("Slika se ne može otvoriti."));
+    reader.readAsDataURL(new Blob([bytes.slice()]));
+  });
 }
 
 export async function readReceiptPhoto(bytes: Uint8Array, ocr = receiptOcr): Promise<ReceiptPhoto> {

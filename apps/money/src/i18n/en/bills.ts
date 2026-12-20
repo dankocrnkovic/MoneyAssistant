@@ -159,6 +159,8 @@ export const bills: Record<string, string> = {
   "Gmail: HTTP {status}": "Gmail: HTTP {status}",
   "Adresa nije dopuštena: {host}": "Address not allowed: {host}",
   "Adresa nije dopuštena.": "Address not allowed.",
+  "Prepoznavanje teksta nije uspjelo: {error}": "Text recognition failed: {error}",
+  "Prepoznavanje teksta nije uspjelo.": "Text recognition failed.",
   "Dodaj barem jednu Gmail oznaku u Postavkama.": "Add at least one Gmail label in Settings.",
   "U Gmailu nema oznake „{label}”.": "Gmail has no label \"{label}\".",
   "Neispravna putanja baze.": "Invalid database path.",
