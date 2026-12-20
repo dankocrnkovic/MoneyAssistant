@@ -26,7 +26,11 @@ Dogovoreno s korisnikom 2026-12-20:
 Na grani `macos` (2026-12-20):
 
 - **Faza 0:** `apps/money/src-tauri/tauri.macos.conf.json` (identifikator `hr.money.assistant`, macOS 13+, ad-hoc potpis, `.app` i `.dmg`) i workflow **`.github/workflows/macos.yml`**: na svaki push grane `macos` pokreće Rust testove na macOS runneru i gradi `.dmg` (s web inspectorom) kao artefakt. `release.yml` nije diran.
-- **Faza 2:** Vision OCR u `ocr.rs` (`objc2-vision`, četiri zakreta, spajanje komada teksta u retke), izmišljeni računi u `src-tauri/testdata/ocr` i test `reads_the_sample_receipts` koji tekst ispisuje u log CI-ja. Za usporedbu, Windows OCR na istim slikama čita sve hrvatske znakove; nule u fontu s točkom u sredini čita kao „e”.
+- **Faza 2:** Vision OCR u `ocr.rs` (`objc2-vision`). Brzo čitanje (*fast*) sva četiri zakreta odredi koja je strana gore, a zatim jedno točno čitanje (*accurate*) tog zakreta. Komadi teksta spajaju se u retke (stavka i cijena u istom retku), kao na Windowsu. Test `reads_the_sample_receipts` na izmišljenim računima iz `src-tauri/testdata/ocr` (uspravan i zakrenut) provjerava tekst i redoslijed, a pročitani tekst objavljuje kao *notice* na stranici workflowa. Logovi i sažetak koraka na GitHubu traže prijavu, a anotacije ne.
+  - **Rezultat na macOS-u 26:** oba računa ispravno, redom, s točnim iznosima i datumom, oko 1,1–1,5 s po fotografiji.
+  - **Hrvatski Vision nema** (30 podržanih jezika, među njima češki i poljski). Sve isprobane postavke (češki, poljski, njemački, automatsko prepoznavanje jezika, s korekcijom i bez) daju isti tekst: č, ć i ž uglavnom dođu, a š i đ često ne (Izmisljena, Dumbir). Parser računa ionako uspoređuje riječi bez kvačica (`normalize("NFD")`, đ → d), pa to malo smeta.
+  - Za usporedbu, Windows OCR na istim slikama čita sve hrvatske znakove, ali nule u fontu s točkom u sredini čita kao „e”. Vision te nule čita ispravno.
+  - Vision vraća okvire teksta u koordinatama slike zakrenute kako je čitana (uspravno). Accurate čitanje okomit tekst djelomično pročita i bez zakreta, pa za izbor smjera služi fast čitanje.
 - **Faza 3:** `tools/mny-export/build-bundle.ps1` radi na Windowsu (Windows PowerShell i pwsh) i na macOS-u; workflow gradi Java runtime za Apple Silicon i stavlja ga u paket.
 - **Faza 1 (dio):** `decodeImage` u `bills/image.ts` (rezerva preko `<img>` ako WebKit odbije `imageOrientation`), primjer mape za backup na Macu. Ostatak faze 1 je isprobavanje na Macu (popis u fazama).
 - Windows: `pnpm typecheck`, `pnpm test` i `cargo test` prolaze; nove macOS zavisnosti i `devtools` se na Windowsu ne prevode.
@@ -175,7 +179,7 @@ Odlučiti o **identifikatoru za Mac** (prijedlog: `hr.money.assistant`, samo u `
 ## Otvorena pitanja
 
 1. **Identifikator na Macu** (prijedlog `hr.money.assistant`) i prihvaća li ga Tauri u `tauri.macos.conf.json`. Odluka prije faze 0.
-2. Čita li Vision **hrvatske znakove** (osobito đ) dovoljno dobro? Mjeri se u fazi 2.
+2. ~~Čita li Vision hrvatske znakove?~~ Djelomično: š i đ često ispadnu (vidi „Stanje”). Ostaje izmjeriti na pravim fotografijama računa.
 3. `imageOrientation: "from-image"` u WKWebView-u: radi li na podržanim verzijama macOS-a? Provjerava se u fazi 1.
 4. Pokreće li se Java iz paketa (`.mny` uvoz) bez dodatnog potpisa nakon *Open Anyway*? Provjerava se u fazi 3.
 5. Pita li Keychain za Gmail token nakon svakog ažuriranja (ad-hoc potpis)? Ako to smeta, to je razlog za Developer ID.
