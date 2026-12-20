@@ -1,6 +1,7 @@
 mod backup;
 mod batch;
 mod gmail;
+mod links;
 mod mny;
 mod ocr;
 mod quotes;
@@ -30,6 +31,7 @@ pub fn run() {
             gmail::bill_open,
             gmail::bill_import,
             ocr::bill_ocr,
+            links::open_project_page,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
