@@ -65,6 +65,13 @@ function openDevHttpDb(): Db {
 
 export const inTauri = isTauri();
 
+/**
+ * The Android app (Tauri mobile, docs/07-android.md). There the database lives in the app's own
+ * folder, and desktop-only features (Gmail, .mny import, backups to a folder, updates, sync
+ * through a folder) are not offered.
+ */
+export const onAndroid = inTauri && /Android/i.test(navigator.userAgent);
+
 export async function openDb(path: string): Promise<Db> {
   if (inTauri) return openTauriDb(path);
   if (import.meta.env.DEV) return openDevHttpDb();
@@ -100,6 +107,15 @@ export async function pickNewDbFile(): Promise<string | null> {
   const { save } = await import("@tauri-apps/plugin-dialog");
   const result = await save({ defaultPath: "money.db", filters: [{ name: t("Money Assistant baza"), extensions: ["db"] }] });
   return result ?? null;
+}
+
+/**
+ * The database on Android: money.db in the app's own data folder. A file picker gives content://
+ * addresses there, which SQLite cannot open; importing a copy of the desktop database comes later.
+ */
+export async function androidDbPath(): Promise<string> {
+  const { appDataDir, join } = await import("@tauri-apps/api/path");
+  return join(await appDataDir(), "money.db");
 }
 
 /** Asks for a folder (e.g. for backups). */

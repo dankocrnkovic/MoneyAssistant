@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { inTauri } from "../db.ts";
+import { inTauri, onAndroid } from "../db.ts";
 import { t, tError } from "../i18n/index.ts";
 
 /** The project's pages on GitHub (the desktop app opens them via src-tauri/src/links.rs). */
@@ -10,9 +10,12 @@ const PAGES = {
 } as const;
 type Page = keyof typeof PAGES;
 
-/** Opens a project page in the system browser (in development: a new browser tab). */
+/**
+ * Opens a project page in the system browser (in development: a new browser tab). The Android
+ * app has no open_project_page: the web view hands the link to the system.
+ */
 async function openPage(page: Page): Promise<void> {
-  if (inTauri) await invoke("open_project_page", { page });
+  if (inTauri && !onAndroid) await invoke("open_project_page", { page });
   else window.open(PAGES[page], "_blank", "noopener");
 }
 

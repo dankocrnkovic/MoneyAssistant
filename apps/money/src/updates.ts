@@ -1,4 +1,4 @@
-import { inTauri } from "./db.ts";
+import { inTauri, onAndroid } from "./db.ts";
 
 /**
  * App updates from GitHub Releases (Tauri updater): the app reads latest.json of the newest
@@ -27,7 +27,8 @@ export async function appVersion(): Promise<string | null> {
 
 /** The newer version on GitHub, or null when this one is the newest. Throws when offline. */
 export async function checkForUpdate(): Promise<AvailableUpdate | null> {
-  if (!inTauri) return null;
+  // Android is updated through Google Play or a new APK, not the Tauri updater.
+  if (!inTauri || onAndroid) return null;
   const { check } = await import("@tauri-apps/plugin-updater");
   const update = await check({ timeout: 30000 });
   if (!update) return null;
