@@ -666,6 +666,9 @@ button.home-list-row:hover { background: var(--row-hover); }
 .settings-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 4px 0; }
 .settings-label { color: var(--muted); }
 .settings-check { color: var(--text); }
+/* A checkbox row has no label of its own: the checkbox starts where the labels do. */
+.settings-row:has(> .settings-check) > .settings-label:empty { display: none; }
+.settings-row > .settings-check { grid-column: 1 / -1; }
 .path-box {
   display: block; padding: 6px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border);
   font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
