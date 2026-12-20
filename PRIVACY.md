@@ -12,7 +12,7 @@ Money Assistant is a free, open-source personal finance desktop app by Danko Crn
 
 - **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose, and it is not encrypted by the app, so keep it somewhere safe.
 - **Backups:** copies of the database are saved to a folder you choose. This happens only if you turn on backups in Settings, and the app makes a copy before upgrading a database.
-- **Settings:** the open and recent databases, the backup folder, the Gmail labels and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (`%APPDATA%\hr.money.app`).
+- **Settings:** the open and recent databases, the backup folder, the sync folder, the Gmail labels and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (`%APPDATA%\hr.money.app`).
 - **Bill PDFs:** saved in a `bills` folder next to your database.
 
 None of this is sent to the developer or to anyone else. To delete it, delete the database file, its `bills` folder, any backups and the app's settings folder.
@@ -44,6 +44,16 @@ You can add bills by hand: PDF files, or photos of paper bills (JPG, PNG, WebP).
 ## Receipt photos
 
 When you add an expense from a photo of a receipt, the photo is read the same way, on your computer: the QR code inside the app, the text with Windows OCR. For the OCR the photo is written to a temporary file that is deleted right after. The photo itself is not kept; only the expense you save goes into your database.
+
+## Sync between devices (optional)
+
+Sync is off until you choose a sync folder in Settings. You pick that folder yourself, for example one inside your OneDrive or Google Drive. The app then writes these files into it:
+
+- the changes you make to the database;
+- now and then, a full copy of the database (a snapshot), so another device can start from it;
+- the name of this computer, so other devices can tell where changes came from.
+
+The app only writes files to that folder on your disk. Your OneDrive or Google Drive program uploads them to your own cloud account, under that provider's terms. The app does not contact those services itself, and nothing goes to the developer. The files are not encrypted by the app. To stop syncing, turn it off in Settings and delete the folder.
 
 ## Other online services
 

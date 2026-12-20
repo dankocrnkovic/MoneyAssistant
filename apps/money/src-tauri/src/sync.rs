@@ -1,0 +1,126 @@
+//! The sync folder on disk (docs/07-android.md, chapter 3): a folder inside OneDrive or Google
+//! Drive that their desktop clients keep in step with the cloud. The sync logic is in
+//! packages/db/src/sync.ts; these commands only list, read and write its files.
+//!
+//! Paths are relative to the folder and checked, so nothing outside it can be touched. Files are
+//! written to a temporary name first and then renamed, so a reader never sees half a file.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// `dir` joined with a relative path of plain names (letters, digits, '.', '-', '_').
+fn resolve(dir: &str, rel: &str) -> Result<PathBuf, String> {
+    let base = Path::new(dir);
+    if !base.is_absolute() {
+        return Err("Mapa za sinkronizaciju mora biti puni put.".into());
+    }
+    let mut out = base.to_path_buf();
+    for part in rel.split('/').filter(|p| !p.is_empty()) {
+        let ok = part != "." && part != ".."
+            && part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+        if !ok {
+            return Err(format!("Neispravan naziv u mapi za sinkronizaciju: {part}"));
+        }
+        out.push(part);
+    }
+    Ok(out)
+}
+
+fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = target.with_extension(format!(
+        "{}.tmp",
+        target.extension().and_then(|e| e.to_str()).unwrap_or("")
+    ));
+    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, target).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e.to_string()
+    })
+}
+
+#[tauri::command]
+pub fn sync_list(dir: String, rel: String) -> Result<Vec<String>, String> {
+    let path = resolve(&dir, &rel)?;
+    let Ok(entries) = fs::read_dir(&path) else { return Ok(vec![]) };
+    Ok(entries
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect())
+}
+
+#[tauri::command]
+pub fn sync_read_text(dir: String, rel: String) -> Result<Option<String>, String> {
+    match fs::read_to_string(resolve(&dir, &rel)?) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn sync_write_text(dir: String, rel: String, text: String) -> Result<(), String> {
+    write_atomic(&resolve(&dir, &rel)?, text.as_bytes())
+}
+
+#[tauri::command]
+pub fn sync_remove(dir: String, rel: String) -> Result<(), String> {
+    match fs::remove_file(resolve(&dir, &rel)?) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Moves a local file (a snapshot just made with VACUUM INTO) into the folder.
+#[tauri::command]
+pub fn sync_put_file(dir: String, rel: String, local: String) -> Result<(), String> {
+    let target = resolve(&dir, &rel)?;
+    let bytes = fs::read(&local).map_err(|e| e.to_string())?;
+    write_atomic(&target, &bytes)?;
+    let _ = fs::remove_file(&local);
+    Ok(())
+}
+
+/// Copies a file from the folder to a local path (a new database made from a snapshot).
+#[tauri::command]
+pub fn sync_get_file(dir: String, rel: String, local: String) -> Result<(), String> {
+    let bytes = fs::read(resolve(&dir, &rel)?).map_err(|e| e.to_string())?;
+    write_atomic(Path::new(&local), &bytes)
+}
+
+/// A path in the system's temp folder for a snapshot; the file does not exist yet.
+#[tauri::command]
+pub fn sync_temp_path(name: String) -> Result<String, String> {
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) {
+        return Err("Neispravan naziv.".into());
+    }
+    let path = std::env::temp_dir().join(name);
+    let _ = fs::remove_file(&path);
+    path.into_os_string().into_string().map_err(|_| "Neispravan put.".into())
+}
+
+/// The computer's name, shown to other devices in the sync folder.
+#[tauri::command]
+pub fn sync_device_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| "Desktop".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_paths_inside_the_folder() {
+        let dir = std::env::temp_dir().to_string_lossy().into_owned();
+        assert!(resolve(&dir, "replicas/abc/000001-000002.jsonl").is_ok());
+        assert!(resolve(&dir, "../x").is_err());
+        assert!(resolve(&dir, "a/../../x").is_err());
+        assert!(resolve(&dir, "C:\\x").is_err());
+        assert!(resolve("relative", "x").is_err());
+    }
+}
