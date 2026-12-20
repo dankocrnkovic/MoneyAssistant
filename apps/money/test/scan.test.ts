@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NodeDb } from "../../../packages/db/src/node.ts";
 import { getSetting, linkBill, listInboxBills, migrate } from "@money/db";
 import { billsFromPdf, importBillPdfs, LAST_SCAN_KEY, scanGmailBills, scanStart, type ScanDeps } from "../src/bills/scan.ts";
@@ -130,5 +130,20 @@ describe("bills from Gmail", () => {
     // The same PDF again is not added twice.
     const again = await importBillPdfs(db, [pdf("uplatnica.pdf", "a1")], read);
     expect([again.bills.length, again.duplicates]).toEqual([0, 1]);
+  });
+
+  it("reads photos with their own reader: barcode, and the due date from the OCR text", async () => {
+    const pdfOnly = vi.fn(async () => { throw new Error("not a PDF"); });
+    const photo = {
+      fileName: "IMG_2041.jpg", path: "bills/2026/file-d4-IMG_2041.jpg", sha256: "d4", receivedMs: Date.UTC(2026, 11, 5),
+      bytes: async () => new Uint8Array([0xff, 0xd8, 0xff]),
+      read: async () => ({
+        hub3Raw: HUB3, hub3Raws: [HUB3],
+        text: "HEP ELEKTRA d.o.o.\nRok plaćanja: 15.01.2027.\nIznos za plaćanje: 46,48 EUR",
+      }),
+    };
+    const s = await importBillPdfs(db, [photo], pdfOnly);
+    expect(pdfOnly).not.toHaveBeenCalled();
+    expect(s.bills.map((b) => [b.source, b.amount, b.dueDate, b.filePath])).toEqual([["file", 4648, "2027-01-15", "bills/2026/file-d4-IMG_2041.jpg"]]);
   });
 });

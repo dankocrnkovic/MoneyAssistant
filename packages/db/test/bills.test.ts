@@ -105,6 +105,48 @@ describe("inbox bills", () => {
     expect(await nextFreeInstance(db, "HEP")).toBe(12);
   });
 
+  it("links each bill to the instance nearest its due date, whichever is linked first", async () => {
+    // HEP is monthly on the 25th, next instance 11 = 25.12.2026, 12 = 25.01.2027.
+    const dec = await addInboxBill(db, bill({ reference: "1234567-2611", dueDate: "2026-12-20" }));
+    const jan = await addInboxBill(db, bill({ reference: "1234567-2612", dueDate: "2027-01-20" }));
+    await linkBill(db, jan!.id, "HEP");
+    expect((await getInboxBill(db, jan!.id))?.instance).toBe(12);
+    await linkBill(db, dec!.id, "HEP");
+    expect((await getInboxBill(db, dec!.id))?.instance).toBe(11);
+    expect((await getReadyBill(db, "HEP"))?.id).toBe(dec!.id);
+    // The link dialog shows the date the bill would take.
+    const later = await addInboxBill(db, bill({ reference: "1234567-2701", dueDate: "2027-02-20" }));
+    expect((await suggestRecurringForBill(db, later!.id)).find((i) => i.id === "HEP")?.dueDate).toBe("2027-02-25");
+  });
+
+  it("puts linked bills back in the order of their due dates", async () => {
+    const jan = await addInboxBill(db, bill({ reference: "1234567-2612", dueDate: "2027-01-20" }));
+    await linkBill(db, jan!.id, "HEP");
+    // As linked before due dates counted: January's bill on December's instance.
+    await db.execute("UPDATE inbox_bill SET instance = 11 WHERE id = ?", [jan!.id]);
+    const dec = await addInboxBill(db, bill({ reference: "1234567-2611", dueDate: "2026-12-20" }));
+    await linkBill(db, dec!.id, "HEP");
+    expect([(await getInboxBill(db, dec!.id))?.instance, (await getInboxBill(db, jan!.id))?.instance]).toEqual([11, 12]);
+  });
+
+  it("tells apart two items on one IBAN whose references start with the month (photos, no sender)", async () => {
+        await addRecurring("MALA", { payee_id: "P2", amount: -570 });
+    await addRecurring("VELIKA", { payee_id: "P2", amount: -3510 });
+    const slip = (reference: string, amount: number, dueDate: string) =>
+      addInboxBill(db, bill({ source: "file", messageId: null, sender: null, iban: HOLDING_IBAN, reference, amount, dueDate }));
+    const malaNov = await slip("2611-3-1234", 570, "2026-12-20");
+    await linkBill(db, malaNov!.id, "MALA");
+    // The other flat's slip for the same month must not follow the month to MALA.
+    const velikaNov = await slip("2611-1-5678", 3510, "2026-12-20");
+    expect(velikaNov?.status).toBe("new");
+    await linkBill(db, velikaNov!.id, "VELIKA");
+    // Next month's slips link themselves, each to its own item and month.
+    const malaDec = await slip("2612-3-1234", 570, "2027-01-20");
+    const velikaDec = await slip("2612-1-5678", 3510, "2027-01-20");
+    expect([malaDec?.recurringId, malaDec?.instance, velikaDec?.recurringId, velikaDec?.instance])
+      .toEqual(["MALA", 12, "VELIKA", 12]);
+  });
+
   it("does not link past the end of a schedule", async () => {
     await addRecurring("ONCE", { frequency: "once", anchor_instance: 0, next_instance: 0, anchor_date: "2026-12-30" });
     const a = await addInboxBill(db, bill());

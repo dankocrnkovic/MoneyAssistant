@@ -1,7 +1,7 @@
 import { billFieldsFromHub3, dueDateNear, extractBillText, isPayableText } from "@money/core";
 import { addInboxBill, getInboxBill, getSetting, knownMessageIds, reconcileBills, setSetting, type Db, type InboxBill, type NewInboxBill } from "@money/db";
 import {
-  billPdf, gmailAvailable, gmailScan, gmailStatus, importBillFiles, loadGmailSettings, type ScanResult,
+  billOcr, billPdf, gmailAvailable, gmailScan, gmailStatus, importBillFiles, isBillImage, loadGmailSettings, type ScanResult,
 } from "../gmail.ts";
 import type { BillPdf } from "./pdf.ts";
 
@@ -53,6 +53,10 @@ const defaultDeps: ScanDeps = {
   // pdf.js and zxing load only when there is something to read.
   readPdf: async (bytes) => (await import("./pdf.ts")).readBillPdf(bytes),
 };
+
+/** A photo of a paper bill: barcode in the web view, text by the desktop OCR when given. */
+const readImage = async (bytes: Uint8Array, ocr?: () => Promise<string | null>) =>
+  (await import("./image.ts")).readBillImage(bytes, ocr);
 
 /**
  * The bills in one PDF of a mail: one per payment slip (some PDFs carry several, e.g. gas
@@ -166,16 +170,16 @@ export async function scanOnStartup(db: Db, dbPath: string): Promise<ScanSummary
   return scanGmailBills(db, dbPath, labels);
 }
 
-// ---------- PDFs added by hand ----------
+// ---------- Bills added by hand: PDFs and photos ----------
 
 export interface ImportSummary {
-  /** Files taken (PDFs). */
+  /** Files given (PDFs and photos). */
   files: number;
   /** Bills stored. */
   bills: InboxBill[];
   /** Bills already stored before (same PDF and slip). */
   duplicates: number;
-  /** PDFs without payment details. */
+  /** Files without payment details. */
   notBills: number;
   failed: { file: string; error: string }[];
   /** Open bills found paid, and linked by rules, after the import. */
@@ -183,7 +187,10 @@ export interface ImportSummary {
   linked: number;
 }
 
-/** A PDF to read: its bytes on demand, where its copy is saved (null when not saved), its key. */
+/**
+ * A bill file to read: its bytes on demand, where its copy is saved (null when not saved), its
+ * key. `read` reads it when it is not a PDF (a photo); PDFs go to the PDF reader.
+ */
 export interface PdfInput {
   fileName: string;
   path: string | null;
@@ -191,9 +198,10 @@ export interface PdfInput {
   /** Used as the bill's "received" date (the file's modification time). */
   receivedMs: number;
   bytes: () => Promise<Uint8Array>;
+  read?: () => Promise<BillPdf>;
 }
 
-/** Reads PDFs added by hand as bills, exactly like PDFs from mail, then reconciles. */
+/** Reads bills added by hand (PDFs, photos) exactly like PDFs from mail, then reconciles. */
 export async function importBillPdfs(
   db: Db, inputs: readonly PdfInput[], readPdf: ScanDeps["readPdf"] = defaultDeps.readPdf,
 ): Promise<ImportSummary> {
@@ -201,7 +209,8 @@ export async function importBillPdfs(
   for (const input of [...inputs].sort((a, b) => a.receivedMs - b.receivedMs)) {
     try {
       const origin: BillOrigin = { messageId: null, receivedMs: input.receivedMs, from: null, subject: input.fileName, source: "file" };
-      const bills = billsFromPdf(origin, { path: input.path, sha256: input.sha256 }, await readPdf(await input.bytes()));
+      const read = input.read ? await input.read() : await readPdf(await input.bytes());
+      const bills = billsFromPdf(origin, { path: input.path, sha256: input.sha256 }, read);
       if (!bills.length) summary.notBills++;
       for (const bill of bills) {
         const stored = await addInboxBill(db, bill);
@@ -219,32 +228,40 @@ export async function importBillPdfs(
   return summary;
 }
 
-/** Desktop app: files by path (drag and drop, file dialog) → copies in bills/ → bills. */
+/**
+ * Desktop app: files by path (drag and drop, file dialog) → copies in bills/ → bills. Photos get
+ * their text from the OCR built into Windows.
+ */
 export async function importBillPaths(db: Db, dbPath: string, paths: readonly string[]): Promise<ImportSummary> {
   const files = await importBillFiles(dbPath, paths);
-  const inputs: PdfInput[] = files.filter((f) => f.pdf).map((f) => ({
-    fileName: f.fileName, path: f.pdf!.path, sha256: f.pdf!.sha256, receivedMs: f.modifiedMs || Date.now(),
-    bytes: () => billPdf(dbPath, f.pdf!.path),
-  }));
+  const inputs: PdfInput[] = files.filter((f) => f.pdf).map((f) => {
+    const path = f.pdf!.path;
+    const bytes = () => billPdf(dbPath, path);
+    return {
+      fileName: f.fileName, path, sha256: f.pdf!.sha256, receivedMs: f.modifiedMs || Date.now(), bytes,
+      read: isBillImage(path) ? async () => readImage(await bytes(), () => billOcr(dbPath, path)) : undefined,
+    };
+  });
   const summary = await importBillPdfs(db, inputs);
   summary.files = files.length;
   summary.failed.unshift(...files.filter((f) => f.error).map((f) => ({ file: f.fileName, error: f.error! })));
   return summary;
 }
 
-/** Browser (development): File objects read in memory; the PDF itself is not saved. */
+/** Browser (development): File objects read in memory, photos without OCR; the file is not saved. */
 export async function importBillBlobs(db: Db, files: readonly File[]): Promise<ImportSummary> {
-  const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+  const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf" || isBillImage(f.name));
   const inputs: PdfInput[] = await Promise.all(pdfs.map(async (f) => {
     const bytes = new Uint8Array(await f.arrayBuffer());
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     return {
       fileName: f.name, path: null, sha256: [...digest].map((b) => b.toString(16).padStart(2, "0")).join(""),
       receivedMs: f.lastModified || Date.now(), bytes: async () => bytes,
+      read: isBillImage(f.name) ? () => readImage(bytes) : undefined,
     };
   }));
   const summary = await importBillPdfs(db, inputs);
   summary.files = files.length;
-  summary.failed.unshift(...files.filter((f) => !pdfs.includes(f)).map((f) => ({ file: f.name, error: "Nije PDF." })));
+  summary.failed.unshift(...files.filter((f) => !pdfs.includes(f)).map((f) => ({ file: f.name, error: "Nije PDF ni fotografija (JPG, PNG, WebP)." })));
   return summary;
 }

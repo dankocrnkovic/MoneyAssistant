@@ -464,7 +464,7 @@ pub async fn gmail_scan(labels: Vec<String>, after: i64, db_path: String, skip: 
         let mut pdfs = Vec::new();
         for (i, part) in parts.iter().enumerate() {
             let file_name = part["filename"].as_str().unwrap_or("racun.pdf").to_string();
-            let rel = format!("{BILLS_DIR}/{}/{id}-{i}-{}", year_of(received_ms), safe_file_name(&file_name));
+            let rel = format!("{BILLS_DIR}/{}/{id}-{i}-{}", year_of(received_ms), safe_file_name(&file_name, "pdf"));
             let full = root.join(&rel);
             let bytes = if full.is_file() {
                 std::fs::read(&full).map_err(|e| e.to_string())?
@@ -508,13 +508,15 @@ fn collect_pdf_parts<'a>(part: &'a Value, out: &mut Vec<&'a Value>) {
     }
 }
 
-fn safe_file_name(name: &str) -> String {
+/// A file name safe on every system, ending in `.ext` (lower case, as given).
+fn safe_file_name(name: &str, ext: &str) -> String {
     let mut s: String = name
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' })
         .collect();
-    if !s.to_lowercase().ends_with(".pdf") {
-        s.push_str(".pdf");
+    if !s.to_lowercase().ends_with(&format!(".{ext}")) {
+        s.push('.');
+        s.push_str(ext);
     }
     let keep = s.len().saturating_sub(80);
     s[keep..].to_string()
@@ -545,27 +547,46 @@ fn db_folder(db_path: &str) -> Result<PathBuf, String> {
     }
 }
 
-/// A saved bill PDF: `rel` must be a plain path below bills/ (no "..", no absolute path).
-fn bill_file(db_path: &str, rel: &str) -> Result<PathBuf, String> {
+/// Bill files kept in bills/: PDFs, and photos of paper bills as phone cameras save them.
+const BILL_EXTENSIONS: &[&str] = &["pdf", "jpg", "jpeg", "png", "webp"];
+
+/// The kind of a bill file by its extension (lower case), when it is one the app reads.
+fn bill_extension(path: &Path) -> Option<String> {
+    let ext = path.extension()?.to_string_lossy().to_lowercase();
+    BILL_EXTENSIONS.contains(&ext.as_str()).then_some(ext)
+}
+
+/// Whether `bytes` start like a file of that kind, so a renamed file is not taken for a bill.
+fn has_signature(ext: &str, bytes: &[u8]) -> bool {
+    match ext {
+        "pdf" => bytes.starts_with(b"%PDF"),
+        "jpg" | "jpeg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "webp" => bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+        _ => false,
+    }
+}
+
+/// A saved bill file: `rel` must be a plain path below bills/ (no "..", no absolute path).
+pub(crate) fn bill_file(db_path: &str, rel: &str) -> Result<PathBuf, String> {
     let rel_path = Path::new(rel);
     let mut components = rel_path.components();
     let under_bills = components.next() == Some(Component::Normal(BILLS_DIR.as_ref()));
     let plain = rel_path.components().all(|c| matches!(c, Component::Normal(_)));
-    let is_pdf = rel_path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-    if !under_bills || !plain || !is_pdf {
+    if !under_bills || !plain || bill_extension(rel_path).is_none() {
         return Err("Neispravna putanja računa.".into());
     }
     Ok(db_folder(db_path)?.join(rel_path))
 }
 
-/// The bytes of a saved bill PDF (an ArrayBuffer in the web view).
+/// The bytes of a saved bill file, PDF or photo (an ArrayBuffer in the web view).
 #[tauri::command]
 pub fn bill_pdf(db_path: String, path: String) -> Result<tauri::ipc::Response, String> {
     let bytes = std::fs::read(bill_file(&db_path, &path)?).map_err(|e| e.to_string())?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-/// Opens a saved bill PDF in the system's PDF viewer.
+/// Opens a saved bill file in the system's viewer for it.
 #[tauri::command]
 pub fn bill_open(db_path: String, path: String) -> Result<(), String> {
     let file = bill_file(&db_path, &path)?;
@@ -575,25 +596,26 @@ pub fn bill_open(db_path: String, path: String) -> Result<(), String> {
     open::that_detached(&file).map_err(|e| e.to_string())
 }
 
-// ---------- PDFs added by hand (drag and drop, file dialog) ----------
+// ---------- Bills added by hand (drag and drop, file dialog): PDFs and photos ----------
 
-/** Largest PDF taken by hand; bills are far smaller. */
+/** Largest file taken by hand; bills and phone photos are far smaller. */
 const MAX_IMPORT_BYTES: u64 = 25 * 1024 * 1024;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportedFile {
     file_name: String,
-    /** The saved copy, when the file was taken. */
+    /** The saved copy (a PDF or a photo), when the file was taken. */
     pdf: Option<ScannedPdf>,
     /** When the file was last modified (ms since 1970): the bill's "received" date. */
     modified_ms: i64,
     error: Option<String>,
 }
 
-/// Copies PDF files the user dropped or picked into bills/ next to `db_path` (once per content),
-/// so they are read like bills from mail. Only real PDFs (by name and signature) up to 25 MB;
-/// each file gets its own result, so one bad file does not stop the others.
+/// Copies bill files the user dropped or picked (PDFs, JPG/PNG/WebP photos) into bills/ next to
+/// `db_path` (once per content), so they are read like bills from mail. Only real files of those
+/// kinds (by name and signature) up to 25 MB; each file gets its own result, so one bad file does
+/// not stop the others.
 #[tauri::command]
 pub fn bill_import(db_path: String, paths: Vec<String>) -> Result<Vec<ImportedFile>, String> {
     let root = db_folder(&db_path)?;
@@ -603,9 +625,11 @@ pub fn bill_import(db_path: String, paths: Vec<String>) -> Result<Vec<ImportedFi
 fn import_one(root: &Path, source: &Path) -> ImportedFile {
     let file_name = source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let fail = |error: &str| ImportedFile { file_name: file_name.clone(), pdf: None, modified_ms: 0, error: Some(error.to_string()) };
-    if !source.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
-        return fail("Nije PDF.");
+    let lower = file_name.to_lowercase();
+    if lower.ends_with(".heic") || lower.ends_with(".heif") {
+        return fail("HEIC fotografije nisu podržane: spremi ih kao JPG.");
     }
+    let Some(ext) = bill_extension(source) else { return fail("Nije PDF ni fotografija (JPG, PNG, WebP).") };
     let Ok(meta) = std::fs::metadata(source) else { return fail("Datoteka se ne može otvoriti.") };
     if !meta.is_file() {
         return fail("Nije datoteka.");
@@ -614,8 +638,8 @@ fn import_one(root: &Path, source: &Path) -> ImportedFile {
         return fail("Datoteka je veća od 25 MB.");
     }
     let Ok(bytes) = std::fs::read(source) else { return fail("Datoteka se ne može pročitati.") };
-    if !bytes.starts_with(b"%PDF") {
-        return fail("Nije PDF.");
+    if !has_signature(&ext, &bytes) {
+        return fail(if ext == "pdf" { "Nije PDF." } else { "Nije ispravna slika." });
     }
     let modified_ms = meta
         .modified()
@@ -624,7 +648,7 @@ fn import_one(root: &Path, source: &Path) -> ImportedFile {
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
     let sha256: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
-    let rel = format!("{BILLS_DIR}/{}/file-{}-{}", year_of(modified_ms), &sha256[..12], safe_file_name(&file_name));
+    let rel = format!("{BILLS_DIR}/{}/file-{}-{}", year_of(modified_ms), &sha256[..12], safe_file_name(&file_name, &ext));
     let full = root.join(&rel);
     if !full.is_file() {
         if let Some(dir) = full.parent() {
@@ -658,9 +682,10 @@ mod tests {
 
     #[test]
     fn file_names() {
-        assert_eq!(safe_file_name("Račun 11/2026.pdf"), "Ra_un_11_2026.pdf");
-        assert_eq!(safe_file_name("uplatnica"), "uplatnica.pdf");
-        assert!(safe_file_name(&"a".repeat(200)).len() <= 80);
+        assert_eq!(safe_file_name("Račun 11/2026.pdf", "pdf"), "Ra_un_11_2026.pdf");
+        assert_eq!(safe_file_name("uplatnica", "pdf"), "uplatnica.pdf");
+        assert_eq!(safe_file_name("IMG_2041.JPG", "jpg"), "IMG_2041.JPG");
+        assert!(safe_file_name(&"a".repeat(200), "pdf").len() <= 80);
     }
 
     #[test]
@@ -679,7 +704,7 @@ mod tests {
     }
 
     #[test]
-    fn imports_only_pdfs_into_bills() {
+    fn imports_only_pdfs_and_photos_into_bills() {
         let dir = std::env::temp_dir().join(format!("money-import-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("x.db");
@@ -690,14 +715,27 @@ mod tests {
         std::fs::write(&fake, b"not a pdf").unwrap();
         let other = dir.join("notes.txt");
         std::fs::write(&other, b"%PDF").unwrap();
-        let paths = [&good, &fake, &other, &dir.join("missing.pdf")].map(|p| p.to_string_lossy().to_string()).to_vec();
+        let photo = dir.join("IMG_2041.JPG");
+        std::fs::write(&photo, [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10]).unwrap();
+        let png = dir.join("uplatnica.png");
+        std::fs::write(&png, b"%PDF fake").unwrap();
+        let heic = dir.join("IMG_2042.HEIC");
+        std::fs::write(&heic, b"....ftypheic").unwrap();
+        let paths = [&good, &fake, &other, &dir.join("missing.pdf"), &photo, &png, &heic]
+            .map(|p| p.to_string_lossy().to_string())
+            .to_vec();
         let out = bill_import(db.to_string_lossy().to_string(), paths).unwrap();
         let pdf = out[0].pdf.as_ref().expect("the real PDF is taken");
         assert!(pdf.path.starts_with("bills/") && pdf.path.ends_with("-Ra_un_HEP.pdf"), "{}", pdf.path);
         assert!(dir.join(&pdf.path).is_file());
         assert_eq!(out[1].error.as_deref(), Some("Nije PDF."));
-        assert_eq!(out[2].error.as_deref(), Some("Nije PDF."));
+        assert_eq!(out[2].error.as_deref(), Some("Nije PDF ni fotografija (JPG, PNG, WebP)."));
         assert_eq!(out[3].error.as_deref(), Some("Datoteka se ne može otvoriti."));
+        let jpg = out[4].pdf.as_ref().expect("the photo is taken");
+        assert!(jpg.path.ends_with("-IMG_2041.JPG"), "{}", jpg.path);
+        assert!(bill_file(&db.to_string_lossy(), &jpg.path).is_ok());
+        assert_eq!(out[5].error.as_deref(), Some("Nije ispravna slika."));
+        assert_eq!(out[6].error.as_deref(), Some("HEIC fotografije nisu podržane: spremi ih kao JPG."));
         // The same content again is stored once.
         let again = bill_import(db.to_string_lossy().to_string(), vec![good.to_string_lossy().to_string()]).unwrap();
         assert_eq!(again[0].pdf.as_ref().unwrap().path, pdf.path);

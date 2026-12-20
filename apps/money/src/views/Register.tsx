@@ -20,7 +20,7 @@ import { TransactionEditor } from "../components/TransactionEditor.tsx";
 import { ConfirmDialog, rich } from "../components/Modal.tsx";
 import { t, tError, tn, tx } from "../i18n/index.ts";
 import { inTauri, storedDbPath } from "../db.ts";
-import { openBillPdf } from "../gmail.ts";
+import { isBillImage, openBillPdf } from "../gmail.ts";
 import { Icon } from "../components/Icon.tsx";
 
 /** Height of the sticky column header inside the scroll area (see .register .grid-head). */
@@ -332,14 +332,18 @@ function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, bill }:
         <span className="num">{r.amount > 0 ? <Amount cents={r.amount} signed={false} /> : null}</span>
         <span className="num">{showBalance ? <Amount cents={r.runningBalance} /> : null}</span>
         <span className="row-tools">
-          {/* Paid with a bill from mail: its PDF is always one click away. */}
-          {billPdf && (
-            <button className="pdf-link" title={t("Otvori račun (PDF)")} aria-label={t("Otvori račun (PDF)")}
-              onClick={(e) => { e.stopPropagation(); void openBillPdf(dbPath!, billPdf); }}
-              onDoubleClick={(e) => e.stopPropagation()}>
-              <Icon name="pdf" size={16} />
-            </button>
-          )}
+          {/* Paid with a bill (from mail or added): its PDF or photo is always one click away. */}
+          {billPdf && (() => {
+            const photo = isBillImage(billPdf);
+            const label = photo ? t("Otvori račun (fotografija)") : t("Otvori račun (PDF)");
+            return (
+              <button className="pdf-link" title={label} aria-label={label}
+                onClick={(e) => { e.stopPropagation(); void openBillPdf(dbPath!, billPdf); }}
+                onDoubleClick={(e) => e.stopPropagation()}>
+                <Icon name={photo ? "image" : "pdf"} size={16} />
+              </button>
+            );
+          })()}
           <span className="row-edit">
             <button className="mini" title={t("Uredi (Enter ili dvoklik)")} onClick={(e) => { e.stopPropagation(); onEdit(); }}>{t("Uredi")}</button>
           </span>

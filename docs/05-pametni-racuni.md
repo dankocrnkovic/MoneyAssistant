@@ -54,6 +54,8 @@ UI: Nadolazeće (oznaka „račun ✓”, banner) → Unesi (uređivač + barkod
 - **Dekodiranje:** `pdfjs-dist` iscrta svaku stranicu na canvas u visokoj rezoluciji (oko 3×). Tako radi i kad je barkod vektorski i kad je slika. Zatim `zxing-wasm` (`readBarcodes`, format PDF417) pročita barkod. Sve je u JS/WASM-u, bez nativnih DLL-ova, pa će raditi i u Android verziji.
 - **Parser:** `parseHub3(raw): Hub3 | null` je čista funkcija u `packages/core`, s testovima na primjerima stvarnih zapisa (anonimiziranima, bez osobnih podataka u repozitoriju).
 - **Iscrtavanje na „Unesi”:** `zxing-wasm` iz izvornog zapisa (`hub3_raw`) ponovno iscrta isti PDF417. Barkod je identičan onome na uplatnici, jer se zapis ne slaže iz polja nego koristi doslovno. Rezervna opcija je `pdf417-generator` ili `bwip-js`.
+- **Fotografije papirnatih računa** (JPG, PNG, WebP; `bills/image.ts`): Rust (`bill_import`) provjeri potpis datoteke i spremi kopiju u `bills/`. Webview fotografiju uspravi po EXIF-u i smanji na najviše 4000 px, pa je čita isti `zxing-wasm` (`bills/slips.ts`). zxing nalazi PDF417 samo kad je gotovo vodoravan (nekoliko stupnjeva), a fotografija iz ruke često nije, pa se, kad nema barkoda, slika okreće u koracima od 3° do ±24°. Na sintetičkim fotografijama (12 MP, šum, zamućenje, JPEG) pročitano je 21 od 24 slučaja; ne prolazi tek nagib od 30°. Fotografija bez uplatnice traje oko 4 s. HEIC nije podržan (iPhone ga pri dijeljenju ionako pretvara u JPG).
+- **Tekst fotografije:** fotografija nema tekstni sloj, pa rok plaćanja i rezervu bez barkoda daje OCR ugrađen u Windows (`Windows.Media.Ocr`, `src-tauri/src/ocr.rs`, naredba `bill_ocr`): bez interneta, hrvatski kad je instaliran (inače jezici korisnika, pa engleski). Na drugim sustavima teksta zasad nema; barkod se i dalje čita. Na Androidu će to biti ML Kit ili AI model (faza 3).
 - **Rezerva bez barkoda:** tekstni sloj PDF-a (`pdf.js getTextContent`) i regexi za `HR\d{19}` (IBAN), `HR\d\d` s pozivom na broj i iznos uz „Ukupno za platiti”. Takav račun dobiva `extracted_by = 'text'` i uvijek traži ručnu potvrdu.
 
 ### Povezivanje računa s ponavljajućom stavkom
@@ -70,7 +72,8 @@ Pravila se uče po stavci (tablica `bill_rule`):
 
 - **Automatsko povezivanje** kad se poklope IBAN i pošiljatelj, ili IBAN i stalni dio poziva na broj, i to pogađa točno jednu stavku. Inače račun ide u „Nepovezani računi”, gdje korisnik jednom bira stavku (ili „Nije ponavljajuće” / „Zanemari”). Iz tog izbora nastaje pravilo.
 - Dva aktivna pravila s istim IBAN-om (npr. Holding: dvije stavke, S.Z.P.: dvije stavke) razlikuju se po pozivu na broj.
-- **Pojava:** račun se veže na najstariju neunesenu pojavu stavke kojoj još nije dodijeljen račun (`next_instance`, zatim sljedeća). Tako zakašnjeli i novi račun iste stavke ne završe na istoj pojavi.
+- **Stalni dio poziva na broj** uči se po skupinama odvojenima crticom. Zajedničke skupine ostaju, a one koje se razlikuju postaju `*` (`2611-3-1234` i `2612-3-1234` daju `*-3-1234`). Iz jednog jedinog računa vodeća skupina koja izgleda kao razdoblje (GGMM, GGGGMM, godina) postaje `*`, a inače se uzima prva skupina. Tako dvije stavke na istom IBAN-u (pričuva za dva stana, uplatnice s mjesecom na početku) ne „uče” mjesec umjesto stana.
+- **Pojava:** račun se veže na slobodnu pojavu stavke najbližu svom roku plaćanja (bez roka: najstariju slobodnu, od `next_instance` dalje). Povezani računi stavke uvijek ostaju poredani po roku, kojim god ih redom korisnik povezao. Tako zakašnjeli i novi račun iste stavke ne završe na istoj pojavi, a uplatnice za studeni i prosinac sjednu na svoje mjesece. Dijalog za povezivanje uz svaku stavku pokazuje datum pojave na koju bi račun sjeo.
 
 ### Model podataka (migracija v3, `packages/db/src/bills.ts`)
 
@@ -179,7 +182,6 @@ HUB3 nosi samo ukupni iznos. Za stavke sa splitom (Zagrebački holding, 3 linije
 
 ## Kasnije
 
-- **Ručni uvoz PDF-a** (povući datoteku na stavku): ista obrada bez Gmaila, `source = 'file'`.
 - **Raspodjela po stavkama računa** regex predlošcima po pošiljatelju.
 - **AI** za račune bez barkoda i raspodjelu, ako se pokaže potrebnim. Na raspolaganju su lokalni model (LM Studio na `localhost`, podaci ostaju na računalu) i Claude API (tekst računa ide van, samo uz izričit pristanak po pošiljatelju). Odluku donosi korisnik.
 - **Android:** Gmail prijava na Androidu ide drugim putem (Custom Tabs, App Links). Dekodiranje u JS-u radi bez promjena.

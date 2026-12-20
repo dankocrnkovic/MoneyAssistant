@@ -34,7 +34,18 @@ describe("reference prefix", () => {
   it("keeps the leading groups shared by several bills", () => {
     expect(referencePrefix(["1234-01-2611", "1234-01-2612"])).toBe("1234-01");
     expect(referencePrefix(["12345678", "12345678"])).toBe("12345678");
-    expect(referencePrefix(["2611-555", "2612-555"])).toBeNull();
+    expect(referencePrefix(["2611-555", "2612-555"])).toBe("*-555");
+    expect(referencePrefix(["2611-1", "2612-2"])).toBeNull();
+  });
+  it("skips a leading billing period, which changes with every bill", () => {
+    // Building reserve slips: month first, then the flat. Two items share the IBAN.
+    expect(referencePrefix(["2611-3-1234"])).toBe("*-3-1234");
+    expect(referencePrefix(["2611-3-1234", "2612-3-1234"])).toBe("*-3-1234");
+    expect(referencePrefix(["202611-77"])).toBe("*-77");
+    expect(referencePrefix(["1234-2611"])).toBe("1234");
+    expect(referenceMatches("2612-3-1234", "*-3-1234")).toBe(true);
+    expect(referenceMatches("2612-1-5678", "*-3-1234")).toBe(false);
+    expect(referenceMatches("3-1234", "*-3-1234")).toBe(false);
   });
 
   it("matches whole groups only", () => {
