@@ -229,8 +229,12 @@ interface Entry {
 
 /** Errors the app explains to the user; `code` tells which. */
 export class SyncError extends Error {
-  constructor(readonly code: "other-group" | "no-snapshot", message: string) {
+  // A plain field, not a constructor parameter property: scripts run this file with Node's
+  // type stripping (pnpm demo:db), which has no parameter properties.
+  readonly code: "other-group" | "no-snapshot";
+  constructor(code: "other-group" | "no-snapshot", message: string) {
     super(message);
+    this.code = code;
   }
 }
 
