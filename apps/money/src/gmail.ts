@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri } from "./db.ts";
 import { t } from "./i18n/index.ts";
+import { savePrefs } from "./prefs.ts";
 
 /**
  * Gmail for bills (docs/05-pametni-racuni.md): thin wrappers over the Rust commands in
@@ -62,6 +63,7 @@ export function loadGmailSettings(): GmailSettings {
 
 export function saveGmailSettings(s: GmailSettings): GmailSettings {
   localStorage.setItem(KEY, JSON.stringify(s));
+  savePrefs();
   return s;
 }
 

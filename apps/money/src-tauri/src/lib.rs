@@ -4,6 +4,7 @@ mod gmail;
 mod links;
 mod mny;
 mod ocr;
+mod prefs;
 mod quotes;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -32,6 +33,8 @@ pub fn run() {
             gmail::bill_import,
             ocr::bill_ocr,
             ocr::receipt_ocr,
+            prefs::prefs_load,
+            prefs::prefs_save,
             links::open_project_page,
         ])
         .run(tauri::generate_context!())

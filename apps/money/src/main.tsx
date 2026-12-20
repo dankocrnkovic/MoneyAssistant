@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.tsx";
-import { getLang, onLangChange } from "./i18n/index.ts";
+import { getLang, onLangChange, setLang, setOnLangSaved, type Lang } from "./i18n/index.ts";
+import { restorePrefs, savePrefs } from "./prefs.ts";
 import "./styles.css";
 
 /** Re-creates the app when the interface language changes, so every text is drawn again. */
@@ -14,8 +15,15 @@ function Root() {
   return <App key={lang} />;
 }
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <Root />
-  </React.StrictMode>,
-);
+// Settings the web view's storage lost are put back from the settings file before the app reads
+// them (which database to open first of all).
+void restorePrefs().then((restored) => {
+  const lang = localStorage.getItem("money.lang");
+  if (restored.includes("money.lang") && (lang === "hr" || lang === "en") && lang !== getLang()) setLang(lang as Lang);
+  setOnLangSaved(savePrefs);
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <Root />
+    </React.StrictMode>,
+  );
+});

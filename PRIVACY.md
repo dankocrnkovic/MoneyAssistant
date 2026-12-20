@@ -12,10 +12,10 @@ Money Assistant is a free, open-source personal finance desktop app by Danko Crn
 
 - **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose, and it is not encrypted by the app, so keep it somewhere safe.
 - **Backups:** copies of the database are saved to a folder you choose. This happens only if you turn on backups in Settings, and the app makes a copy before upgrading a database.
-- **Settings:** the recent databases, the backup folder and the interface language, stored in the app's local storage on your computer.
+- **Settings:** the open and recent databases, the backup folder, the Gmail labels and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (`%APPDATA%\hr.money.app`).
 - **Bill PDFs:** saved in a `bills` folder next to your database.
 
-None of this is sent to the developer or to anyone else. To delete it, delete the database file, its `bills` folder and any backups.
+None of this is sent to the developer or to anyone else. To delete it, delete the database file, its `bills` folder, any backups and the app's settings folder.
 
 ## Gmail (optional)
 

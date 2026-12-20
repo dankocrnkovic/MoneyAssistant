@@ -78,7 +78,7 @@ Requirements: Node 24, pnpm, Rust (rustup), MSVC Build Tools and WebView2. The `
 
 ```powershell
 pnpm install
-pnpm app                        # desktop app (Tauri dev)
+pnpm app                        # desktop app (Tauri dev, own identifier hr.money.app.dev)
 pnpm --filter money dev         # UI only, in the browser, on data/money.db through the Vite server
 pnpm --filter money dev:test    # the same on data/money-test.db, for experiments
 pnpm test                       # tests (Vitest)

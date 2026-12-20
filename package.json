@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "app": "pnpm --filter money tauri dev",
+    "app": "pnpm --filter money tauri dev --config src-tauri/tauri.dev.conf.json",
     "app:build": "pnpm --filter money tauri build",
     "import-mny": "pnpm --filter @money/import-mny start",
     "test": "vitest run",
