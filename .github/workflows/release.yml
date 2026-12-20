@@ -16,16 +16,18 @@
 #   client). With it the apps have the Gmail client built in; without it, users enter their
 #   own Client ID and secret in Settings.
 #
-# Assets: MoneyAssistant_<version>_x64-setup.exe (+ .sig), the .msi,
+# Assets: MoneyAssistant_<version>_x64-setup.exe (Windows install and update),
 # MoneyAssistant_<version>_aarch64.dmg (first install on a Mac),
-# MoneyAssistant_<version>_aarch64.app.tar.gz (+ .sig, the macOS update), and latest.json, which
-# the app's updater reads from the latest published release. The release needs the Windows
+# MoneyAssistant_<version>_aarch64.app.tar.gz (the macOS update), and latest.json, which the
+# app's updater reads from the latest published release. The update signatures are inside
+# latest.json, so the .sig files are not attached. The release needs the Windows
 # build; when only the macOS build fails, it goes out for Windows alone (with a warning).
 name: Release
 
 on:
   push:
     tags: ['v*']
+    branches: ['macos']  # TEMPORARY: trial runs (no release) while testing; remove before merging
   workflow_dispatch:
     inputs:
       draft:
@@ -126,12 +128,9 @@ jobs:
           $out = New-Item -ItemType Directory -Force release
           # Names without spaces, so the download URLs are predictable.
           $setup = Get-ChildItem "$bundle/nsis/*-setup.exe" | Select-Object -First 1
-          $msi = Get-ChildItem "$bundle/msi/*.msi" | Select-Object -First 1
-          if (-not $setup -or -not $msi -or -not (Test-Path "$($setup.FullName).sig")) { throw 'Installer or its .sig is missing.' }
+          if (-not $setup -or -not (Test-Path "$($setup.FullName).sig")) { throw 'Installer or its .sig is missing.' }
           $setupName = "MoneyAssistant_${env:VERSION}_x64-setup.exe"
           Copy-Item $setup.FullName "$out/$setupName"
-          Copy-Item "$($setup.FullName).sig" "$out/$setupName.sig"
-          Copy-Item $msi.FullName "$out/MoneyAssistant_${env:VERSION}_x64_en-US.msi"
           # This platform's entry in latest.json (the release job puts them together).
           [ordered]@{
             signature = (Get-Content "$($setup.FullName).sig" -Raw).Trim()
@@ -211,7 +210,6 @@ jobs:
           name="MoneyAssistant_${VERSION}_aarch64"
           cp "$dmg" "release/$name.dmg"
           cp "$update" "release/$name.app.tar.gz"
-          cp "$update.sig" "release/$name.app.tar.gz.sig"
           # This platform's entry in latest.json (the release job puts them together).
           SIG_FILE="$update.sig" FILE="$name.app.tar.gz" node -e '
             const fs = require("fs");

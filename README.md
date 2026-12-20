@@ -113,10 +113,7 @@ pnpm install
 pnpm app:installer
 ```
 
-`scripts/build-installer.ps1` first builds a small Java runtime for the `.mny` import if needed (`tools\mny-export\build-bundle.ps1`). It then builds the app in release mode and writes the installers to `apps\money\src-tauri\target\release\bundle\`:
-
-- `nsis\Money Assistant_<version>_x64-setup.exe` installs for your user only, with no administrator rights. It adds a Start menu shortcut and a clean uninstall. The installer itself is in English or Croatian.
-- `msi\Money Assistant_<version>_x64_en-US.msi` is for installing on several computers.
+`scripts/build-installer.ps1` first builds a small Java runtime for the `.mny` import if needed (`tools\mny-export\build-bundle.ps1`). It then builds the app in release mode and writes the installer to `apps\money\src-tauri\target\release\bundle\nsis\Money Assistant_<version>_x64-setup.exe`. It installs for your user only, with no administrator rights, and adds a Start menu shortcut and a clean uninstall. The installer itself is in English or Croatian.
 
 The database is not part of the installation, so uninstalling or upgrading never touches it. To release a new version, bump `version` in `apps/money/src-tauri/tauri.conf.json`.
 
@@ -124,9 +121,9 @@ The database is not part of the installation, so uninstalling or upgrading never
 
 `.github/workflows/release.yml` builds the Windows installers and the macOS app on GitHub Actions, side by side (a Windows and a macOS runner). Each build makes the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`). A last job attaches the files to a **draft** release:
 
-- Windows: `MoneyAssistant_<version>_x64-setup.exe` (+ `.sig`) and the `.msi`;
-- macOS: `MoneyAssistant_<version>_aarch64.dmg` for the first install, and `MoneyAssistant_<version>_aarch64.app.tar.gz` (+ `.sig`) for updates;
-- `latest.json` with both platforms.
+- Windows: `MoneyAssistant_<version>_x64-setup.exe`, for the first install and for updates;
+- macOS: `MoneyAssistant_<version>_aarch64.dmg` for the first install, and `MoneyAssistant_<version>_aarch64.app.tar.gz` for updates;
+- `latest.json` with both platforms and the update signatures (so no `.sig` files are attached).
 
 The Windows build is required. If only the macOS build fails, the release goes out for Windows alone, with a warning on the run. To release:
 

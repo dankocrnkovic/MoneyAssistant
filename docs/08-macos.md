@@ -95,7 +95,7 @@ Kod se piše na Windowsu, a macOS runner u CI-ju je „Mac za razvoj”:
 Danas jedan posao `windows` gradi, slaže `latest.json` i stvara nacrt izdanja. Kad su platforme dvije, `latest.json` mora sadržavati obje, pa se izdanje sastavlja u **posebnom, zadnjem poslu**:
 
 ```
-windows  (windows-latest)  ─┐  upload-artifact: setup.exe(+.sig), .msi
+windows  (windows-latest)  ─┐  upload-artifact: setup.exe
                             ├─► release (ubuntu-latest): download-artifact,
 macos    (macos-latest)    ─┘     latest.json (windows-x86_64 + darwin-aarch64), gh release create --draft
             upload-artifact: .dmg, .app.tar.gz(+.sig)
