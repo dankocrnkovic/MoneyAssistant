@@ -23,6 +23,10 @@ pub async fn bill_ocr(db_path: String, path: String) -> Result<Option<String>, S
 /// deleted right after reading. None when this system has no OCR.
 #[tauri::command]
 pub async fn receipt_ocr(request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
+    // No OCR here: answer that before looking at the body, which Android's IPC does not send raw.
+    if !cfg!(windows) {
+        return Ok(None);
+    }
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("Slika se ne može otvoriti.".into());
     };

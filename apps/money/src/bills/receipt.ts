@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { parseFiscalQr, type FiscalQr } from "@money/core";
 import { pixels } from "./image.ts";
 import { readBarcodes } from "./zxing.ts";
+import { onAndroid } from "../db.ts";
 
 /**
  * Reads a photo of a fiscal receipt in the web view (docs/06-ai-racuni.md, phase A): zxing looks
@@ -15,9 +16,12 @@ export interface ReceiptPhoto {
   ocr: boolean;
 }
 
-/** The photo's text from the app's OCR; null without one. */
+/**
+ * The photo's text from the app's OCR; null without one. Android has none yet (ML Kit comes in
+ * phase 3 of docs/07-android.md), so the photo is not sent there at all.
+ */
 export async function receiptOcr(bytes: Uint8Array): Promise<string | null> {
-  if (!isTauri()) return null;
+  if (!isTauri() || onAndroid) return null;
   return invoke<string | null>("receipt_ocr", bytes);
 }
 
