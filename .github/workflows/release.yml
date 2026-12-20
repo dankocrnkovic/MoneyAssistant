@@ -26,7 +26,6 @@ name: Release
 on:
   push:
     tags: ['v*']
-    branches: ['macos']  # TEMPORARY: trial runs (no release) while testing; remove before merging
   workflow_dispatch:
     inputs:
       draft:
