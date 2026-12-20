@@ -1,5 +1,6 @@
 import { isValidDate, nextDue, type Cents, type Frequency, type IsoDate } from "@money/core";
 import type { Db, Statement } from "./driver.ts";
+import { recurringInstanceId } from "./sync.ts";
 
 export interface SplitInput {
   categoryId: string | null;
@@ -84,8 +85,13 @@ export async function saveTransaction(db: Db, t: TransactionInput): Promise<stri
   if (t.id && (await db.select("SELECT 1 FROM holding_txn WHERE cash_txn_id = ?", [t.id])).length) {
     throw new Error("Ova transakcija pripada portfelju; uredi je u Portfelju.");
   }
-  const id = t.id ?? newId();
   const rec = !existing && t.recurring ? t.recurring : null;
+  // A recurring instance gets the id every device derives for it (sync merges a double entry).
+  const derived = async (part: "txn" | "peer") => {
+    const x = await recurringInstanceId(rec!.id, rec!.instance, part);
+    return (await db.select("SELECT 1 FROM txn WHERE id = ?", [x])).length ? newId() : x;
+  };
+  const id = t.id ?? (rec ? await derived("txn") : newId());
 
   // Transfer peer: keep, create or remove.
   let peerId = existing?.transfer_peer_id ?? null;
@@ -97,7 +103,7 @@ export async function saveTransaction(db: Db, t: TransactionInput): Promise<stri
         params: [t.transferAccountId, t.date, -t.amount, payeeId, memo, number, t.accountId, id, peerId],
       });
     } else {
-      peerId = newId();
+      peerId = rec ? await derived("peer") : newId();
     }
   } else if (peerId) {
     stmts.push({ sql: "DELETE FROM txn WHERE id = ?", params: [peerId] });

@@ -32,6 +32,8 @@ export const entry: Record<string, string> = {
   "Dvoklik ili Enter za uređivanje · Del za brisanje · zadnji red za novu transakciju":
     "Double-click or Enter to edit · Del to delete · last row for a new transaction",
   "Traži primatelja, kategoriju, bilješku…": "Search payee, category, memo…",
+  "Nova transakcija": "New transaction",
+  "Uređivanje transakcije": "Edit transaction",
   "Ova transakcija pripada portfelju (kupnja, prodaja ili štednja) pa se uređuje na ekranu Portfelj.":
     "This transaction belongs to the portfolio (buy, sell or savings), so it is edited on the Portfolio screen.",
   "Otvori Portfelj": "Open Portfolio",

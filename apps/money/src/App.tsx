@@ -12,11 +12,15 @@ import { DeleteAccountDialog } from "./components/DeleteAccountDialog.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { MnyImport } from "./components/MnyImport.tsx";
 import { backupDatabase, loadSettings, rememberDb } from "./settings.ts";
+import { startAutoSync, syncFolder, syncNow } from "./sync.ts";
 import { starterCategories } from "./starter.ts";
 import { scanOnStartup } from "./bills/scan.ts";
 import { Bills } from "./views/Bills.tsx";
 import { getLang, LANGUAGES, setLang, t, tError } from "./i18n/index.ts";
 import { Sidebar, type View } from "./Sidebar.tsx";
+import { AccountsList, BottomNav, MoreMenu } from "./BottomNav.tsx";
+import { useNarrow } from "./narrow.ts";
+import { onHistoryView, pushView, startViews } from "./navHistory.ts";
 import { Register } from "./views/Register.tsx";
 import { Upcoming } from "./views/Upcoming.tsx";
 import { Budget } from "./views/Budget.tsx";
@@ -79,10 +83,19 @@ export default function App() {
   const [deletingAccount, setDeletingAccount] = useState<AccountSummary | null>(null);
   const [billsFound, setBillsFound] = useState<{ found: number; linked: number } | null>(null);
   const [newVersion, setNewVersion] = useState<string | null>(null);
+  // A phone-sized screen has a bottom navigation bar instead of the sidebar.
+  const narrow = useNarrow();
+  /** Opens a screen; Back returns to the one before (navHistory.ts). */
   const setView = useCallback((v: View) => {
     setViewState(v);
+    pushView(v);
     if (dbPath) lastView = { path: dbPath, view: v };
   }, [dbPath]);
+  // Back (or Forward) to a screen opened before.
+  useEffect(() => onHistoryView((v) => {
+    setViewState(v as View);
+    if (dbPath) lastView = { path: dbPath, view: v as View };
+  }), [dbPath]);
   useEffect(() => {
     if (db) portfolioValue(db).then((p) => setPortfolio(p.value), () => setPortfolio(null));
     if (db) countBillsToHandle(db).then(setBillsToHandle, () => setBillsToHandle(0));
@@ -124,7 +137,9 @@ export default function App() {
           setVersion((v) => v + 1);
           if (found) setBillsFound({ found, linked });
         });
-        setViewState(lastView?.path === dbPath ? lastView.view : { kind: "home" });
+        const first: View = lastView?.path === dbPath ? lastView.view : { kind: "home" };
+        setViewState(first);
+        startViews(first);
         // A newer version on GitHub (Settings: check on start); installed from Settings.
         if (inTauri && loadSettings().checkUpdates) {
           void checkForUpdateOnce().then((u) => alive && u && setNewVersion(u.version));
@@ -143,6 +158,10 @@ export default function App() {
     let cancelled = false;
     void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
       getCurrentWindow().onCloseRequested(async () => {
+        // Changes not yet in the sync folder go there now (at most a few seconds).
+        if (syncFolder(dbPath)) {
+          await Promise.race([syncNow(db, dbPath), new Promise((r) => setTimeout(r, 5000))]).catch(() => {});
+        }
         const s = loadSettings();
         if (s.backupOnClose && s.backupDir) await backupDatabase(db, dbPath, s.backupDir, s.backupKeep);
       })).then((u) => {
@@ -162,6 +181,13 @@ export default function App() {
     listAccounts(db).then(setAccounts, (e) => setError(String(e)));
   }, [db]);
 
+  // Sync with the other devices (Settings: sync folder); their changes reload the screens.
+  const [syncKey, setSyncKey] = useState(0);
+  useEffect(() => {
+    if (!db || !dbPath || !syncFolder(dbPath)) return;
+    return startAutoSync(db, dbPath, onChanged);
+  }, [db, dbPath, onChanged, syncKey]);
+
   const switchDb = useCallback((path: string) => {
     storeDbPath(path);
     lastView = null;
@@ -177,9 +203,16 @@ export default function App() {
   const account = view.kind === "account" ? accounts.find((a) => a.id === view.id) : undefined;
   return (
     <div className="shell">
-      <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} view={view} onSelect={setView} dbPath={dbPath}
-        onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
+      {!narrow && (
+        <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} view={view} onSelect={setView} dbPath={dbPath}
+          onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
+      )}
       <main className="main">
+        {view.kind === "accounts" && (
+          <AccountsList accounts={accounts} portfolioValue={portfolio} onSelect={setView}
+            onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
+        )}
+        {view.kind === "more" && <MoreMenu billsToHandle={billsToHandle} dbPath={dbPath} onSelect={setView} />}
         {view.kind === "account" && account && (
           <Register db={db} account={account} accounts={accounts} version={version} onChanged={onChanged}
             onOpenPortfolio={() => setView({ kind: "portfolio" })} />
@@ -193,7 +226,9 @@ export default function App() {
         {view.kind === "portfolio" && <Portfolio db={db} version={version} accounts={accounts} onChanged={onChanged} />}
         {view.kind === "cashflow" && <CashFlow db={db} version={version} accounts={accounts} onChanged={onChanged} />}
         {view.kind === "budget" && <Budget db={db} version={version} onChanged={onChanged} />}
-        {view.kind === "settings" && <Settings db={db} dbPath={dbPath} onSwitchDb={switchDb} />}
+        {view.kind === "settings" && (
+          <Settings db={db} dbPath={dbPath} onSwitchDb={switchDb} onSyncChanged={() => setSyncKey((k) => k + 1)} />
+        )}
         {view.kind === "categories" && (
           <Categories db={db} version={version} onChanged={onChanged} onAnalyze={(id) => setView({ kind: "analytics", categoryId: id, nonce: Date.now() })} />
         )}
@@ -205,9 +240,10 @@ export default function App() {
           ? <Analytics db={db} version={version} key={view.nonce} initialSelection={{ type: "payee", ...view.payee }} />
           : <AnalyticsFor db={db} version={version} categoryId={view.categoryId} key={view.nonce} />)}
       </main>
+      {narrow && <BottomNav view={view} billsToHandle={billsToHandle} onSelect={setView} />}
       {deletingAccount && (
         <DeleteAccountDialog db={db} account={deletingAccount} onClose={() => setDeletingAccount(null)} onDeleted={() => {
-          if (view.kind === "account" && view.id === deletingAccount.id) setView({ kind: "home" });
+          if (view.kind === "account" && view.id === deletingAccount.id) setView(narrow ? { kind: "accounts" } : { kind: "home" });
           setDeletingAccount(null);
           onChanged();
         }} />

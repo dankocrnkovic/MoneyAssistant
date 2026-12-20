@@ -19,6 +19,7 @@ const PATHS = {
   bills: "M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM4.5 6.5 12 12l7.5-5.5",
   collapse: "M15 6l-6 6 6 6",
   expand: "M9 6l6 6-6 6",
+  menu: "M4 6h16M4 12h16M4 18h16",
 } as const;
 
 export type IconName = keyof typeof PATHS;

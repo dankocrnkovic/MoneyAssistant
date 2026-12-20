@@ -3,10 +3,13 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 /**
  * The settings that must survive the web view's local storage starting over empty (WebView2 does
  * that with a damaged or locked store): which database is open, backups and updates, Gmail
- * labels, language. A copy is kept in a file of the desktop app (src-tauri/src/prefs.rs).
+ * labels, language, the sync folder and this installation's device id. A copy is kept in a file
+ * of the desktop app (src-tauri/src/prefs.rs).
  * Screen preferences (sidebar, cash flow ranges) are not worth it and stay in local storage only.
  */
-export const DURABLE_KEYS = ["money.dbPath", "money.settings", "money.gmail", "money.lang"] as const;
+export const DURABLE_KEYS = [
+  "money.dbPath", "money.settings", "money.gmail", "money.lang", "money.sync", "money.deviceId",
+] as const;
 
 /**
  * Before the app starts: puts back each durable setting that local storage lost from the file.

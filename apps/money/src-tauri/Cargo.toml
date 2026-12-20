@@ -1,6 +1,6 @@
 [package]
 name = "money"
-version = "0.1.4"
+version = "0.1.5"
 description = "Money Assistant: personal finances"
 authors = []
 edition = "2024"

@@ -6,6 +6,7 @@ mod mny;
 mod ocr;
 mod prefs;
 mod quotes;
+mod sync;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -36,6 +37,14 @@ pub fn run() {
             prefs::prefs_load,
             prefs::prefs_save,
             links::open_project_page,
+            sync::sync_list,
+            sync::sync_read_text,
+            sync::sync_write_text,
+            sync::sync_remove,
+            sync::sync_put_file,
+            sync::sync_get_file,
+            sync::sync_temp_path,
+            sync::sync_device_name,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
