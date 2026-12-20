@@ -45,7 +45,7 @@ export async function readBillImage(bytes: Uint8Array, ocr?: () => Promise<strin
 }
 
 /** The photo's pixels, longest side at most `max`, turned by `angle` degrees (on white). */
-function pixels(bitmap: ImageBitmap, max: number, angle: number): ImageData {
+export function pixels(bitmap: ImageBitmap, max: number, angle: number): ImageData {
   const { width, height } = fitSize(bitmap.width, bitmap.height, max);
   const rad = (angle * Math.PI) / 180;
   const [cos, sin] = [Math.abs(Math.cos(rad)), Math.abs(Math.sin(rad))];

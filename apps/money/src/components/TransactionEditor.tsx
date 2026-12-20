@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { addDays, formatDate, formatMoney, parseHrDate, type IsoDate } from "@money/core";
+import { addDays, adjustSplits, formatDate, formatMoney, parseHrDate, type IsoDate } from "@money/core";
 import {
   lastForPayee,
   saveTransaction,
@@ -101,17 +101,28 @@ export function TransactionEditor(props: Props) {
   const onPayeePick = async (o: ComboOption) => {
     setPayeeText(o.label);
     setPayeeId(o.id);
-    // Money-style autofill: for a new transaction with nothing entered yet, copy the last one.
-    if (initial || pick || outText || inText || splits.length) return;
+    // Money-style autofill from the payee's last transaction, for a new one without a category
+    // yet: with no amount entered, the whole transaction; with one (typed, or read from a
+    // receipt), only its category, a split taking the new amount on its largest line.
+    if (initial?.id || initial?.recurring || pick || splits.length) return;
     const last = await lastForPayee(db, o.id, accountId);
     if (!last) return;
     const p: CategoryPick = last.transferAccountId && last.transferAccountId !== accountId
       ? { kind: "xfer", accountId: last.transferAccountId }
       : last.categoryId ? { kind: "cat", id: last.categoryId } : null;
-    setPick(p);
-    setCatText(pickLabel(p));
-    setSplits(last.splits);
-    applyAmount(last.amount);
+    const amount = signedAmount();
+    if (amount === null) {
+      setPick(p);
+      setCatText(pickLabel(p));
+      setSplits(last.splits);
+      applyAmount(last.amount);
+    } else {
+      const lines = last.splits.length && !Number.isNaN(amount) ? adjustSplits(last.splits, amount) : null;
+      if (last.splits.length && !lines?.length) return;
+      setPick(lines ? null : p);
+      setCatText(lines ? "" : pickLabel(p));
+      setSplits(lines ?? []);
+    }
     if (!memo) setMemo(last.memo ?? "");
   };
 

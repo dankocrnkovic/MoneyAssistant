@@ -18,6 +18,32 @@ pub async fn bill_ocr(db_path: String, path: String) -> Result<Option<String>, S
         .map_err(|e| e.to_string())?
 }
 
+/// The text of a receipt photo the web view picked (docs/06-ai-racuni.md): its bytes are the raw
+/// request body, so no path leaves the web view. They pass through a temporary file that is
+/// deleted right after reading. None when this system has no OCR.
+#[tauri::command]
+pub async fn receipt_ocr(request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Slika se ne može otvoriti.".into());
+    };
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let file = std::env::temp_dir().join(format!("money-receipt-{}-{nanos}.img", std::process::id()));
+        struct Remove<'a>(&'a std::path::Path);
+        impl Drop for Remove<'_> {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(self.0);
+            }
+        }
+        std::fs::write(&file, &bytes).map_err(|e| e.to_string())?;
+        let _remove = Remove(&file);
+        recognize(&file)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(windows)]
 fn recognize(file: &std::path::Path) -> Result<Option<String>, String> {
     use windows::core::HSTRING;

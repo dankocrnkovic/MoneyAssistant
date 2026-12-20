@@ -1,0 +1,15 @@
+/* New expense, typed in or read from a receipt photo (AddExpenseDialog.tsx). */
+.expense-photo-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.expense-source { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.expense-source .btn { display: inline-flex; align-items: center; gap: 6px; }
+.expense-notes { margin: 0 0 14px; padding: 8px 12px 8px 28px; border-radius: 6px; background: var(--bg);
+  border: 1px solid var(--border); font-size: 12.5px; line-height: 1.5; }
+.expense-notes li.warn { color: var(--warn); }
+.expense-account { margin-bottom: 9px; }
+.expense-photo { position: sticky; top: 0; }
+.expense-photo img { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
+@media (max-width: 900px) {
+  .expense-photo-layout { grid-template-columns: minmax(0, 1fr); }
+  .expense-photo { position: static; }
+  .expense-photo img { max-height: 40vh; }
+}

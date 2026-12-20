@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { addDays, addMonths, formatMoney, todayIso, type IsoDate } from "@money/core";
 import {
   analyticsBreakdown,
@@ -21,12 +21,16 @@ import { BalanceChart, type DayEvent } from "../charts/BalanceChart.tsx";
 import { PortfolioValueChart } from "../charts/PortfolioValueChart.tsx";
 import type { View } from "../Sidebar.tsx";
 import { getLang, t, tError, textLocale, tn, tx } from "../i18n/index.ts";
+import { AddExpenseDialog } from "../components/AddExpenseDialog.tsx";
+import { Icon } from "../components/Icon.tsx";
 
 interface Props {
   db: Db;
   version: number;
   accounts: AccountSummary[];
   onNavigate: (v: View) => void;
+  /** After a transaction was added here (refreshes every screen). */
+  onChanged: () => void;
 }
 
 const MONTHS_SHORT_HR = ["sij", "velj", "ožu", "tra", "svi", "lip", "srp", "kol", "ruj", "lis", "stu", "pro"];
@@ -82,7 +86,8 @@ async function loadHome(db: Db, today: IsoDate, dayAccounts: string[]) {
 }
 
 /** Start page: the state of the money at a glance, with links into every screen. */
-export function Home({ db, version, accounts, onNavigate }: Props) {
+export function Home({ db, version, accounts, onNavigate, onChanged }: Props) {
+  const [adding, setAdding] = useState(false);
   const today = todayIso();
   const open = accounts.filter((a) => !a.closed);
   const day = open.filter((a) => a.type !== "investment");
@@ -95,10 +100,15 @@ export function Home({ db, version, accounts, onNavigate }: Props) {
 
   return (
     <section className="view">
-      <header className="view-header">
-        <div>
-          <h1>{greeting()}</h1>
-          <div className="sub">{longDate(new Date(`${today}T12:00:00`))}</div>
+      <header className="view-header home-header">
+        <div className="home-title">
+          <div>
+            <h1>{greeting()}</h1>
+            <div className="sub">{longDate(new Date(`${today}T12:00:00`))}</div>
+          </div>
+          <button className="btn home-add" onClick={() => setAdding(true)} title={t("Novi trošak, upisan ili s fotografije računa")}>
+            <Icon name="plus" size={15} /> {t("Dodaj trošak")}
+          </button>
         </div>
         <div className="balance-box">
           <span className="label">{t("Ukupno na računima")}</span>
@@ -112,6 +122,10 @@ export function Home({ db, version, accounts, onNavigate }: Props) {
       <div className="scroll">
         {data && <HomeBody db={db} version={version} data={data} today={today} month={month} monthIdx={monthIdx} accounts={open} onNavigate={onNavigate} />}
       </div>
+      {adding && (
+        <AddExpenseDialog db={db} accounts={accounts} onClose={() => setAdding(false)}
+          onSaved={() => { setAdding(false); onChanged(); }} />
+      )}
     </section>
   );
 }
