@@ -6,7 +6,8 @@ import { savePrefs } from "./prefs.ts";
 /**
  * Gmail for bills (docs/05-pametni-racuni.md): thin wrappers over the Rust commands in
  * src-tauri/src/gmail.rs. Sign-in happens in the system browser; the token stays in the
- * Windows Credential Manager and never comes here. Only available in the desktop app.
+ * system credential store (Windows Credential Manager, macOS Keychain) and never comes here.
+ * Only available in the desktop app.
  * Error messages from Rust are Croatian.
  */
 
@@ -121,8 +122,8 @@ export async function billPdf(dbPath: string, path: string): Promise<Uint8Array>
 }
 
 /**
- * Text of a saved bill photo by the OCR built into Windows (src-tauri/src/ocr.rs), lines joined
- * with "\n"; null where the system has none.
+ * Text of a saved bill photo by the OCR built into Windows or macOS (src-tauri/src/ocr.rs),
+ * lines joined with "\n"; null where the system has none.
  */
 export function billOcr(dbPath: string, path: string): Promise<string | null> {
   return invoke<string | null>("bill_ocr", { dbPath, path });

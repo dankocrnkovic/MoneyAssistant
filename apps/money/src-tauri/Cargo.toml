@@ -53,6 +53,26 @@ windows = { version = "0.62", features = [
   "Win32_System_Com",
 ] }
 
+# The same on macOS with Vision (src/ocr.rs, docs/08-macos.md); same objc2 as Tauri.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSString"] }
+objc2-image-io = { version = "0.3", default-features = false, features = ["std", "CGImageProperties"] }
+objc2-vision = { version = "0.3", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "objc2-image-io",
+  "VNObservation",
+  "VNRecognizeTextRequest",
+  "VNRequest",
+  "VNRequestHandler",
+  "VNTypes",
+] }
+
+# Developer tools (Safari > Develop) in a test build: tauri build --features devtools.
+[features]
+devtools = ["tauri/devtools"]
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

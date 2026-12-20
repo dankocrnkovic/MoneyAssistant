@@ -23,9 +23,33 @@ export function fitSize(width: number, height: number, max: number): { width: nu
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
+/**
+ * The photo decoded upright, as the camera meant it (EXIF orientation). WebView2 takes
+ * `imageOrientation: "from-image"`; a WebKit (macOS) that rejects the option decodes through an
+ * <img>, which applies the orientation itself.
+ */
+export async function decodeImage(bytes: Uint8Array): Promise<ImageBitmap> {
+  const blob = new Blob([bytes.slice()]);
+  try {
+    return await createImageBitmap(blob, { imageOrientation: "from-image" });
+  } catch (e) {
+    if (typeof Image === "undefined") throw e;
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return await createImageBitmap(img);
+    } catch {
+      throw e;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+}
+
 export async function readBillImage(bytes: Uint8Array, ocr?: () => Promise<string | null>): Promise<BillPdf> {
-  // Upright as the camera meant it (EXIF orientation).
-  const bitmap = await createImageBitmap(new Blob([bytes.slice()]), { imageOrientation: "from-image" });
+  const bitmap = await decodeImage(bytes);
   let slips: string[];
   try {
     const image = pixels(bitmap, MAX_SIDE, 0);
