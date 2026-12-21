@@ -64,6 +64,9 @@ export const shell: Record<string, string> = {
   "Nastavi": "Continue",
   "Uvoz je gotov, ali {n} od {total} provjera ne odgovara Money-u.": "The import is done, but {n} of {total} checks do not match Money.",
   "Uvoz je gotov. Provjera prošla: {n} usporedbi s podacima iz Money-a.": "The import is done. Verified: {n} comparisons with Money's own figures.",
+  "Neke ponavljajuće stavke imaju raspored koji uvoz još ne poznaje.": "Some recurring items have a schedule the import does not know yet.",
+  "Uvezene su kao završene i ne pojavljuju se u Nadolazećem. Ako ih još trebaš, dodaj ih ponovno kao nove ponavljajuće stavke.": "They came in as finished and do not show in Upcoming. If you still need them, add them again as new recurring items.",
+  "Money kod {code}": "Money code {code}",
   "Računi {accounts} · transakcije {transactions} · ponavljajuće stavke {recurring} · stavke portfelja {holdings}":
     "Accounts {accounts} · transactions {transactions} · recurring items {recurring} · portfolio holdings {holdings}",
   "Otvori uvezenu bazu": "Open the imported database",

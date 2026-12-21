@@ -26,7 +26,7 @@ BILL (serija, hbillHead)                 TRN (frq <> -1)  = predložak transakci
 | Polje | Značenje |
 |---|---|
 | `dt` | datum prve pojave |
-| `frq` | 0 = jednom, 2 = tjedno, 3 = mjesečno, 5 = godišnje (1 i 4 se ne pojavljuju, vjerojatno dnevno / dvaput mjesečno) |
+| `frq` | 0 = jednom, 2 = tjedno, 3 = mjesečno, 5 = godišnje (1 i 4 se ne pojavljuju, vjerojatno dnevno / dvaput mjesečno; uvoz stavku s nepoznatim kodom uveze kao završenu i javi je) |
 | `cFrqInst` | množitelj (2 + godišnje = svake 2 godine; 3 + mjesečno = kvartalno…) |
 | `dtMax` | zadnji datum; `2200-12-31` = bez kraja |
 | `cInstMax` | ukupan broj pojava; `-1` = neograničeno |
