@@ -4,6 +4,7 @@ import type { Db, SqlValue } from "@money/db";
 import { importMoney, type ImportStats } from "@money/import-mny";
 import { verifyImport, type VerifyResult } from "@money/import-mny/verify";
 import { openDb } from "../db.ts";
+import { Amount } from "../format.tsx";
 import { t, tError } from "../i18n/index.ts";
 
 type Step = "idle" | "pick" | "export" | "convert" | "verify" | "done" | "error";
@@ -169,6 +170,19 @@ export function MnyImport({ onOpen, onCancel }: { onOpen: (dbPath: string) => vo
               <ul className="mny-errors">{result.verify.errors.slice(0, 8).map((e) => <li key={e}>{e}</li>)}</ul>
             )}
           </div>
+          {result.stats.unknownSchedules.length > 0 && (
+            <div className="mny-result warn">
+              <b>{t("Neke ponavljajuće stavke imaju raspored koji uvoz još ne poznaje.")}</b>
+              <span className="muted">
+                {t("Uvezene su kao završene i ne pojavljuju se u Nadolazećem. Ako ih još trebaš, dodaj ih ponovno kao nove ponavljajuće stavke.")}
+              </span>
+              <ul className="mny-errors">
+                {result.stats.unknownSchedules.map((u, i) => (
+                  <li key={i}>{u.name || t("(bez primatelja)")} · <Amount cents={u.amount} /> · {t("Money kod {code}", { code: u.code })}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="modal-actions">
             <button className="btn primary" autoFocus onClick={() => onOpen(target)}>{t("Otvori uvezenu bazu")}</button>
           </div>

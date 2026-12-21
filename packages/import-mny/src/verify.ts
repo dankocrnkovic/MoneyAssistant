@@ -44,7 +44,9 @@ export async function verifyImport(raw: Db, app: Db): Promise<VerifyResult> {
   // Upcoming recurring items
   const recLegacy = await legacy("recurring");
   const expectedDue = new Map((await raw.select<{ series: number; next_due: string }>(
-    "SELECT series, next_due FROM v_bill_series WHERE active = 1")).map((r) => [r.series, r.next_due]));
+    // Items with a schedule the importer does not know come in as finished (see ImportStats.unknownSchedules).
+    `SELECT series, next_due FROM v_bill_series
+     WHERE active = 1 AND frequency IN ('once', 'daily', 'weekly', 'monthly', 'yearly')`)).map((r) => [r.series, r.next_due]));
   const upcoming = await listUpcoming(app);
   checks++;
   if (upcoming.length !== expectedDue.size) errors.push(`Aktivnih ponavljajućih: očekivano ${expectedDue.size}, dobiveno ${upcoming.length}`);

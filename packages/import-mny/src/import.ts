@@ -33,6 +33,17 @@ export interface ImportStats {
   budgets: number;
   budgetItems: number;
   securities: number;
+  /** Recurring items whose Money schedule the importer does not know; imported as finished. */
+  unknownSchedules: UnknownSchedule[];
+}
+
+export interface UnknownSchedule {
+  /** Payee, or the account when the item has no payee. */
+  name: string;
+  /** Amount in cents. */
+  amount: number;
+  /** Money's BILL.frq code. */
+  code: number;
 }
 
 function guid(sguid: unknown): string {
@@ -110,6 +121,7 @@ export async function importMoney(raw: Db, target: Db): Promise<ImportStats> {
     // ---------- recurring series (needed before transactions reference them) ----------
     const rec = new Map<number, string>();
     let recurringActive = 0;
+    const unknownSchedules: UnknownSchedule[] = [];
     const heads = await q(`SELECT b.*, (SELECT count(*) FROM TRN t WHERE t.frq = -1 AND t.hbillHead = b.hbill
                                    AND (t.grftt & ${GRFTT_SPLIT_LINE}) = 0) AS posted
                        FROM BILL b WHERE b.hbill = b.hbillHead`);
@@ -121,12 +133,20 @@ export async function importMoney(raw: Db, target: Db): Promise<ImportStats> {
       // instance; total count and end date from the head row. See docs/03.
       const [seg] = await q(`SELECT * FROM BILL WHERE hbillHead = ${h.hbill} AND iinst <= ${h.iinstNextUnpaid}
                        ORDER BY iinst DESC LIMIT 1`);
-      const frequency = FREQUENCY[seg.frq as number];
-      if (!frequency) throw new Error(`Unknown BILL.frq ${seg.frq} in series ${h.hbill}`);
-      let nextInstance = h.iinstNextUnpaid as number;
-      if (frequency === "once" && (h.posted as number) > 0) nextInstance = Math.max(nextInstance, (seg.iinst as number) + 1);
       const tpl = templates.get(seg.lHtrn as number);
       if (!tpl) throw new Error(`Missing template TRN ${seg.lHtrn} for series ${h.hbill}`);
+      // An unknown schedule (frq 4 is probably "twice a month", never seen in a test file) must not
+      // stop the whole import: the item comes in as a finished one-off and the user is told.
+      const known = FREQUENCY[seg.frq as number];
+      if (!known) {
+        const [named] = await q(`SELECT coalesce((SELECT szFull FROM PAY WHERE hpay = ${num(tpl.lHpay)}),
+                                         (SELECT szFull FROM ACCT WHERE hacct = ${num(tpl.hacct)})) AS name`);
+        unknownSchedules.push({ name: String(named?.name ?? ""), amount: toCents(num(tpl.amt)), code: num(seg.frq) });
+      }
+      const frequency = known ?? "once";
+      let nextInstance = h.iinstNextUnpaid as number;
+      if (!known) nextInstance = Math.max(nextInstance, (seg.iinst as number) + 1);
+      if (frequency === "once" && (h.posted as number) > 0) nextInstance = Math.max(nextInstance, (seg.iinst as number) + 1);
       const endDate = String(h.dtMax).startsWith("2200") ? null : day(h.dtMax);
       const maxCount = (h.cInstMax as number) === -1 ? null : (h.cInstMax as number);
       const rule = {
@@ -252,7 +272,7 @@ export async function importMoney(raw: Db, target: Db): Promise<ImportStats> {
       holdings,
       accounts: accounts.length, categories: cats.length, payees: pay.size, transactions, splitLines,
       transfers, recurring: heads.length, recurringActive, budgets: budgets.length, budgetItems,
-      securities: secs.length,
+      securities: secs.length, unknownSchedules,
     };
   }
 }
