@@ -14,6 +14,8 @@ export interface ReceiptPhoto {
   text: string;
   /** False when this system has no OCR (the browser in development, Linux). */
   ocr: boolean;
+  /** The OCR gave an error; the QR code was read. */
+  ocrFailed: boolean;
 }
 
 /**
@@ -36,9 +38,20 @@ function toBase64(bytes: Uint8Array): Promise<string> {
   });
 }
 
-export async function readReceiptPhoto(bytes: Uint8Array, ocr = receiptOcr): Promise<ReceiptPhoto> {
-  const [qr, text] = await Promise.all([fiscalQr(bytes), ocr(bytes)]);
-  return { qr, text: text ?? "", ocr: text !== null };
+/**
+ * The QR code and the text, each read on its own: when one fails, the other still fills the form
+ * (a HEIC photo from the gallery opens in ML Kit but not in the web view). Fails only when
+ * nothing could be read because of an error.
+ */
+export async function readReceiptPhoto(bytes: Uint8Array, ocr = receiptOcr, readQr = fiscalQr): Promise<ReceiptPhoto> {
+  const [qr, text] = await Promise.allSettled([readQr(bytes), ocr(bytes)]);
+  const found = qr.status === "fulfilled" ? qr.value : null;
+  if (text.status === "rejected") {
+    if (!found) throw text.reason;
+    return { qr: found, text: "", ocr: true, ocrFailed: true };
+  }
+  if (qr.status === "rejected" && !text.value?.trim()) throw qr.reason;
+  return { qr: found, text: text.value ?? "", ocr: text.value !== null, ocrFailed: false };
 }
 
 /** The fiscal QR in the photo: first at a size zxing reads quickly, then at full detail. */
