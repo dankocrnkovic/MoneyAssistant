@@ -34,3 +34,6 @@
 -dontwarn com.nimbusds.**
 -keep class hr.money.app.OcrPlugin { *; }
 -keep class hr.money.app.OcrArgs { *; }
+# ML Kit creates its registrars by reflection. Its own rule keeps the classes but not their
+# constructors, which AGP 9 (R8 strict keep rules) then removes: every photo fails, in release only.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }

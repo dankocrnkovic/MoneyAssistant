@@ -4,7 +4,7 @@ Datum: 2026-12-20. Status: istraživanje (faza 3), ništa nije implementirano. O
 
 ## Ukratko
 
-- **Funkcija:** na Početnoj, uz pozdrav, gumb **„Dodaj trošak”** otvara obrazac za unos troška na račun (Account). U obrascu je gumb **„Slikaj ili otvori iz datoteke”**. Prepoznavanje popuni obrazac, a korisnik ga ispravi i potvrdi. Uz to se predlažu **split po kategorijama** i **novi primatelj** ako ne postoji. Računi s HUB3 uplatnicom (režije) nisu dio ove funkcije, njih pokriva Gmail tok iz dokumenta 05.
+- **Funkcija:** na Početnoj, uz pozdrav, gumb **„Dodaj trošak”** otvara obrazac za unos troška na račun (Account). U obrascu su na mobitelu gumbi **„Slikaj račun”** (kamera) i **„Odaberi sliku”** (galerija ili datoteka), a na računalu **„Otvori sliku računa”**. Prepoznavanje popuni obrazac, a korisnik ga ispravi i potvrdi. Uz to se predlažu **split po kategorijama** i **novi primatelj** ako ne postoji. Računi s HUB3 uplatnicom (režije) nisu dio ove funkcije, njih pokriva Gmail tok iz dokumenta 05.
 - **Najvjerojatniji „model koji radi na mobitelu bez problema”** koji je spomenuo kolega je Googleov **Gemma** (danas **Gemma 4 E2B / E4B**, prije Gemma 3n) koji se vrti preko **LiteRT-LM** (bivši MediaPipe LLM Inference), ili **Gemini Nano** ugrađen u Pixel/Samsung telefone. Oba se mogu odmah isprobati: Gemma u besplatnoj aplikaciji [Google AI Edge Gallery](https://play.google.com/store/apps/details?id=com.google.ai.edge.gallery), a Gemini Nano samo na podržanim telefonima.
 - **Preporuka:** prvo fiskalni QR bez AI-ja, zatim **OCR + pravila**, pa **Gemma 4 E2B** na uređaju za trgovca i stavke. Kategorije se prvo uzimaju iz povijesti, a model služi samo za nove stavke. **Gemini Nano** je opcionalno brži put na telefonima koji ga imaju. **Oblak** (Claude/Gemini) samo uz izričit pristanak, kao zadnja rezerva.
 - Nijedan izvor ne navodi izmjerenu kvalitetu na **hrvatskim** računima. To treba izmjeriti na vlastitom uzorku (vidi Otvorena pitanja).
@@ -16,7 +16,7 @@ Datum: 2026-12-20. Status: istraživanje (faza 3), ništa nije implementirano. O
 ```
 Početna ── [Dodaj trošak] ──► obrazac (TransactionEditor, layout "form") + odabir računa (Account)
                                  │
-                                 └─ [Slikaj ili otvori iz datoteke]
+                                 └─ [Slikaj račun] ili [Odaberi sliku] / [Otvori sliku računa]
                                        Android: kamera ili galerija · Windows: datoteka (JPG/PNG/PDF)
                                        │
                                        ▼
