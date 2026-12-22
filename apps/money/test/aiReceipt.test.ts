@@ -13,7 +13,7 @@ const photo = (over: Partial<ReceiptPhoto> = {}) => ({ qr: null, text: "TRGOVINA
 const local = (over: Partial<ReceiptPhoto> = {}) => async () => photo(over);
 const reply = (over: Record<string, unknown> = {}) => JSON.stringify({
   is_receipt: true, merchant: "Primjer", oib: null, payee: "p1", date: "2026-12-21", time: null, receipt_number: null, payment: null, total: 10,
-  items: [{ name: "Kruh", amount: 4, category: "c1" }, { name: "Sapun", amount: 6, category: "c2" }], ...over,
+  items: [{ name: "Kruh", amount: 4, category: "c1" }, { name: "Sapun", amount: 6, category: "c2" }], note: "kruh i sapun", ...over,
 });
 /** The AI with a made-up provider answer. */
 const ai = (answer: () => Promise<string>) => () => askAi("openai", bytes, categories, [{ id: "shop", name: "Primjer" }], answer, async () => "QUJD");
@@ -31,7 +31,7 @@ describe("readReceiptWithAi", () => {
     const [provider, question, image] = ask.mock.calls[0];
     expect([provider, image]).toEqual(["openai", "QUJD"]);
     expect(question.text).toContain("c2 Dom");
-    expect(r.ai?.receipt.payeeId).toBe("shop");
+    expect(r.ai?.receipt).toMatchObject({ payeeId: "shop", note: "kruh i sapun" });
     expect(r.ai?.lines.lines.map((l) => [l.categoryId, l.amount])).toEqual([["home", 600], ["food", 400]]);
     expect(r.ai).toMatchObject({ localTotal: null, localDate: null });
   });

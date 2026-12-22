@@ -30,11 +30,13 @@ export interface ReceiptSuggestion {
 /** Account types an everyday expense is paid from. */
 const SPENDING_TYPES = ["bank", "cash", "credit", "other"];
 
-/** What an AI model chose for a receipt (docs/10-ai-api.md): the payee, and the lines by category. */
+/** What an AI model chose for a receipt (docs/10-ai-api.md): the payee, the lines by category and a note. */
 export interface AiChoice {
   payeeId: string | null;
   /** Positive amounts that add up to the receipt's total; empty when it knew no category. */
   lines: readonly ReceiptLine[];
+  /** What was bought, in a few words; first in the memo. */
+  note?: string | null;
 }
 
 /** Most payees offered to the AI. */
@@ -149,7 +151,7 @@ export async function suggestReceiptExpense(
     if (d) duplicate = d;
   }
 
-  const memo = [r.time, r.receiptNumber ? `račun ${r.receiptNumber}` : null].filter(Boolean).join(" · ") || null;
+  const memo = [opts.ai?.note, r.time, r.receiptNumber ? `račun ${r.receiptNumber}` : null].filter(Boolean).join(" · ") || null;
   return {
     input: {
       accountId, date, amount,

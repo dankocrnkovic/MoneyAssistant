@@ -39,7 +39,7 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 
 You check the form and save. Nothing is sent anywhere; by default there is no AI and no cloud service involved.
 
-**With AI, if you want it.** *Settings → AI receipt reading* sends the photo to OpenAI (model `gpt-6-luna`) with your own API key. It reads every item, picks a category for each and splits the expense when there is more than one. The QR code still decides the amount and the date, the split always adds up to the total, and you still confirm the form. Without a connection, credit or a valid key, the receipt is read on your device as usual and the form says why.
+**With AI, if you want it.** *Settings → AI receipt reading* sends the photo to OpenAI (model `gpt-6-luna`) with your own API key. It reads every item, picks a category for each and splits the expense when there is more than one. It also suggests a short note of what was bought. The QR code still decides the amount and the date, the split always adds up to the total, and you still confirm the form. Without a connection, credit or a valid key, the receipt is read on your device as usual and the form says why.
 
 1. Create a key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys). The account needs prepaid API credit; a ChatGPT subscription does not include it. A receipt costs about 0.001 USD (an estimate).
 2. In *Settings → AI receipt reading*, paste the key and click *Save key*. It goes to the system's secure store and is checked with a short test question.

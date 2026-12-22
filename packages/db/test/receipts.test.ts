@@ -107,6 +107,14 @@ describe("suggestReceiptExpense with an AI's choice", () => {
     expect(s.input).toMatchObject({ categoryId: "home", splits: [] });
   });
 
+  it("puts the AI's note before the time and the receipt number in the memo", async () => {
+    const memo = async (note: string | null, r = receipt({ time: "14:32", receiptNumber: "12/PJ1/3" })) =>
+      (await suggestReceiptExpense(db, r, { ...at, ai: { payeeId: null, lines: [], note } })).input.memo;
+    expect(await memo("kava i kroasan")).toBe("kava i kroasan · 14:32 · račun 12/PJ1/3");
+    expect(await memo(null)).toBe("14:32 · račun 12/PJ1/3");
+    expect(await memo("kava", receipt({ time: null, receiptNumber: null }))).toBe("kava");
+  });
+
   it("falls back to the payee's history and to the name on the receipt", async () => {
     const s = await suggestReceiptExpense(db, receipt({ headerLines: ["Konzum"], merchant: "Konzum" }), { ...at, ai: { payeeId: "gone", lines: [] } });
     expect(s.payee).toMatchObject({ name: "Konzum", via: "name" });

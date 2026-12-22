@@ -157,7 +157,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
       const reading = await readReceiptWithAi(bytes, aiOn ? ask : null);
       const { photo, fields, ai } = reading;
       const s = await suggestReceiptExpense(db, fields, {
-        accountId, today: todayIso(), ai: ai && { payeeId: ai.receipt.payeeId, lines: ai.lines.lines },
+        accountId, today: todayIso(), ai: ai && { payeeId: ai.receipt.payeeId, lines: ai.lines.lines, note: ai.receipt.note },
       });
       setDraft(s.input);
       setReceipt(fields);
