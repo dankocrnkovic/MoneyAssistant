@@ -23,6 +23,8 @@
 -keep class hr.money.app.ApkInstallPlugin { *; }
 -keep class hr.money.app.InstallArgs { *; }
 -keep class hr.money.app.MsalPlugin { *; }
+-keep class hr.money.app.SecretsPlugin { *; }
+-keep class hr.money.app.SecretArgs { *; }
 # MSAL and its dependencies (reflection, Gson models).
 -keep class com.microsoft.identity.** { *; }
 -dontwarn com.microsoft.identity.**

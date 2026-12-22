@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import process from "node:process";
 import { devDbServer } from "./dev/dbServer.ts";
 import { devFetchProxy } from "./dev/fetchProxy.ts";
+import { fakeAi } from "./dev/fakeAi.ts";
 
 const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
@@ -16,7 +17,7 @@ export default defineConfig(({ mode }) => {
 const devDbPath = resolve(import.meta.dirname,
   mode === "test" ? "../../data/money-test.db" : mode === "demo" ? "../../data/demo.db" : "../../data/money.db");
 return {
-  plugins: [react(), devDbServer(devDbPath), devFetchProxy()],
+  plugins: [react(), devDbServer(devDbPath), devFetchProxy(), fakeAi()],
   define: {
     __DEV_DB_PATH__: JSON.stringify(devDbPath),
   },

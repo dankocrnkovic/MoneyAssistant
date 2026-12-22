@@ -7,6 +7,7 @@ import { MnyImport } from "../components/MnyImport.tsx";
 import { GmailSettings } from "../components/GmailSettings.tsx";
 import { UpdateSettings } from "../components/UpdateSettings.tsx";
 import { SyncSettings } from "../components/SyncSettings.tsx";
+import { AiSettings } from "../components/AiSettings.tsx";
 import { AboutSettings } from "../components/AboutSettings.tsx";
 import { setPrivateMode } from "../privacy.ts";
 import { isMac } from "../platform.ts";
@@ -189,6 +190,8 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
 
         {/* Desktop only (docs/07-android.md): Gmail sign-in. */}
         {!onAndroid && <GmailSettings db={db} dbPath={dbPath} />}
+
+        <AiSettings />
 
         <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
           onCheckOnStart={(on) => update({ checkUpdates: on })} />

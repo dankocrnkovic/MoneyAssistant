@@ -18,10 +18,16 @@ export interface AppSettings {
   checkUpdates: boolean;
   /** Blur balances and income (for demos and screenshots). */
   privateMode: boolean;
+  /** Receipt photos go to an AI provider (docs/10-ai-api.md). Its API key is never here. */
+  aiReceipts: boolean;
+  aiProvider: string;
 }
 
 const KEY = "money.settings";
-const DEFAULTS: AppSettings = { backupOnClose: false, backupDir: null, backupKeep: 10, recentDbs: [], checkUpdates: true, privateMode: false };
+const DEFAULTS: AppSettings = {
+  backupOnClose: false, backupDir: null, backupKeep: 10, recentDbs: [], checkUpdates: true, privateMode: false,
+  aiReceipts: false, aiProvider: "openai",
+};
 
 export function loadSettings(): AppSettings {
   try {

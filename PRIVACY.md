@@ -1,8 +1,8 @@
 # Privacy policy
 
-**Money Assistant** · Effective 20 December 2026
+**Money Assistant** · Effective 22 December 2026
 
-> **In short:** Money Assistant runs on your computer and keeps your data there. The developer does not collect, receive or store any of your data. The app has no servers, no accounts, no analytics and no advertising.
+> **In short:** Money Assistant runs on your computer and keeps your data there. The developer does not collect, receive or store any of your data. The app has no servers, no accounts, no analytics and no advertising. A few optional features contact other services directly; they are listed below, and reading receipts with AI is off until you turn it on.
 
 ## Who we are
 
@@ -45,6 +45,26 @@ You can add bills by hand: PDF files, or photos of paper bills (JPG, PNG, WebP).
 
 When you add an expense from a photo of a receipt, the photo is read the same way, on your computer: the QR code inside the app, the text with Windows OCR. For the OCR the photo is written to a temporary file that is deleted right after. The photo itself is not kept; only the expense you save goes into your database.
 
+This is all that happens unless you turn on AI receipt reading.
+
+## AI receipt reading (optional)
+
+This is **off by default**. It works only after you enter your own API key and turn it on in *Settings → AI receipt reading*, where the app first tells you what is sent. The only provider at this time is OpenAI.
+
+While it is on, each receipt photo you take or open in the *New expense* form is sent from your device directly to OpenAI (`api.openai.com`), together with what its model needs to fill in the form:
+
+- the **photo of the receipt**, made smaller and without the data the camera adds to it (such as the place it was taken). Everything visible in the photo is sent, for example the shop, the items, and a loyalty card number or a name if they are printed on it;
+- the **names of all your categories**;
+- the **names of up to 300 payees** you pay most often. These can include names of people.
+
+Account names, balances, transactions and the rest of your database are not sent. The photo is also read on your device as described above, and nothing is saved until you confirm the form.
+
+**What OpenAI does with it.** You use your own OpenAI account, so [OpenAI's terms and privacy policy](https://openai.com/policies/) apply between you and OpenAI. According to its [API documentation](https://developers.openai.com/api/docs/guides/your-data) (read in December 2026), data sent to the API is not used to train its models unless you choose to share it, and logs for monitoring abuse, which may contain the content, are kept for up to 30 days, or longer if the law requires it. The app asks OpenAI not to store the answer (`store: false`). OpenAI also scans images for child sexual abuse material and may keep an image it flags. The developer of Money Assistant receives none of this.
+
+**Your API key** is kept in the secure store of your system: Windows Credential Manager, the macOS keychain, or on Android a file encrypted with a key in the Android Keystore. It is sent only to OpenAI, and it is never saved in the database, the settings, the sync folder or backups. *Check key* sends one short test question without any of your data.
+
+To stop, untick the option or delete the key in Settings. Deleting the key there does not revoke it at OpenAI; do that at [platform.openai.com/api-keys](https://platform.openai.com/api-keys).
+
 ## Sync between devices (optional)
 
 Sync is off until you choose a sync folder in Settings. You pick that folder yourself, for example one inside your OneDrive or Google Drive. The app then writes these files into it:
@@ -62,9 +82,10 @@ The app connects to the internet only for the following, and only directly from 
 - **Yahoo Finance** (`query1/query2.finance.yahoo.com`), for portfolio prices. It receives the ticker symbols of your stocks and funds, and the search text you type when adding one, but never amounts or quantities.
 - **European Central Bank** (`www.ecb.europa.eu`), for daily exchange rates. Nothing about you is sent.
 - **Google**, for Gmail, as described above.
+- **OpenAI** (`api.openai.com`), only if you turn on AI receipt reading, as described above.
 - **GitHub** (`github.com`), to check for and download new versions of the app: on start (unless you turn this off in Settings) and when you click *Check for updates*. Only the release file is requested; nothing about you or your data is sent.
 
-Like any website, these services see your IP address and handle requests under their own privacy policies. If you don't use the portfolio or Gmail, the app makes no network requests for them, and with the update check turned off it makes none to GitHub.
+Like any website, these services see your IP address and handle requests under their own privacy policies. If you don't use the portfolio, Gmail or AI receipt reading, the app makes no network requests for them, and with the update check turned off it makes none to GitHub.
 
 ## Microsoft Money import
 

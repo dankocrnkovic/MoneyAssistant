@@ -1,3 +1,5 @@
+// Receipt photos read by an AI provider with the user's own key (docs/10-ai-api.md).
+mod ai;
 // Updates of the Android app from GitHub Releases (the Tauri updater is desktop only).
 #[cfg(any(target_os = "android", test))]
 mod apk_update;
@@ -18,6 +20,7 @@ mod ocr;
 mod onedrive;
 mod prefs;
 mod quotes;
+mod secrets;
 mod sync;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -31,7 +34,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(ocr::mlkit::init());
+    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(ocr::mlkit::init()).plugin(secrets::init());
     builder
         .invoke_handler(tauri::generate_handler![
             batch::db_batch, quotes::http_get, backup::prune_backups,
@@ -61,6 +64,11 @@ pub fn run() {
             prefs::prefs_save,
             #[cfg(desktop)]
             links::open_project_page,
+            ai::ai_providers,
+            ai::ai_key_save,
+            ai::ai_key_delete,
+            ai::ai_key_check,
+            ai::ai_ask,
             sync::sync_list,
             sync::sync_read_text,
             sync::sync_write_text,

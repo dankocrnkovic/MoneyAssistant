@@ -1,0 +1,75 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { AiReceiptQuestion } from "@money/core";
+import { inTauri } from "./db.ts";
+import { t } from "./i18n/index.ts";
+
+/**
+ * The AI provider for receipt photos (docs/10-ai-api.md). Rust holds the API key and makes the
+ * calls (src-tauri/src/ai.rs): the key goes there once, when the user saves it, and there is no
+ * command to read it back. In the browser (development) a made-up provider answers (dev/fakeAi.ts).
+ */
+export interface AiProvider {
+  id: string;
+  name: string;
+  model: string;
+  hasKey: boolean;
+}
+
+export const aiAvailable = inTauri || import.meta.env.DEV;
+
+/** Why the AI gave no answer: a kind from src-tauri/src/ai.rs, or one of this side's. */
+export class AiFailure extends Error {
+  constructor(readonly kind: string, readonly code: string | null = null) {
+    super(kind);
+  }
+}
+
+async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+  try {
+    if (inTauri) return await invoke<T>(command, args);
+    const res = await fetch("/__dev_ai", { method: "POST", body: JSON.stringify({ command, ...args }) });
+    const body: unknown = await res.json();
+    if (!res.ok) throw body;
+    return body as T;
+  } catch (e) {
+    const { kind, code } = (e ?? {}) as { kind?: unknown; code?: unknown };
+    throw new AiFailure(typeof kind === "string" ? kind : "response", typeof code === "string" ? code : null);
+  }
+}
+
+export const aiProviders = () => call<AiProvider[]>("ai_providers");
+export const aiKeySave = (provider: string, key: string) => call<void>("ai_key_save", { provider, key });
+export const aiKeyDelete = (provider: string) => call<void>("ai_key_delete", { provider });
+/** Asks the provider a short question without the user's data; throws an AiFailure when it does not work. */
+export const aiKeyCheck = (provider: string) => call<void>("ai_key_check", { provider });
+/** The answer to a question about a photo (JPEG, base64): JSON text that follows the question's schema. */
+export const aiAsk = (provider: string, question: AiReceiptQuestion, image: string) =>
+  call<string>("ai_ask", { provider, request: { ...question, image } });
+
+/** A failure as a sentence for the user. */
+export function aiErrorText(e: unknown): string {
+  const { kind, code } = e instanceof AiFailure ? e : new AiFailure("response");
+  const text = reason(kind);
+  return code ? `${text} (${code})` : text;
+}
+
+function reason(kind: string): string {
+  switch (kind) {
+    case "no_key": return t("Nema spremljenog API ključa. Upiši ga u Postavkama.");
+    case "key_format": return t("Ovo ne izgleda kao API ključ. Kopiraj cijeli ključ, bez razmaka.");
+    case "store": return t("Sigurno spremište sustava nije dostupno.");
+    case "offline": return t("Nema veze s AI pružateljem. Provjeri internet.");
+    case "timeout": return t("AI pružatelj nije odgovorio na vrijeme.");
+    case "key": return t("AI pružatelj je odbio API ključ ili ključ nema pristup modelu.");
+    case "quota": return t("Na računu kod AI pružatelja nema kredita ili je dosegnuto ograničenje potrošnje.");
+    case "rate": return t("Previše zahtjeva u kratkom vremenu. Pokušaj ponovno za minutu.");
+    case "region": return t("AI pružatelj ne radi u ovoj zemlji.");
+    case "model": return t("AI model nije dostupan ovom API ključu.");
+    case "server": return t("AI pružatelj trenutačno ima smetnje. Pokušaj ponovno kasnije.");
+    case "refused": return t("AI je odbio obraditi ovu fotografiju.");
+    case "incomplete": return t("AI nije dovršio odgovor.");
+    case "image": return t("Fotografija se ne može pripremiti za slanje.");
+    case "not_receipt": return t("AI na fotografiji ne vidi račun.");
+    default: return t("AI je vratio neispravan odgovor.");
+  }
+}

@@ -9,3 +9,4 @@ export * from "./hub3.ts";
 export * from "./bills.ts";
 export * from "./billText.ts";
 export * from "./receipt.ts";
+export * from "./aiReceipt.ts";

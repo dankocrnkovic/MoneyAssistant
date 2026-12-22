@@ -11,6 +11,7 @@ import { lists } from "./lists.ts";
 import { db } from "./db.ts";
 import { bills } from "./bills.ts";
 import { sync } from "./sync.ts";
+import { ai } from "./ai.ts";
 
 export const EN: Record<string, string> = {
   ...common,
@@ -22,4 +23,5 @@ export const EN: Record<string, string> = {
   ...shell,
   ...bills,
   ...sync,
+  ...ai,
 };
