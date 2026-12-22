@@ -13,6 +13,9 @@ import { Icon } from "./Icon.tsx";
 import { useNarrow } from "../narrow.ts";
 import "./AddExpenseDialog.css";
 
+/** A phone or tablet: a photo is taken with the camera or picked from the gallery. */
+const hasCamera = /Android|iPhone|iPad/i.test(navigator.userAgent);
+
 /** Account types an everyday expense is paid from (as in @money/db receipts.ts). */
 const SPENDING_TYPES = ["bank", "cash", "credit", "other"];
 
@@ -32,6 +35,7 @@ function notesFor(photo: ReceiptPhoto, fields: ReceiptFields, s: ReceiptSuggesti
     return notes;
   }
   if (!photo.ocr) info(t("Tekst računa nije pročitan jer ovdje nema OCR-a; podaci su samo s QR koda."));
+  if (photo.ocrFailed) warn(t("Čitanje teksta računa nije uspjelo; podaci su samo s QR koda."));
   if (fields.total === null) warn(t("Iznos nije prepoznat."));
   if (fields.date === null) warn(t("Datum nije prepoznat; upisan je današnji."));
   if (fields.conflicts.includes("total")) warn(t("Iznos na QR kodu i u tekstu se razlikuju; upisan je iznos s QR koda."));
@@ -79,6 +83,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
   const [error, setError] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   // On a phone a focused field brings up the keyboard over half the form: no focus at first.
   const narrow = useNarrow();
 
@@ -124,12 +129,18 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
       <div className={photoUrl ? "expense-photo-layout" : undefined}>
         <div>
           <div className="expense-source">
+            {hasCamera && (
+              <button className="btn" onClick={() => cameraRef.current?.click()} disabled={busy}>
+                <Icon name="camera" size={16} /> {t("Slikaj račun")}
+              </button>
+            )}
             <button className="btn" onClick={() => fileRef.current?.click()} disabled={busy}>
-              <Icon name="image" size={16} /> {t("Slikaj ili otvori iz datoteke")}
+              <Icon name="image" size={16} /> {hasCamera ? t("Odaberi sliku") : t("Otvori sliku računa")}
             </button>
             <span className="muted">{busy ? t("Čitam račun…") : t("Fotografija fiskalnog računa popunit će obrazac.")}</span>
-            {/* On a phone the camera opens first; on the desktop the file dialog. */}
-            <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e)} />
+            {/* `capture` opens the camera at once; without it Android offers the gallery and files. */}
+            <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e)} />
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void onFile(e)} />
           </div>
           {error && <div className="form-error">{error}</div>}
           {notes.length > 0 && (
@@ -167,7 +178,8 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
         </div>
         {photoUrl && (
           <aside className="expense-photo">
-            <img src={photoUrl} alt={t("Fotografija računa")} />
+            {/* A photo the web view cannot show (HEIC) may still be read: no broken image then. */}
+            <img src={photoUrl} alt={t("Fotografija računa")} onError={() => setPhotoUrl(null)} />
           </aside>
         )}
       </div>
