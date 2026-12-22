@@ -3,6 +3,7 @@
 //! a key in the Android Keystore (SecretsPlugin.kt). Only Rust reads them: no command hands a
 //! secret to the web view, and they never reach the database, the settings file or the sync folder.
 
+#[cfg(desktop)]
 use tauri::AppHandle;
 
 #[cfg(desktop)]

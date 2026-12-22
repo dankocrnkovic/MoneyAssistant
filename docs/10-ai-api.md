@@ -104,3 +104,7 @@ Nema mreže, istek vremena (10 s za spajanje, 60 s ukupno), odbijen ključ, potr
 
 - Poziv sa stvarnim ključem i kvaliteta na hrvatskim računima. Testovi koriste izmišljene odgovore.
 - Točan broj slikovnih tokena za `gpt-6-luna`.
+- Spremanje ključa na telefonu (`SecretsPlugin.kt`) i cijeli tok na Androidu. Release APK se gradi, a u njemu su nakon R8 i `SecretsPlugin` i `SecretArgs` s konstruktorima, ali nije pokrenut na uređaju.
+- macOS: kod je isti kao na Windowsu, ali nije kompajliran ni pokrenut na Macu.
+
+Isprobano je na demo bazi u pregledniku (širina za računalo i za mobitel) s izmišljenim pružateljem iz `apps/money/dev/fakeAi.ts`. On radi samo uz `pnpm --filter money dev:demo` i slične razvojne načine. Ključ u kojem piše npr. `-offline-` ili `-quota-` vraća tu grešku.
