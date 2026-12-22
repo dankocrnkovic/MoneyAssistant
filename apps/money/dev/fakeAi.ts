@@ -40,6 +40,7 @@ function answer(text: string): string {
       { name: "Vrećice", amount: 0.42, category: "c9999" },
       { name: "Popust na račun", amount: -1.1, category: null },
     ],
+    note: "namirnice i deterdžent",
   });
 }
 

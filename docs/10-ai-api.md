@@ -1,12 +1,12 @@
 # AI obrada fotografije računa preko API-ja
 
-Datum: 2026-12-22. Status: izvedeno na grani `claude/ai-receipts-openai-c1ea25`, sa stvarnim ključem još nije isprobano. Nastavak na [06-ai-racuni.md](06-ai-racuni.md) (lokalno čitanje: QR, OCR i pravila).
+Datum: 2026-12-22. Status: izvedeno, u verziji 0.2.0; prijedlog bilješke dodan je nakon nje. Nastavak na [06-ai-racuni.md](06-ai-racuni.md) (lokalno čitanje: QR, OCR i pravila).
 
 ## Ukratko
 
 - Neobavezno i **isključeno dok ga korisnik sam ne uključi**. Bez toga sve radi kao dosad, na uređaju.
 - Korisnik u Postavkama upiše **vlastiti API ključ**. Za sada postoji samo OpenAI, model `gpt-6-luna`, `reasoning.effort: "none"`.
-- Model dobije fotografiju računa, nazive kategorija i nazive primatelja. Vrati trgovca, primatelja, datum, iznos, način plaćanja i stavke s kategorijama, a aplikacija iz toga složi obrazac i po potrebi split.
+- Model dobije fotografiju računa, nazive kategorija i nazive primatelja. Vrati trgovca, primatelja, datum, iznos, način plaćanja, stavke s kategorijama i kratku bilješku, a aplikacija iz toga složi obrazac i po potrebi split.
 - Lokalno čitanje uvijek radi usporedno: QR kod ima prednost za iznos i datum, a ako AI ne uspije, obrazac se popuni kao dosad i piše zašto.
 - Trošak je oko **0,001 USD po računu** (procjena, vidi dolje).
 
@@ -85,6 +85,7 @@ Ne šalju se salda, računi, transakcije ni interni ID-evi. Što odgovara kojoj 
 - Stavke iste kategorije zbrajaju se u jednu liniju. Ako je kategorija samo jedna, nema splita.
 - Popust na cijeli račun (negativan iznos bez kategorije) dijeli se razmjerno na sve linije. Stavka bez kategorije ostaje kao linija bez kategorije, koju korisnik mora odabrati prije spremanja.
 - Zbroj linija uvijek je jednak iznosu računa u centima. Razliku nosi najveća linija, a razlika veća od 2 centa javlja se korisniku. Ako je razlika veća od petine računa, stavke nisu pouzdano pročitane: nema splita, uzima se samo najveća kategorija.
+- Bilješka kratko kaže što je kupljeno, na jeziku računa: do 4 različite stavke model ih imenuje („kava i kroasan”), a za više ih ne nabraja, nego sažme („namirnice i sredstva za čišćenje”). Ta je granica samo u uputi modelu; aplikacija bilješku skraćuje na 80 znakova. U obrascu stoji ispred vremena i broja računa, a korisnik je može promijeniti.
 - Primatelj kojeg je korisnik već odabrao za istog prodavatelja (OIB ili naziv) ima prednost pred prijedlogom modela.
 - Tekst na računu modelu je podatak, ne uputa. Model nema alata, a odgovor može samo popuniti polja obrasca. Ništa se ne sprema bez potvrde.
 
@@ -102,7 +103,8 @@ Nema mreže, istek vremena (10 s za spajanje, 60 s ukupno), odbijen ključ, potr
 
 ## Što nije provjereno
 
-- Poziv sa stvarnim ključem i kvaliteta na hrvatskim računima. Testovi koriste izmišljene odgovore.
+- Kvaliteta na većem broju hrvatskih računa. Korisnik je čitanje isprobao s vlastitim ključem na Windowsu i radi, a testovi koriste izmišljene odgovore.
+- Prijedlog bilješke sa stvarnim modelom.
 - Točan broj slikovnih tokena za `gpt-6-luna`.
 - Spremanje ključa na telefonu (`SecretsPlugin.kt`) i cijeli tok na Androidu. Release APK se gradi, a u njemu su nakon R8 i `SecretsPlugin` i `SecretArgs` s konstruktorima, ali nije pokrenut na uređaju.
 - macOS: kod je isti kao na Windowsu, ali nije kompajliran ni pokrenut na Macu.

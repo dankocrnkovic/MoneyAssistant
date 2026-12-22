@@ -41,6 +41,8 @@ export interface AiReceipt {
   /** Positive cents. */
   total: Cents | null;
   items: AiReceiptItem[];
+  /** What was bought, in a few words, for the expense's memo. */
+  note: string | null;
 }
 
 const PAYMENTS = ["cash", "card", "transfer"] as const;
@@ -71,6 +73,8 @@ const SCHEMA = object({
       category: nullable("string", "Code from the category list (c1, c2…)"),
     }),
   },
+  // After the items, so the model has listed them before it sums them up.
+  note: nullable("string", "What was bought, in a few words, at most 60 characters"),
 });
 
 const INSTRUCTIONS = `You read a photo of a receipt, usually Croatian, and fill in the JSON for a personal finance app.
@@ -94,7 +98,16 @@ Categories and payee:
 - Give each item the most specific fitting category code from the list. Use an income category only for a refund.
 - Prefer the same category for similar items, so one shopping trip does not fall apart into many categories.
 - Use null when no category fits. Never invent a code.
-- payee is the code of the payee that is this seller, also under a shorter or older name. Use null when none is.`;
+- payee is the code of the payee that is this seller, also under a shorter or older name. Use null when none is.
+
+Note:
+- note tells the user later what this expense was, in the language of the receipt, in ordinary words instead of the printed abbreviations.
+- For up to 4 different items name them, e.g. "kava i kroasan".
+- For more items never list them: sum up what kind of things they are, e.g. "namirnice i sredstva za čišćenje", and name an item only when it is most of the total.
+- Leave out the seller, amounts, quantities, dates, and names or numbers of people and cards. Use null when the items do not tell what was bought.`;
+
+/** Longest note kept, in characters. */
+const MAX_NOTE = 80;
 
 const oneLine = (s: string) => s.replace(/[\s\p{Cc}]+/gu, " ").trim();
 
@@ -134,6 +147,13 @@ function text(value: unknown, max: number): string | null {
   return (typeof value === "string" && oneLine(value).slice(0, max).trim()) || null;
 }
 
+/** The model's note, cut after a whole word when it is longer than asked for. */
+function noteText(value: unknown): string | null {
+  const note = text(value, 200);
+  if (!note || note.length <= MAX_NOTE) return note;
+  return `${note.slice(0, MAX_NOTE).replace(/\s+\S*$/, "").replace(/[\s,;.]+$/, "")}…`;
+}
+
 function cents(value: unknown): Cents | null {
   if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) >= 1e8) return null;
   return Math.round(value * 100);
@@ -167,6 +187,7 @@ export function parseAiReceipt(json: string, codes: AiCodes): AiReceipt | null {
       const amount = cents(i?.amount);
       return amount ? [{ name: text(i.name, 60) ?? "", amount, categoryId: code(i.category, codes.categories) }] : [];
     }),
+    note: noteText(r.note),
   };
 }
 

@@ -11,7 +11,7 @@ const { question, codes } = askAboutReceipt(categories, payees);
 
 const answer = (over: Record<string, unknown> = {}) => JSON.stringify({
   is_receipt: true, merchant: "PRIMJER d.o.o.", oib: null, payee: "p1", date: "2026-12-21", time: "17:05",
-  receipt_number: "12/1/1", payment: "card", total: 12.34, items: [{ name: "Kruh", amount: 12.34, category: "c1" }], ...over,
+  receipt_number: "12/1/1", payment: "card", total: 12.34, items: [{ name: "Kruh", amount: 12.34, category: "c1" }], note: "kruh", ...over,
 });
 const item = (categoryId: string | null, amount: number, name = "x"): AiReceiptItem => ({ categoryId, amount, name });
 const sum = (r: ReturnType<typeof linesByCategory>) => r.lines.reduce((s, l) => s + l.amount, 0);
@@ -43,8 +43,17 @@ describe("parseAiReceipt", () => {
   it("maps codes to ids and amounts to cents", () => {
     expect(parseAiReceipt(answer(), codes)).toEqual({
       merchant: "PRIMJER d.o.o.", oib: null, payeeId: "id-shop", date: "2026-12-21", time: "17:05", receiptNumber: "12/1/1",
-      payment: "card", total: 1234, items: [{ name: "Kruh", amount: 1234, categoryId: "id-food" }],
+      payment: "card", total: 1234, items: [{ name: "Kruh", amount: 1234, categoryId: "id-food" }], note: "kruh",
     });
+  });
+
+  it("keeps the note short and on one line, cut after a whole word", () => {
+    const note = (n: unknown) => parseAiReceipt(answer({ note: n }), codes)!.note;
+    expect(note(" namirnice\n i  sredstva za čišćenje ")).toBe("namirnice i sredstva za čišćenje");
+    for (const none of [null, undefined, "", "  ", 5]) expect(note(none)).toBeNull();
+    const long = note("kruh, mlijeko, ".repeat(20))!;
+    expect(long.length).toBeLessThanOrEqual(81);
+    expect(long).toMatch(/(kruh|mlijeko)…$/);
   });
 
   it("drops codes that are not on the list", () => {
