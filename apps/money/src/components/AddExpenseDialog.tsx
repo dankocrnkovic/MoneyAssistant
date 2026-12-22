@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { formatDate, formatMoney, readReceipt, todayIso, type ReceiptFields } from "@money/core";
+import { formatDate, formatMoney, todayIso, type ReceiptFields } from "@money/core";
 import {
-  listCategoryOptions, listPayees, rememberReceiptPayee, suggestReceiptExpense, type AccountSummary, type Db, type ReceiptSuggestion,
+  listCategoryOptions, listPayees, listReceiptPayees, rememberReceiptPayee, suggestReceiptExpense, type AccountSummary, type Db, type ReceiptSuggestion,
   type TransactionInput,
 } from "@money/db";
 import type { ReceiptPhoto } from "../bills/receipt.ts";
+import type { ReceiptReading } from "../bills/aiReceipt.ts";
+import { aiAvailable, aiErrorText, aiProviders, type AiProvider } from "../ai.ts";
+import { loadSettings } from "../settings.ts";
 import { useAsync } from "../useAsync.ts";
 import { t, tError } from "../i18n/index.ts";
 import { Modal } from "./Modal.tsx";
@@ -36,6 +39,49 @@ function notesFor(photo: ReceiptPhoto, fields: ReceiptFields, s: ReceiptSuggesti
   if (fields.date === null) warn(t("Datum nije prepoznat; upisan je današnji."));
   if (fields.conflicts.includes("total")) warn(t("Iznos na QR kodu i u tekstu se razlikuju; upisan je iznos s QR koda."));
   if (fields.conflicts.includes("date")) warn(t("Datum na QR kodu i u tekstu se razlikuju; upisan je datum s QR koda."));
+  return [...notes, ...suggestionNotes(s)];
+}
+
+/** The same for a receipt the AI read (docs/10-ai-api.md). */
+function aiNotesFor({ fields, ai }: ReceiptReading, provider: AiProvider | null, s: ReceiptSuggestion): Note[] {
+  const notes: Note[] = [];
+  const warn = (text: string) => notes.push({ text, warn: true });
+  notes.push({ text: t("Račun je pročitao {name}. Provjeri podatke prije spremanja.", { name: providerName(provider) }), warn: false });
+  if (fields.total === null) warn(t("Iznos nije prepoznat."));
+  if (fields.date === null) warn(t("Datum nije prepoznat; upisan je današnji."));
+  if (fields.conflicts.includes("total")) warn(t("Iznos na QR kodu i u tekstu se razlikuju; upisan je iznos s QR koda."));
+  if (fields.conflicts.includes("date")) warn(t("Datum na QR kodu i u tekstu se razlikuju; upisan je datum s QR koda."));
+  if (!ai) return notes;
+  if (ai.localTotal !== null) {
+    warn(t("AI i čitanje na uređaju ne slažu se oko iznosa: {ai} i {local}. Upisan je prvi.", {
+      ai: formatMoney(ai.receipt.total ?? 0), local: formatMoney(ai.localTotal) }));
+  }
+  if (ai.localDate !== null) {
+    warn(t("AI i čitanje na uređaju ne slažu se oko datuma: {ai} i {local}. Upisan je prvi.", {
+      ai: formatDate(ai.receipt.date ?? ""), local: formatDate(ai.localDate) }));
+  }
+  const { lines, difference, unreliable } = ai.lines;
+  const diff = formatMoney(Math.abs(difference));
+  if (unreliable) {
+    warn(t("Stavke se ne zbrajaju u iznos računa (razlika {diff}), pa nema splita; upisana je samo najveća kategorija.", { diff }));
+  } else if (lines.length > 1 && Math.abs(difference) > ROUNDING) {
+    warn(t("Stavke se razlikuju od iznosa računa za {diff}; razlika je u najvećoj liniji splita.", { diff }));
+  } else if (lines.length && Math.abs(difference) > ROUNDING) {
+    warn(t("Stavke se razlikuju od iznosa računa za {diff}; provjeri iznos.", { diff }));
+  }
+  if (lines.some((l) => !l.categoryId)) warn(t("Neke stavke nemaju kategoriju; otvori split i odaberi je prije spremanja."));
+  return [...notes, ...suggestionNotes(s)];
+}
+
+/** Cents the items may differ from the total without a note. */
+const ROUNDING = 2;
+const providerName = (p: AiProvider | null) => (p ? `${p.name} (${p.model})` : "AI");
+
+/** What the user should know about the suggested payee and category, and a possible duplicate. */
+function suggestionNotes(s: ReceiptSuggestion): Note[] {
+  const notes: Note[] = [];
+  const info = (text: string) => notes.push({ text, warn: false });
+  const warn = (text: string) => notes.push({ text, warn: true });
   if (s.payee.kind === "new") info(t("Novi primatelj „{name}” bit će dodan pri spremanju.", { name: s.payee.name ?? "" }));
   if (s.payee.kind === "existing" && s.payee.via === "kind") {
     info(t("Primatelj „{name}” odabran je prema vrsti trgovine.", { name: s.payee.name ?? "" }));
@@ -79,6 +125,10 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
   const [error, setError] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Off unless the user turned it on in Settings.
+  const [settings] = useState(loadSettings);
+  const aiOn = aiAvailable && settings.aiReceipts;
+  const { data: provider } = useAsync(async () => (aiOn ? (await aiProviders()).find((p) => p.id === settings.aiProvider) ?? null : null), [aiOn]);
   // On a phone a focused field brings up the keyboard over half the form: no focus at first.
   const narrow = useNarrow();
 
@@ -97,15 +147,21 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       // zxing loads only when there is a photo to read.
-      const { readReceiptPhoto } = await import("../bills/receipt.ts");
-      const photo = await readReceiptPhoto(bytes);
-      const fields = readReceipt(photo.text, photo.qr);
-      const s = await suggestReceiptExpense(db, fields, { accountId, today: todayIso() });
+      const { askAi, readReceiptWithAi } = await import("../bills/aiReceipt.ts");
+      const ask = async () => askAi(settings.aiProvider, bytes, await listCategoryOptions(db), await listReceiptPayees(db));
+      const reading = await readReceiptWithAi(bytes, aiOn ? ask : null);
+      const { photo, fields, ai } = reading;
+      const s = await suggestReceiptExpense(db, fields, {
+        accountId, today: todayIso(), ai: ai && { payeeId: ai.receipt.payeeId, lines: ai.lines.lines },
+      });
       setDraft(s.input);
       setReceipt(fields);
       setAccountId(s.input.accountId);
       setNonce((n) => n + 1);
-      setNotes(notesFor(photo, fields, s));
+      setNotes([
+        ...(reading.aiError ? [{ text: t("AI nije pročitao račun, pa se koristi čitanje na uređaju. {reason}", { reason: aiErrorText(reading.aiError) }), warn: true }] : []),
+        ...(ai || !photo ? aiNotesFor(reading, provider ?? null, s) : notesFor(photo, fields, s)),
+      ]);
     } catch (err) {
       setError(tError(err));
     } finally {
@@ -131,6 +187,12 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
             {/* On a phone the camera opens first; on the desktop the file dialog. */}
             <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e)} />
           </div>
+          {aiOn && (
+            <p className="muted small-note expense-ai">
+              {busy ? t("Čeka se odgovor: {name}…", { name: providerName(provider ?? null) })
+                : t("Fotografija se šalje na obradu: {name}. Isključuje se u Postavkama.", { name: providerName(provider ?? null) })}
+            </p>
+          )}
           {error && <div className="form-error">{error}</div>}
           {notes.length > 0 && (
             <ul className="expense-notes">

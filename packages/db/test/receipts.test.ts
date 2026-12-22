@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readReceipt, type ReceiptFields } from "@money/core";
 import { NodeDb } from "../src/node.ts";
-import { migrate, rememberReceiptPayee, saveTransaction, suggestReceiptExpense } from "../src/index.ts";
+import { listReceiptPayees, migrate, rememberReceiptPayee, saveTransaction, suggestReceiptExpense } from "../src/index.ts";
 
 let db: NodeDb;
 const tx = (accountId: string, date: string, amount: number, categoryId: string | null, payeeName: string, extra = {}) =>
@@ -85,5 +85,45 @@ describe("suggestReceiptExpense", () => {
     expect(byOib.input.categoryId).toBe("cafe");
     const byName = await suggestReceiptExpense(db, receipt({ headerLines: [], merchant: "SIDRO j.d.o.o." }), { accountId: "A", today: "2026-12-20" });
     expect(byName.payee.name).toBe("Kava s ekipom");
+  });
+});
+
+describe("suggestReceiptExpense with an AI's choice", () => {
+  const konzum = async () => (await listReceiptPayees(db)).find((p) => p.name === "Konzum")!.id;
+  const at = { accountId: "A", today: "2026-12-20" };
+
+  it("splits by the AI's lines as negative amounts that add up to the total", async () => {
+    const s = await suggestReceiptExpense(db, receipt({}), { ...at, ai: { payeeId: await konzum(), lines: [
+      { categoryId: "food", amount: 1000, memo: "Kruh" }, { categoryId: "home", amount: 250, memo: null }] } });
+    expect(s.payee).toMatchObject({ kind: "existing", name: "Konzum", via: "ai" });
+    expect(s.input).toMatchObject({ amount: -1250, categoryId: null, splits: [
+      { categoryId: "food", amount: -1000, memo: "Kruh" }, { categoryId: "home", amount: -250, memo: null }] });
+    expect(s.categoryFrom).toBe("ai");
+    expect(await saveTransaction(db, s.input)).toBeTruthy();
+  });
+
+  it("makes no split of one category, which wins over the payee's history", async () => {
+    const s = await suggestReceiptExpense(db, receipt({}), { ...at, ai: { payeeId: await konzum(), lines: [{ categoryId: "home", amount: 1250, memo: null }] } });
+    expect(s.input).toMatchObject({ categoryId: "home", splits: [] });
+  });
+
+  it("falls back to the payee's history and to the name on the receipt", async () => {
+    const s = await suggestReceiptExpense(db, receipt({ headerLines: ["Konzum"], merchant: "Konzum" }), { ...at, ai: { payeeId: "gone", lines: [] } });
+    expect(s.payee).toMatchObject({ name: "Konzum", via: "name" });
+    expect(s.categoryFrom).toBe("history");
+  });
+
+  it("keeps the payee the user chose for this seller before", async () => {
+    const fields = receipt({ headerLines: ["Točka"], merchant: "Točka d.o.o." });
+    await rememberReceiptPayee(db, fields, await tx("A", "2026-12-01", -100, "food", "Moj dućan"));
+    const s = await suggestReceiptExpense(db, fields, { ...at, ai: { payeeId: await konzum(), lines: [] } });
+    expect(s.payee).toMatchObject({ name: "Moj dućan", via: "learned" });
+  });
+
+  it("offers only payees of expenses, the most used first", async () => {
+    await tx("A", "2026-12-02", 100000, null, "Poslodavac");
+    const names = (await listReceiptPayees(db)).map((p) => p.name);
+    expect(names[0]).toBe("Konzum");
+    expect(names).not.toContain("Poslodavac");
   });
 });

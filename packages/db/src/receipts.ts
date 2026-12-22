@@ -1,6 +1,6 @@
 import {
   addMonths, adjustSplits, matchPayee, payeeNameFromMerchant, plainWords, sellerKeys, shopKind, SHOP_KINDS,
-  type Cents, type IsoDate, type ReceiptFields, type ShopKind,
+  type Cents, type IsoDate, type ReceiptFields, type ReceiptLine, type ShopKind,
 } from "@money/core";
 import type { Db, Statement } from "./driver.ts";
 import { getTransaction, listCategoryOptions, type TransactionInput } from "./write.ts";
@@ -14,14 +14,15 @@ export interface ReceiptSuggestion {
   input: TransactionInput;
   /**
    * "existing": a payee of this database, found by what was chosen for this seller before
-   * ("learned"), by its name ("name"), or as the payee used for this kind of shop ("kind");
+   * ("learned"), by the AI ("ai"), by its name ("name"), or as the payee used for this kind of
+   * shop ("kind");
    * "new": created on save under that name; "none": not read.
    */
-  payee: { kind: "existing" | "new" | "none"; name: string | null; via?: "learned" | "name" | "kind" };
+  payee: { kind: "existing" | "new" | "none"; name: string | null; via?: "learned" | "ai" | "name" | "kind" };
   /** The kind of shop the seller's name tells, if any. */
   shop: ShopKind | null;
-  /** Where the category came from: the payee's history, the kind of shop, or nowhere (null). */
-  categoryFrom: "history" | "shop" | null;
+  /** Where the category came from: the AI, the payee's history, the kind of shop, or nowhere (null). */
+  categoryFrom: "ai" | "history" | "shop" | null;
   /** A transaction with the same amount within a day of the receipt's date: maybe entered already. */
   duplicate: { date: IsoDate; amount: Cents; account: string; payee: string | null } | null;
 }
@@ -29,19 +30,38 @@ export interface ReceiptSuggestion {
 /** Account types an everyday expense is paid from. */
 const SPENDING_TYPES = ["bank", "cash", "credit", "other"];
 
+/** What an AI model chose for a receipt (docs/10-ai-api.md): the payee, and the lines by category. */
+export interface AiChoice {
+  payeeId: string | null;
+  /** Positive amounts that add up to the receipt's total; empty when it knew no category. */
+  lines: readonly ReceiptLine[];
+}
+
+/** Most payees offered to the AI. */
+const MAX_AI_PAYEES = 300;
+
+/** Payees an AI model may choose from: only those paid by an expense, the most used first. */
+export async function listReceiptPayees(db: Db): Promise<{ id: string; name: string }[]> {
+  return db.select<{ id: string; name: string }>(
+    `SELECT p.id, p.name FROM payee p JOIN txn t ON t.payee_id = p.id
+      WHERE p.hidden = 0 AND t.amount < 0 AND t.transfer_account_id IS NULL
+      GROUP BY p.id ORDER BY count(*) DESC, p.name LIMIT ?`, [MAX_AI_PAYEES]);
+}
+
 export async function suggestReceiptExpense(
-  db: Db, r: ReceiptFields, opts: { accountId: string; today: IsoDate },
+  db: Db, r: ReceiptFields, opts: { accountId: string; today: IsoDate; ai?: AiChoice | null },
 ): Promise<ReceiptSuggestion> {
   const amount = r.total !== null ? -r.total : 0;
   const date = r.date ?? opts.today;
 
-  // ----- payee: chosen for this seller before, else named on the receipt, else kept for this kind of shop
+  // ----- payee: chosen for this seller before, else by the AI, else named on the receipt, else
+  // kept for this kind of shop
   const payees = await db.select<{ id: string; name: string; usage: number }>(
     `SELECT p.id, p.name, count(t.id) AS usage FROM payee p LEFT JOIN txn t ON t.payee_id = p.id
       WHERE p.hidden = 0 GROUP BY p.id`);
   const byId = new Map(payees.map((p) => [p.id, p]));
   let found: (typeof payees)[number] | null = null;
-  let via: "learned" | "name" | "kind" | undefined;
+  let via: ReceiptSuggestion["payee"]["via"];
   for (const key of sellerKeys(r)) {
     const [learned] = await db.select<{ value: string | null }>("SELECT value FROM setting WHERE key = ?", [LEARNED + key]);
     found = (learned?.value && byId.get(learned.value)) || null;
@@ -50,6 +70,7 @@ export async function suggestReceiptExpense(
       break;
     }
   }
+  if (!found && opts.ai?.payeeId && (found = byId.get(opts.ai.payeeId) ?? null)) via = "ai";
   if (!found && (found = matchPayee(r.headerLines, payees))) via = "name";
   const shop = shopKind(r.headerLines, r.merchant);
   const shopCategory = shop ? await categoryForShop(db, shop) : null;
@@ -82,10 +103,18 @@ export async function suggestReceiptExpense(
     if (last && open.has(last.account_id) && !(r.payment === "card" && last.type === "cash")) accountId = last.account_id;
   }
 
-  // ----- category: the payee's most frequent one among its last 20 expenses (a split counts as one)
+  // ----- category: the AI's, by what was bought; else the payee's most frequent one among its last
+  // 20 expenses (a split counts as one)
   let categoryId: string | null = null;
   let splits: TransactionInput["splits"] = [];
-  if (found) {
+  const aiLines = opts.ai?.lines ?? [];
+  if (aiLines.length > 1 && amount) {
+    splits = aiLines.map((l) => ({ categoryId: l.categoryId, amount: -l.amount, memo: l.memo }));
+  } else if (aiLines.length === 1) {
+    categoryId = aiLines[0].categoryId;
+  }
+  const fromAi = categoryId !== null || splits.length > 0;
+  if (found && !fromAi) {
     const recent = await db.select<{ id: string; category_id: string | null; split: number }>(
       `SELECT t.id, t.category_id, EXISTS (SELECT 1 FROM txn_split s WHERE s.transaction_id = t.id) AS split
          FROM txn t WHERE t.payee_id = ? AND t.transfer_account_id IS NULL AND t.amount < 0
@@ -106,8 +135,8 @@ export async function suggestReceiptExpense(
       if (adjusted?.length) splits = adjusted.map((s) => ({ categoryId: s.categoryId, amount: s.amount, memo: s.memo }));
     } else if (top) categoryId = top[0];
   }
-  const fromHistory = categoryId !== null || splits.length > 0;
-  if (!fromHistory && shopCategory) categoryId = shopCategory;
+  const fromHistory = !fromAi && (categoryId !== null || splits.length > 0);
+  if (!fromAi && !fromHistory && shopCategory) categoryId = shopCategory;
 
   // ----- maybe entered already (from the bank statement or by hand)
   let duplicate: ReceiptSuggestion["duplicate"] = null;
@@ -132,7 +161,7 @@ export async function suggestReceiptExpense(
     },
     payee,
     shop,
-    categoryFrom: fromHistory ? "history" : categoryId ? "shop" : null,
+    categoryFrom: fromAi ? "ai" : fromHistory ? "history" : categoryId ? "shop" : null,
     duplicate,
   };
 }

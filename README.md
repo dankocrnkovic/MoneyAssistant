@@ -2,7 +2,7 @@
 
 A personal finance desktop app built as a replacement for **Microsoft Money Plus Sunset**. It imports a Money `.mny` file with its whole history and keeps the parts of Money that matter day to day: a fast keyboard register, recurring bills, a budget and a cash flow forecast. On top of that it reads bills from Gmail and paper bills from photos, shows the payment barcode ready to scan, adds an expense from a photo of a receipt and tracks an investment portfolio.
 
-Your data is one local SQLite file and never leaves your computer. There is no server and no account.
+Your data is one local SQLite file on your computer. There is no server and no account, and nothing is sent to an AI service unless you turn that on with your own key.
 
 Windows desktop first, Android later. Built with Tauri 2, React, TypeScript and SQLite. The interface is in English and Croatian.
 
@@ -37,7 +37,15 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 - the payee is found by the shop's tax number or name, and remembered for next time;
 - the category comes from what you used for that payee before, or from the kind of shop.
 
-You check the form and save. Nothing is sent anywhere; there is no AI and no cloud service involved.
+You check the form and save. Nothing is sent anywhere; by default there is no AI and no cloud service involved.
+
+**With AI, if you want it.** *Settings → AI receipt reading* sends the photo to OpenAI (model `gpt-6-luna`) with your own API key. It reads every item, picks a category for each and splits the expense when there is more than one. The QR code still decides the amount and the date, the split always adds up to the total, and you still confirm the form. Without a connection, credit or a valid key, the receipt is read on your device as usual and the form says why.
+
+1. Create a key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys). The account needs prepaid API credit; a ChatGPT subscription does not include it. A receipt costs about 0.001 USD (an estimate).
+2. In *Settings → AI receipt reading*, paste the key and click *Save key*. It goes to the system's secure store and is checked with a short test question.
+3. Tick *Send receipt photos to AI* and confirm what is sent: the photo, your category names and the names of up to 300 payees.
+
+The design is in [docs/10-ai-api.md](docs/10-ai-api.md) (in Croatian).
 
 ### Upcoming
 
@@ -92,9 +100,10 @@ For demos and screenshots: *Settings → Privacy* blurs account balances, income
 
 ## Privacy
 
-- All data is stored in a SQLite file that you choose. Nothing is uploaded anywhere.
+- All data is stored in a SQLite file that you choose. Nothing is uploaded unless you turn on a feature that does so.
 - **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in Windows Credential Manager. Bill PDFs are saved in a `bills/` folder next to your database.
 - **Photos of bills and receipts** are read on your computer, with the barcode reader in the app and the OCR built into Windows. Bill photos you add are saved in the same `bills/` folder; receipt photos are not kept.
+- **AI receipt reading** (optional, off by default) sends receipt photos with the names of your categories and payees to OpenAI, with your own API key, which stays in the system's secure store.
 - **Portfolio prices** go to Yahoo Finance and send only ticker symbols. ECB exchange rates send nothing.
 - **Update checks** read the latest release from GitHub and send nothing about you; they can be turned off in Settings.
 
@@ -176,7 +185,7 @@ pnpm app                        # desktop app (Tauri dev, own identifier hr.mone
 pnpm --filter money dev         # UI only, in the browser, on data/money.db through the Vite server
 pnpm --filter money dev:test    # the same on data/money-test.db, for experiments
 pnpm demo:db                    # a demo database with made-up data, data/demo.db
-pnpm --filter money dev:demo    # the UI on the demo database, http://localhost:1440
+pnpm --filter money dev:demo    # the UI on the demo database, http://localhost:1440 (AI answers are made up)
 pnpm screenshots                # the README screenshots from the demo (needs dev:demo running)
 pnpm test                       # tests (Vitest)
 pnpm typecheck
