@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Db } from "@money/db";
 import { t, tError, textLocale } from "../i18n/index.ts";
 import { inTauri, onAndroid } from "../db.ts";
-import { backupDatabase, loadSettings } from "../settings.ts";
+import { backupIfChanged, loadSettings } from "../settings.ts";
 import { appVersion, checkForUpdate, type AvailableUpdate } from "../updates.ts";
 
 interface Props {
@@ -50,7 +50,7 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
     try {
       // The installer closes the app without the close event: make the backup now.
       const s = loadSettings();
-      if (s.backupOnClose && s.backupDir) await backupDatabase(db, dbPath, s.backupDir, s.backupKeep);
+      if (s.backupOnClose && s.backupDir) await backupIfChanged(db, dbPath, s.backupDir, s.backupKeep);
       await update.install((done, total) => setState({ kind: "installing", update, done, total }));
     } catch (e) {
       setState({ kind: "error", message: t("Ažuriranje nije uspjelo: {error}", { error: tError(e) }) });

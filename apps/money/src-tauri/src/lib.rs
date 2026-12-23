@@ -44,7 +44,7 @@ pub fn run() {
             vault::db_open, vault::db_unlock, vault::db_check_password, vault::db_protect, vault::db_unprotect,
             vault::db_snapshot, vault::db_from_snapshot, vault::sync_unlock, vault::new_password,
             files::bills_convert, files::files_state, files::file_accept, files::receipt_save, files::receipts_prune,
-            batch::db_batch, quotes::http_get, backup::prune_backups,
+            batch::db_batch, quotes::http_get, backup::prune_backups, backup::backup_exists,
             #[cfg(desktop)]
             mny::mny_export,
             #[cfg(desktop)]

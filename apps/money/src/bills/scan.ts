@@ -1,5 +1,5 @@
 import { billFieldsFromHub3, dueDateNear, extractBillText, isPayableText } from "@money/core";
-import { addInboxBill, getInboxBill, getSetting, knownMessageIds, reconcileBills, setSetting, type Db, type InboxBill, type NewInboxBill } from "@money/db";
+import { AUTO_SETTINGS, addInboxBill, getInboxBill, getSetting, knownMessageIds, reconcileBills, setSetting, type Db, type InboxBill, type NewInboxBill } from "@money/db";
 import {
   billOcr, billPdf, gmailAvailable, gmailScan, gmailStatus, importBillFiles, isBillImage, loadGmailSettings, type ScanResult,
 } from "../gmail.ts";
@@ -12,7 +12,7 @@ import type { BillPdf } from "./pdf.ts";
  */
 
 /** Setting in the database: when the last complete scan started (ISO). */
-export const LAST_SCAN_KEY = "gmail.lastScan";
+export const LAST_SCAN_KEY = AUTO_SETTINGS.gmailLastScan;
 /**
  * The first scan looks this far back: some issuers bill every two months or less often (gas),
  * and paid old bills teach the rules for the new ones.
