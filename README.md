@@ -12,6 +12,17 @@ For Windows, macOS and Android. Built with Tauri 2, React, TypeScript and SQLite
 
 *All screenshots show a demo database with made-up data (`pnpm demo:db`).*
 
+## Guides
+
+Step by step, with pictures:
+
+| | |
+|---|---|
+| **Install** | [Windows](docs/install-windows.md) · [macOS](docs/install-macos.md) · [Android](docs/install-android.md) |
+| **Use** | [Bills from Gmail](docs/bills-from-gmail.md) · [Sync through OneDrive or Google Drive](docs/sync.md) |
+
+The app is not signed with a paid certificate and is not in an app store, so each system warns you before the first start. The install guides show what to do.
+
 ## Features
 
 ### Home
@@ -65,7 +76,7 @@ Recurring bills and deposits, with overdue items on top and the totals for this 
 
 The number next to *Bills* counts bills that are not linked yet, and linked ones you have not seen. A bill counts as seen once it has been listed on that screen, on any of your devices.
 
-Gmail is connected on a computer. Its bills reach your phone through sync.
+Gmail is connected on a computer. Its bills reach your phone through sync. How to set it up and use it: [Bills from Gmail](docs/bills-from-gmail.md).
 
 ### Sync between your devices
 
@@ -78,9 +89,7 @@ Each device works on its own copy of the database, also offline, and only the ch
 - Saved bills and receipt photos sync too. A computer downloads all of them, a phone only the ones you open.
 - If you change the same item on two devices, the newer change wins, and Settings shows how many were not applied.
 
-To start, open *Settings → Sync with other devices* on the computer that has your data, choose *Sign in to OneDrive* or *Sign in to Google Drive* and then *Turn on sync*. On a second computer choose *Database from another device through…* your cloud on the first screen, or *New database from…* in Settings. On a phone choose *Database from the computer through…* on the first screen.
-
-To move to the other cloud, let all devices finish syncing, then on one computer turn sync off, sign out, sign in to the new cloud and turn sync on there. The other devices must then download a new database from there; what they had not sent before is not carried over.
+How to turn it on, add a device or move to the other cloud: [Sync between devices](docs/sync.md).
 
 If a computer already syncs `Apps/Money Assistant` through the OneDrive program, it keeps working. *Connect directly to OneDrive* in Settings changes it over; the other devices do not have to change at the same time.
 
@@ -149,11 +158,9 @@ The Android app has the same screens in a phone layout. Money import, connecting
 
 Details are in the [privacy policy](PRIVACY.md).
 
-## Install (Windows)
+## Windows
 
-Download the installer from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases): `MoneyAssistant_<version>_x64-setup.exe`. It installs for your user only and needs no administrator rights. The installers are not code-signed yet, so Windows SmartScreen may warn about an unknown publisher: click *More info → Run anyway*.
-
-Later versions install from the app: *Settings → Updates → Check for updates*. By default the app also checks when it starts and shows a notice when a new version is out.
+**To install the app, follow the [Windows guide](docs/install-windows.md).** The rest of this section is for building and releasing it.
 
 ### Build the installer yourself
 
@@ -194,17 +201,9 @@ An installer you build on your own computer has no "downloaded from the internet
 3. Copy `apps/money/src-tauri/tauri.sign.example.json` to `tauri.sign.conf.json` (git-ignored) and fill in the certificate thumbprint.
 4. Run `pnpm app:installer -- -Sign`.
 
-## Install (macOS)
+## macOS
 
-For Macs with Apple silicon (M1 or later), macOS 13 or later. Download `MoneyAssistant_<version>_aarch64.dmg` from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases).
-
-1. Open `MoneyAssistant_<version>_aarch64.dmg` and drag *Money Assistant* onto *Applications*.
-2. Start it from *Applications* (Launchpad or Spotlight), not from the `.dmg`: updates replace the app in place.
-3. The app is not signed by an Apple developer account, so the first start is blocked with a message that Apple cannot check it. Open *System Settings → Privacy & Security*, scroll to *Security*, click **Open Anyway** (shown for about an hour after the attempt) and confirm with your password. This is needed only once. Control-click *→ Open* no longer does this since macOS 15.
-
-   Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Money Assistant.app"`
-
-Later versions install from the app, as on Windows: *Settings → Updates*. The Gmail token is kept in the Keychain; after an update macOS may ask once more to allow Money Assistant to use it (*Always Allow*). Text from photos of bills and receipts comes from Apple's Vision, which has no Croatian: amounts and dates read well, but š and đ are often read without the mark.
+**To install the app, follow the [macOS guide](docs/install-macos.md).** It needs Apple silicon and macOS 13 or later.
 
 ### Build on a Mac
 
@@ -216,9 +215,9 @@ pnpm app:build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
 Without the update key (see *Releases*) the build must skip the update files, as above. The app and the `.dmg` are written to `apps/money/src-tauri/target/release/bundle/`. Without a Mac, `.github/workflows/macos.yml` does the same on GitHub Actions on every push to the `macos` branch: it runs the Rust tests (including OCR on the made-up receipts in `apps/money/src-tauri/testdata/ocr`, whose text it shows as a notice on the run's page) and keeps the `.dmg` as an artifact for 14 days.
 
-## Install (Android)
+## Android
 
-For phones with a 64-bit ARM processor. Download `MoneyAssistant_<version>_android-aarch64.apk` from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases) on the phone and open it. Android asks once to allow installing apps from that source, and Play Protect may warn about an unknown app (*Install anyway*). Later versions install from the app: *Settings → Updates*.
+**To install the app, follow the [Android guide](docs/install-android.md).** It needs Android 7 or later and a 64-bit ARM processor.
 
 ### Build for Android
 
@@ -248,6 +247,7 @@ pnpm demo:db                    # a demo database with made-up data, data/demo.d
 pnpm --filter money dev:demo    # the UI on the demo database, http://localhost:1440 (AI answers are made up)
 pnpm icons                      # the app icon for all systems, drawn in scripts/icons.mjs
 pnpm screenshots                # the README screenshots from the demo (needs dev:demo running)
+pnpm screenshots:guides         # the same for the guides in docs/
 pnpm test                       # tests (Vitest)
 pnpm typecheck
 ```
@@ -268,7 +268,7 @@ pnpm run import-mny             # money_raw.sqlite -> data/money.db, then checks
 | `packages/db` | SQLite schema, migrations and queries behind a small `Db` interface (Tauri plugin or `node:sqlite`) |
 | `packages/import-mny` | Microsoft Money import and its verification against the original file |
 | `tools/mny-export` | `.mny` export to raw tables (Java, Jackcess) |
-| `docs/` | notes on the data format the import reads (in Croatian) and the screenshots above |
+| `docs/` | the user guides, the screenshots, and notes on the data format the import reads (in Croatian) |
 
 ### How it works
 
@@ -312,8 +312,8 @@ Reading bills from Gmail needs a Google Cloud project that represents the app. S
    - **Data access:** add the scope `https://www.googleapis.com/auth/gmail.readonly`.
 4. **Client.** Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client and download its JSON. Save it as `apps/money/src-tauri/google-client.json`; `build.rs` builds it into the app. The file is git-ignored and must never be committed. Without it, the Client ID and secret can be entered in Settings.
 5. **Publish.** Under Audience, click **Publish app** so the status is **In production**. In Testing, the sign-in expires every 7 days. Verification is not needed for personal use with up to 100 users. Instead, Google shows "Google hasn't verified this app" once at sign-in, and you continue with *Advanced → Go to Money Assistant mail invoices (unsafe)*.
-6. **Gmail label.** Create a label for bills, for example *Bills*. Then add a Gmail filter for each biller that applies the label, and also apply it to existing conversations.
-7. **In the app:** go to *Settings → Bills from Gmail → Connect Gmail…*, then add your bill labels.
+
+Labels, filters and connecting the app are the same for everyone: see [Bills from Gmail](docs/bills-from-gmail.md).
 
 You can revoke access in the app (*Disconnect Gmail*) or in your [Google account](https://myaccount.google.com/connections).
 

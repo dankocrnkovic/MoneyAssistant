@@ -1,0 +1,132 @@
+# Sync between devices
+
+You can use the same data on several computers and a phone. Changes travel through your own **OneDrive** or **Google Drive**.
+
+Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md). See also: [Bills from Gmail](bills-from-gmail.md)
+
+## How it works
+
+- Each device has its own copy of the database, so the app also works without internet.
+- When you change something, the device puts the change into a folder in your cloud. The others pick it up from there.
+- Saved bills and receipt photos travel the same way. A computer downloads all of them, a phone only the ones you open.
+- There is no server of ours in between, and the developer cannot see your data.
+
+A change is sent a few seconds after you make it. The other devices notice it within about a minute, if the app is open there and has internet. If it is closed, they get it the next time you open it.
+
+## OneDrive or Google Drive?
+
+Both work the same way in the app. Choose the one you already use.
+
+| | OneDrive | Google Drive |
+|---|---|---|
+| Account | personal Microsoft account (not a work or school one) | Google account |
+| Folder | `Apps/Money Assistant` | `Money Assistant` |
+| Permission you give | Microsoft's permission covers all your files. The app uses only its own folder. | Only files that the app made. It cannot see the rest of your Drive. |
+| Program on the computer | not needed | not needed |
+| Phone | works | works, needs Google Play services |
+
+Three rules:
+
+1. All devices must use **the same cloud and the same account**.
+2. A device uses only one cloud at a time.
+3. Don't add, move, rename or delete files in that folder yourself.
+
+## Turn it on
+
+### 1. On the computer that has your data
+
+![Choosing a cloud](screenshots/guides/sync-start.png)
+
+1. If you want a password, set it first (see [below](#protect-your-data-with-a-password)).
+2. Open *Settings → Sync with other devices* and click **Sign in to OneDrive** or **Sign in to Google Drive**. Your browser opens.
+3. Sign in and allow the app to use the files.
+4. Go back to the app and click **Turn on sync**.
+
+![Signed in, ready to turn on sync](screenshots/guides/sync-signed-in.png)
+
+Leave the app open until it says *Synced*. The first time can take a few minutes if you have many saved bills.
+
+### 2. On another computer
+
+- **New installation:** on the first screen choose **Database from another device through OneDrive** or **Google Drive**.
+- **You already have a database open:** in *Settings → Sync with other devices* sign in, then click **New database from OneDrive** or **New database from Google Drive**.
+
+Sign in with the same account and choose where to save the new database. Give it a folder of its own. The database you had before stays as it is; the two are not joined.
+
+### 3. On a phone
+
+1. [Install the app](install-android.md) and open it.
+2. Choose **Database from the computer through OneDrive** or **Google Drive**.
+3. Sign in with the same account.
+
+<img src="screenshots/guides/start-phone.png" alt="The start screen on a phone" width="280">
+
+If you already started a database on the phone, open *More → Settings → Sync with other devices*, sign in and tap **New database from…**.
+
+If you set a password, the app asks for it once on each new device.
+
+## Check that it works
+
+![Sync through OneDrive](screenshots/guides/sync-onedrive.png)
+
+*Settings → Sync with other devices* shows:
+
+- **Folder:** the cloud and the account in use;
+- **Status:** when it last synced, and how many changes are waiting to be sent;
+- **Other devices:** each one with the time it was last seen.
+
+With Google Drive it looks the same:
+
+![Sync through Google Drive](screenshots/guides/sync-gdrive.png)
+
+*Sync now* syncs right away. You rarely need it.
+
+**Before you put the phone away** after entering something, leave the app open for a few seconds so that it can send the change. If it does not get to, it sends it the next time you open it.
+
+**If you change the same item on two devices**, the newer change wins. Under *Conflicts* you see how many changes were not applied.
+
+## Protect your data with a password
+
+Without a password, anyone who gets into your OneDrive or Google Drive can read your finances there. *Settings → Password protection → Set password…* encrypts the database and everything in the cloud folder, including the bills.
+
+- The app still opens without typing the password on your own devices. You enter it once on each of them.
+- **A lost password cannot be recovered.** Without it you cannot open the database on a new device or from a backup. Keep it in a safe place, for example in a password manager.
+- If sync is already on, first update the app on all devices, then set the password. Older files without a password may stay in the recycle bin of your cloud for a while, so empty it.
+
+## Move to the other cloud
+
+1. On every device, open the app and wait until it says *Synced* with no changes to send. What a device has not sent before the move will not come over.
+2. On the computer, in *Settings → Sync with other devices*, click **Sign out**. This also turns sync off.
+3. On the same computer sign in to the other cloud and click **Turn on sync**. Wait until it says *Synced*.
+4. On every other device sign out, sign in to the new cloud and choose **New database from…**.
+5. When everything works, you can delete the folder in the old cloud.
+
+## Turn it off
+
+- **Turn off** stops sync on this device. You stay signed in.
+- **Sign out** stops sync and forgets the account on this device.
+
+The database stays on the device in both cases, and the other devices keep syncing. The folder in the cloud stays until you delete it.
+
+To take the permission away completely, remove the app in your [Microsoft account](https://account.live.com/consent/Manage) or [Google account](https://myaccount.google.com/connections). This stops sync on all your devices.
+
+## Without signing in: a folder on disk
+
+On a computer you can use a folder that another program syncs, for example Dropbox or a NAS: *Settings → Sync with other devices → Advanced*. A phone cannot use such a folder. Don't keep the database itself in it.
+
+If your computer already syncs `Apps/Money Assistant` through the OneDrive program, you can switch with *Connect directly to OneDrive*. The other devices don't have to change.
+
+## If something does not work
+
+| What you see | What to do |
+|---|---|
+| **The sign-in has expired** | Click *Sign in again*. Nothing is lost; the changes wait on the device. |
+| **This account has no database yet**, on a phone | Turn on sync on the computer first, or sign in with the account you used there. |
+| **This account has a database from another device** | To use it, click *New database from…*. If that is not your data, you signed in with the wrong account. |
+| **Sync has stopped** and the app asks for a password | The password was set or changed on another device. Enter the new one. |
+| **The password was removed on another device** | If you did that, click *Remove here too*. If not, click *Keep password*. |
+| **Another device has a newer version of the app** | Update the app on this device. |
+| **This device has not synced for a long time** | Click *New database from…*. What you entered on this device has already been sent. |
+| **There is not enough space in Google Drive** | Free some space in your Google account. Mail and photos count too. |
+
+Sync is not a backup: if you delete something, it is deleted on all devices. On a computer also turn on *Settings → Backup*.
