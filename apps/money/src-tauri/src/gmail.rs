@@ -1,11 +1,11 @@
-//! Gmail for bills (docs/05-pametni-racuni.md): sign-in with OAuth 2.0 for installed apps
+//! Gmail for bills: sign-in with OAuth 2.0 for installed apps
 //! (PKCE, loopback redirect, scope gmail.readonly) and a scan of the bill labels for PDF attachments.
 //!
 //! Only Google's token host and the Gmail API can be reached from here; the sign-in page opens
 //! in the system browser. The refresh token (with the OAuth client) is kept in the operating
 //! system's credential store (Windows Credential Manager) and never reaches the web view or the
 //! database. PDFs are saved in `bills/` next to the database (src/files.rs). Desktop only: the
-//! loopback sign-in and the credential store have no Android counterpart (docs/07-android.md).
+//! loopback sign-in and the credential store have no Android counterpart.
 
 use crate::bills::{db_folder, safe_file_name, year_of, ScannedPdf, BILLS_DIR};
 use crate::files::FileKeys;

@@ -4,7 +4,7 @@ import { payeeWords } from "./bills.ts";
 
 /**
  * A Croatian fiscal receipt (café, restaurant, shop) read from a photo: the QR code and the OCR
- * text (docs/06-ai-racuni.md, phase A, no AI). Heuristic: every field may be null.
+ * text. Heuristic: every field may be null.
  */
 
 /** What the QR code of a fiscal receipt carries (Pravilnik NN 153/2025, čl. 17). */

@@ -3,7 +3,7 @@ import { isValidDate, type IsoDate } from "./dates.ts";
 import { isValidOib, type FiscalQr, type PaymentMethod, type ReceiptFields } from "./receipt.ts";
 
 /**
- * A receipt photo read by an AI model (docs/10-ai-api.md): the question that goes with the photo,
+ * A receipt photo read by an AI model: the question that goes with the photo,
  * and its answer turned into amounts in cents and this database's categories. The same for every
  * provider; sending is in apps/money/src-tauri/src/ai.rs. The model sees names with short codes
  * ("c12 Hrana : Namirnice"), never ids, and an answer is only a suggestion for the form.

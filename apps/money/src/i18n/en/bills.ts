@@ -1,5 +1,5 @@
 /**
- * Bills from Gmail (docs/05-pametni-racuni.md): the Gmail settings card, messages from the Rust
+ * Bills from Gmail: the Gmail settings card, messages from the Rust
  * commands in src-tauri/src/gmail.rs (shown with tError), HUB3 barcode warnings from
  * @money/core and notes from @money/db. "Račun" here is a bill, not an account.
  */

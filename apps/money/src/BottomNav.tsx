@@ -6,7 +6,7 @@ import { t } from "./i18n/index.ts";
 import type { View } from "./Sidebar.tsx";
 
 /*
- * Navigation on a phone-sized screen (docs/07-android.md, phase 1): a bar at the bottom with the
+ * Navigation on a phone-sized screen: a bar at the bottom with the
  * main destinations takes the sidebar's place. "Računi" opens the list of accounts, "Više…" the
  * remaining screens.
  */

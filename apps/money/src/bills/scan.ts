@@ -6,7 +6,7 @@ import {
 import type { BillPdf } from "./pdf.ts";
 
 /**
- * Bills from Gmail (docs/05-pametni-racuni.md, step 4): mails under the bill labels → their PDFs
+ * Bills from Gmail: mails under the bill labels → their PDFs
  * (saved next to the database by the Rust side) → barcode and text read here → inbox_bill, linked
  * to a recurring item when the learned rules match. Runs at startup and from Settings.
  */

@@ -2,7 +2,7 @@ import type { Db, SqlValue, Statement } from "./driver.ts";
 
 /**
  * Sync between copies of one database (desktop, phone) through a shared folder in the user's
- * own cloud (docs/07-android.md, chapter 3).
+ * own cloud.
  *
  * - Every copy (replica) keeps its own SQLite file. Triggers record which rows changed in
  *   sync_row, with a hybrid-logical-clock time (hlc) and a local sequence number (seq).
@@ -14,7 +14,7 @@ import type { Db, SqlValue, Statement } from "./driver.ts";
  * - A transaction with its split lines (and a recurring item with its lines) travels and is
  *   applied as one unit, so two edits of the same split never mix lines.
  * - A new device starts from a snapshot (VACUUM INTO) and then reads only what came after it.
- * - With a password (docs/09-zastita-lozinkom.md) every file but group.json is sealed with a key
+ * - With a password every file but group.json is sealed with a key
  *   made from it and its name ends in ".enc". Each copy remembers in sync_meta.folder_key how it
  *   last saw the folder. While the folder is still like that, this copy's own password (or none)
  *   decides, and the folder is converted; when another device changed it, nothing is written

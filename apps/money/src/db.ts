@@ -103,7 +103,7 @@ function openDevHttpDb(): Db {
 export const inTauri = isTauri();
 
 /**
- * The Android app (Tauri mobile, docs/07-android.md). There the database lives in the app's own
+ * The Android app (Tauri mobile). There the database lives in the app's own
  * folder, and desktop-only features (Gmail, .mny import, backups to a folder, updates, sync
  * through a folder) are not offered.
  */

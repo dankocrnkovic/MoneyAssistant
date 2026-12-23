@@ -1,6 +1,6 @@
 /**
  * Dev-only Vite plugin: a made-up AI provider for the browser-only dev mode, so the settings and
- * the receipt form can be tried without a key and without sending anything (docs/10-ai-api.md).
+ * the receipt form can be tried without a key and without sending anything.
  * Same commands and errors as src-tauri/src/ai.rs. The "key" chooses what happens: one that
  * contains "offline", "timeout", "quota", "server"… (an error kind) fails that way, any other
  * works. Never part of a build.

@@ -3,7 +3,7 @@ import { parseMoney, type Cents } from "./money.ts";
 import type { IsoDate } from "./dates.ts";
 
 /**
- * Payment details read from the text of a bill PDF (docs/05-pametni-racuni.md). Used for the
+ * Payment details read from the text of a bill PDF. Used for the
  * due date, which a HUB3 barcode does not carry, and as a fallback for bills without a barcode.
  * Heuristic: Croatian bills label these values in many ways, so every field may be null.
  */

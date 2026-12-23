@@ -9,7 +9,7 @@ import { newId } from "./write.ts";
 
 /**
  * Bills found in mail (PDF with a HUB3 barcode) and the rules that link them to recurring
- * items. See docs/05-pametni-racuni.md.
+ * items.
  *
  * IF NOT EXISTS: a migration interrupted after its batch but before PRAGMA user_version (an app
  * reload in between) runs again on the next start and must then still succeed.

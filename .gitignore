@@ -29,3 +29,6 @@ apps/money/src-tauri/tauri.sign.conf.json
 apps/money/src-tauri/gen/android/.kotlin/
 # Copied from bundle.resources on every build
 apps/money/src-tauri/gen/android/app/src/main/assets/
+
+# Plans and design notes: only on this computer, never published
+/Plans/

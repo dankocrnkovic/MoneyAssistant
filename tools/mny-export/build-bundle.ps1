@@ -3,7 +3,7 @@
 # libraries and the compiled exporter. Run once before `pnpm app:build`.
 # Needs a full JDK 21 (tools\jdk, or JAVA_HOME as on GitHub Actions) and tools\lib (jackcess,
 # jackcess-encrypt, bcprov; fetch-libs.ps1 downloads them).
-# Runs on Windows (Windows PowerShell or pwsh) and on macOS (pwsh, docs/08-macos.md); the
+# Runs on Windows (Windows PowerShell or pwsh) and on macOS (pwsh); the
 # runtime is made for the system and processor it runs on.
 $ErrorActionPreference = 'Stop'
 $onWindows = $env:OS -eq 'Windows_NT'

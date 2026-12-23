@@ -4,7 +4,7 @@ import { newId } from "./write.ts";
 /**
  * Bill files (PDFs and photos): the ones of bills in inbox_bill and the receipt photos of
  * expenses in `attachment`. The files are in bills/ next to the database and, with sync on, in
- * files/ of the sync folder, for the other devices (docs/09-zastita-lozinkom.md, chapter 7).
+ * files/ of the sync folder, for the other devices.
  *
  * file_key holds the random keys the files are encrypted with. It is synced, and lives in the
  * encrypted database. New files take the newest key that is not retired; when there is none, the

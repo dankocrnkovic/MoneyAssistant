@@ -8,7 +8,7 @@ import {
   listAttachments, listDevices, listFileRefs, listSnapshots, migrate, runSync, type SyncProtection, type SyncStore,
 } from "../src/index.ts";
 
-/** Password protection of the sync folder (docs/09-zastita-lozinkom.md, chapter 3). */
+/** Password protection of the sync folder. */
 
 const root = mkdtempSync(join(tmpdir(), "money-protect-"));
 const opened: NodeDb[] = [];

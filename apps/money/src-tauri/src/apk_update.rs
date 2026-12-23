@@ -1,4 +1,4 @@
-//! Updates of the Android app (docs/07-android.md). The Tauri updater has no Android support, so
+//! Updates of the Android app. The Tauri updater has no Android support, so
 //! the app reads the same latest.json from the newest GitHub release, downloads the APK named in
 //! its "android-aarch64" entry and hands it to the system installer (ApkInstallPlugin.kt in the
 //! Android project). Android installs it only when it is signed with the same key as the app

@@ -1,5 +1,5 @@
-//! The sync folder in OneDrive through Microsoft Graph, for the Android app (docs/07-android.md,
-//! chapter 3): the same operations as the folder on disk in sync.rs, on the folder
+//! The sync folder in OneDrive through Microsoft Graph, for the Android app: the same
+//! operations as the folder on disk in sync.rs, on the folder
 //! `Apps/Money Assistant` of the signed-in user's OneDrive, the one the desktop app syncs
 //! through the OneDrive client. The access token comes from MSAL (MsalPlugin.kt) and stays on
 //! this side; only Graph and the download links it hands out are reached from here.

@@ -19,7 +19,7 @@
     "@types/node": "^24.0.0",
     "tsx": "^4.20.0"
   },
-  "description": "Money Assistant: personal finance desktop app, a replacement for Microsoft Money",
+  "description": "Money Assistant: personal finance app",
   "license": "MIT",
   "repository": {
     "type": "git",

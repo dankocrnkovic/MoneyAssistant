@@ -3,7 +3,7 @@ import { parseHub3, type Hub3 } from "./hub3.ts";
 
 /**
  * Matching incoming bills (e-mailed PDFs with a HUB3 barcode) to recurring items.
- * See docs/05-pametni-racuni.md. Pure functions; persistence lives in @money/db.
+ * Pure functions; persistence lives in @money/db.
  */
 
 /** Mail providers shared by many senders: rules keep the full address there, not the domain. */

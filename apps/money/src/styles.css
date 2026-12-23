@@ -816,7 +816,7 @@ button.home-list-row:hover { background: var(--row-hover); }
 .price-cell { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.25; white-space: nowrap; }
 .price-cell .stale { color: var(--warn); }
 
-/* ---------- phone-sized screen (docs/07-android.md, phase 1; narrow.ts) ----------
+/* ---------- phone-sized screen (narrow.ts) ----------
    Everything below 700px only; the desktop sees just these three neutral rules: the dialog's
    header row adds nothing to its layout, and its close button and the floating add button
    are hidden. */
