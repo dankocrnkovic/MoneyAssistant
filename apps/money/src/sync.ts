@@ -306,6 +306,21 @@ export function syncNow(db: Db, dbPath: string): Promise<SyncRun> | null {
   return run;
 }
 
+/** Whether the folder still lacks changes made here, or the first run was not finished. */
+export async function hasUnsent(db: Db): Promise<boolean> {
+  const { pending, snapshotAt } = await getSyncStatus(db);
+  return pending > 0 || !snapshotAt;
+}
+
+/** Sends what waits, also what was changed while a run was already on its way. False when some of it still waits. */
+export async function sendUnsent(db: Db, dbPath: string): Promise<boolean> {
+  for (let i = 0; i < 2 && await hasUnsent(db); i++) {
+    const run = await syncNow(db, dbPath);
+    if (!run || run.error) return false;
+  }
+  return !(await hasUnsent(db));
+}
+
 /**
  * Makes a new database from the newest snapshot in the folder (a second computer joining) and
  * prepares it as this computer's replica. Returns the new file's path, ready to open. A protected

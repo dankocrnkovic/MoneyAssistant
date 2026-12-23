@@ -187,4 +187,13 @@ export const shell: Record<string, string> = {
     "New versions come from GitHub (dankocrnkovic/MoneyAssistant). Only signed versions are installed, and your database is not changed.",
   "Dostupna je nova verzija {version}": "New version {version} is available",
   "Ažuriraj u Postavkama": "Update in Settings",
+
+  // Closing the app
+  "Zatvaram aplikaciju…": "Closing the app…",
+  "Šaljem promjene u {cloud}": "Sending changes to {cloud}",
+  "Šaljem promjene u mapu za sinkronizaciju": "Sending changes to the sync folder",
+  "Spremam sigurnosnu kopiju": "Saving a backup",
+  "nastavlja se pri sljedećem pokretanju": "continues the next time you open the app",
+  "nije uspjelo, razlog je u Postavkama": "failed, the reason is in Settings",
+  "Prozor će se sam zatvoriti kad ovo završi.": "The window closes by itself when this is done.",
 };
