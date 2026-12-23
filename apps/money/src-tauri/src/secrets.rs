@@ -1,20 +1,20 @@
 //! Secrets of this installation (API keys, src/ai.rs) in the operating system's store: Windows
-//! Credential Manager and the macOS keychain through `keyring`, on Android a file encrypted with
+//! Credential Manager and the keychain of macOS and iOS through `keyring`, on Android a file encrypted with
 //! a key in the Android Keystore (SecretsPlugin.kt). Only Rust reads them: no command hands a
 //! secret to the web view, and they never reach the database, the settings file or the sync folder.
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 use tauri::AppHandle;
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 const SERVICE: &str = "hr.money.app";
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 fn entry(name: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(SERVICE, name).map_err(|e| e.to_string())
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 pub fn get(_app: &AppHandle, name: &str) -> Result<Option<String>, String> {
     match entry(name)?.get_password() {
         Ok(s) => Ok(Some(s)),
@@ -23,12 +23,12 @@ pub fn get(_app: &AppHandle, name: &str) -> Result<Option<String>, String> {
     }
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 pub fn set(_app: &AppHandle, name: &str, value: &str) -> Result<(), String> {
     entry(name)?.set_password(value).map_err(|e| e.to_string())
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 pub fn delete(_app: &AppHandle, name: &str) -> Result<(), String> {
     match entry(name)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),

@@ -3,7 +3,7 @@ import {
   adoptSnapshot, exportChanges, folderProtection, folderState, getSyncMeta, getSyncStatus, listSnapshots, migrate, runSync, SyncError, type Db, type ImportResult, type SyncErrorCode,
 } from "@money/db";
 import { syncAiKeys } from "./ai.ts";
-import { androidDbPath, inTauri, onAndroid, onDbWrite, openDb, pickNewDbFile, protectionOf } from "./db.ts";
+import { mobileDbPath, inTauri, onAndroid, onIos, onMobile, onDbWrite, openDb, pickNewDbFile, protectionOf } from "./db.ts";
 import { convertAfterImport, syncFiles, type FilesRun, type FileStore } from "./files.ts";
 import { savePrefs } from "./prefs.ts";
 import { unlockFolder } from "./protection.ts";
@@ -30,6 +30,8 @@ export const cloudOf = (dir: string | null): Cloud | null =>
 
 /** The clouds this build can sign in to (Google Drive needs the app's own client). */
 export async function availableClouds(): Promise<Cloud[]> {
+  // Signing in on iPhone and iPad does not exist yet (src-tauri/src/no_account.rs).
+  if (onIos) return [];
   return (await invoke<boolean>("gdrive_available").catch(() => false)) ? ["onedrive", "gdrive"] : ["onedrive"];
 }
 
@@ -156,7 +158,7 @@ export async function databaseFromCloud(cloud: Cloud, password?: string): Promis
   }
   const stamp = new Date().toISOString().slice(0, 19).replace(/-|:/g, "").replace("T", "-");
   // In a folder of its own: databases in one folder share bills/.
-  const target = onAndroid ? await androidDbPath(`money-${stamp}/money-${stamp}.db`) : await pickNewDbFile();
+  const target = onMobile ? await mobileDbPath(`money-${stamp}/money-${stamp}.db`) : await pickNewDbFile();
   return target && databaseFromSnapshot(dir, target, password);
 }
 
@@ -337,7 +339,7 @@ export async function databaseFromSnapshot(dir: string, target: string, password
 const WRITE_DELAY_MS = 5_000;
 // How often the open app looks for new files from the others. A folder on disk costs nothing; in
 // a cloud every look is one or a few requests.
-const lookEvery = (dir: string | null) => (cloudOf(dir) ? (onAndroid ? 60_000 : 20_000) : 10_000);
+const lookEvery = (dir: string | null) => (cloudOf(dir) ? (onMobile ? 60_000 : 20_000) : 10_000);
 
 /** The names of the other devices' change files, to see whether something new came. */
 async function othersFiles(db: Db, dir: string): Promise<string> {
@@ -388,7 +390,7 @@ export function startAutoSync(db: Db, dbPath: string, onImported: () => void): (
   let looking = false;
   const look = async () => {
     const dir = syncFolder(dbPath);
-    if (!dir || looking || isSyncing(dbPath) || (onAndroid && document.visibilityState !== "visible")) return;
+    if (!dir || looking || isSyncing(dbPath) || (onMobile && document.visibilityState !== "visible")) return;
     looking = true;
     try {
       const now = await othersFiles(db, dir);

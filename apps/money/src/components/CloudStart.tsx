@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { getSyncMeta, type Db } from "@money/db";
 import { t, tError } from "../i18n/index.ts";
-import { onAndroid } from "../db.ts";
+import { onMobile } from "../db.ts";
 import { cancelCloudSignIn, cloudAccount, cloudFolderState, cloudSignIn, cloudSignOut, CLOUDS, renewCloudSignIn, type Cloud } from "../sync.ts";
 
 /** While the browser shows the provider's page; Android has its own page over the app. */
 export function SigningIn({ cloud }: { cloud: Cloud }) {
   return (
     <div className="form-inline">
-      <span className="muted">{onAndroid ? t("Prijavljujem…") : t("Dovrši prijavu u pregledniku…")}</span>
-      {!onAndroid && <button className="btn" onClick={() => void cancelCloudSignIn(cloud)}>{t("Odustani")}</button>}
+      <span className="muted">{onMobile ? t("Prijavljujem…") : t("Dovrši prijavu u pregledniku…")}</span>
+      {!onMobile && <button className="btn" onClick={() => void cancelCloudSignIn(cloud)}>{t("Odustani")}</button>}
     </div>
   );
 }
@@ -77,7 +77,7 @@ export function CloudStart({ cloud, db, other, onAccount, joining, onUse, onJoin
     : !folder ? <span className="muted">{t("Provjeravam što je na računu…")}</span>
     : folder === "same" ? t("Ova je baza već na ovom računu.")
     : folder === "other" ? t("Na ovom je računu baza s drugog uređaja. Preuzmi je kao novu bazu; ova ostaje kakva jest.")
-    : onAndroid ? t("Na ovom računu još nema baze. Uključi sinkronizaciju prvo na računalu, istim računom.")
+    : onMobile ? t("Na ovom računu još nema baze. Uključi sinkronizaciju prvo na računalu, istim računom.")
     : syncedBefore ? t("Na ovom računu još nema baze. Ova se već sinkronizirala na drugom mjestu: ako je uključiš ovdje, na ostalim uređajima treba preuzeti novu bazu odavde.")
     : t("Na ovom računu još nema baze. Uključi sinkronizaciju da se pošalje ova.");
 
@@ -101,7 +101,7 @@ export function CloudStart({ cloud, db, other, onAccount, joining, onUse, onJoin
                 <button className="btn" onClick={() => void signIn(() => renewCloudSignIn(cloud, null))}>{t("Ponovno se prijavi")}</button>
               </>
             )}
-            {account && !error && (folder === "same" || (folder === "empty" && !onAndroid)) && (
+            {account && !error && (folder === "same" || (folder === "empty" && !onMobile)) && (
               <button className="btn primary" disabled={joining} onClick={onUse}>{t("Uključi sinkronizaciju")}</button>
             )}
             {account && !error && (folder === "same" || folder === "other") && (

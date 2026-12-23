@@ -81,6 +81,8 @@ mod account {
 pub use account::init;
 #[cfg(desktop)]
 use crate::microsoft as account;
+#[cfg(target_os = "ios")]
+use crate::no_account as account;
 
 /// How many times a request is sent when OneDrive says it is too busy.
 const TRIES: u32 = 4;

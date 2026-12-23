@@ -163,6 +163,9 @@ pub fn sync_device_name() -> String {
             return if maker.is_empty() || model.to_lowercase().starts_with(&maker.to_lowercase()) { model } else { format!("{maker} {model}") };
         }
     }
+    if cfg!(target_os = "ios") {
+        return "iPhone / iPad".into();
+    }
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "Desktop".into())

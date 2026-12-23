@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { clearSyncConflicts, getSyncStatus, listDevices, type Db, type ReplicaInfo, type SyncStatus } from "@money/db";
 import { t, tc, tError, textLocale } from "../i18n/index.ts";
-import { onAndroid, pickFolder, pickNewDbFile, protectionOf } from "../db.ts";
+import { onMobile, pickFolder, pickNewDbFile, protectionOf } from "../db.ts";
 import { acceptRemoval, keepHere, takeFolderPassword } from "../protection.ts";
 import { AskPassword } from "./PasswordDialogs.tsx";
 import { CloudStart, SigningIn } from "./CloudStart.tsx";
@@ -68,7 +68,7 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
 
   useEffect(() => {
     void availableClouds().then(setClouds);
-    if (!onAndroid) void oneDriveFolderOnDisk().then(setOnDisk, () => setOnDisk(null));
+    if (!onMobile) void oneDriveFolderOnDisk().then(setOnDisk, () => setOnDisk(null));
   }, []);
   useEffect(() => {
     setAccount(null);
@@ -285,7 +285,7 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
             <CloudStart key={c} cloud={c} db={db} other={signedIn.find((x) => x !== c) ?? null} onAccount={onAccount} joining={joining}
               onUse={() => use(CLOUDS[c].dir)} onJoin={() => void join(c)} />
           ))}
-          {!onAndroid && (
+          {!onMobile && (
             <details className="sync-advanced">
               <summary>{t("Napredno: bez prijave, kroz mapu na disku")}</summary>
               <p className="muted small-note">

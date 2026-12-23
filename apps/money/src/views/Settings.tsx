@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Db } from "@money/db";
 import { getLang, LANGUAGES, setLang, t, tError, textLocale } from "../i18n/index.ts";
-import { dbLabel, inTauri, onAndroid, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
+import { dbLabel, inTauri, onIos, onMobile, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
 import { Modal } from "../components/Modal.tsx";
 import { MnyImport } from "../components/MnyImport.tsx";
 import { GmailSettings } from "../components/GmailSettings.tsx";
@@ -115,7 +115,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           {inTauri ? (
             <>
               {/* Android: one database in the app's folder; no file picker paths. */}
-              {!onAndroid && <div className="settings-row">
+              {!onMobile && <div className="settings-row">
                 <span className="settings-label" />
                 <div className="form-inline">
                   <button className="btn" onClick={() => void chooseDb(false)}>{t("Otvori drugu bazu…")}</button>
@@ -144,7 +144,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
         {/* Directly with a cloud; a computer can use a folder on disk instead. */}
         {inTauri && <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} />}
 
-        {!onAndroid && <div className="card">
+        {!onMobile && <div className="card">
           <h2>{t("Sigurnosna kopija")}</h2>
           <div className="settings-row">
             <span className="settings-label" />
@@ -195,12 +195,12 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
         </div>}
 
         {/* Desktop only: Gmail sign-in. */}
-        {!onAndroid && <GmailSettings db={db} dbPath={dbPath} />}
+        {!onMobile && <GmailSettings db={db} dbPath={dbPath} />}
 
         <AiSettings dbPath={dbPath} onKeyChanged={() => void syncNow(db, dbPath)} />
 
-        <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
-          onCheckOnStart={(on) => update({ checkUpdates: on })} />
+        {!onIos && <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
+          onCheckOnStart={(on) => update({ checkUpdates: on })} />}
 
         <AboutSettings />
       </div>

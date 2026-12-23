@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { getSyncMeta, listDevices, type Db } from "@money/db";
-import { inTauri, onAndroid, protectionOf } from "../db.ts";
+import { inTauri, onMobile, protectionOf } from "../db.ts";
 import { MIN_PASSWORD, newPassword, removePassword, setPassword } from "../protection.ts";
 import { loadSettings } from "../settings.ts";
 import { cloudOf, storeFor, syncFolder } from "../sync.ts";
@@ -146,7 +146,7 @@ export function SetPasswordDialog({ db, dbPath, onDone, onClose }: { db: Db; dbP
         )}
         {!changing && (
           <p className="muted small-note">
-            {backupDir && !onAndroid
+            {backupDir && !onMobile
               ? t("Dosadašnje kopije ostaju bez lozinke: u mapi {dir} i uz bazu (datoteke s „backup” u nazivu). Obriši ih sam ako ih ne želiš.", { dir: backupDir })
               : t("Dosadašnje kopije baze ostaju bez lozinke. Obriši ih sam ako ih ne želiš.")}
           </p>

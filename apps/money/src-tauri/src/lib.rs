@@ -14,6 +14,8 @@ mod crypt;
 mod files;
 // The sync folder in Google Drive.
 mod gdrive;
+#[cfg(target_os = "ios")]
+mod ios;
 // Desktop only: Gmail sign-in (loopback redirect, OS credential store),
 // the .mny import (Java + mdbtools) and opening pages in the system browser.
 #[cfg(desktop)]
@@ -31,6 +33,9 @@ mod microsoft;
 // Sign-in in the system browser, for all of these.
 #[cfg(desktop)]
 mod oauth;
+// iPhone and iPad: no cloud sign-in yet.
+#[cfg(target_os = "ios")]
+mod no_account;
 mod ocr;
 // The sync folder in OneDrive through Microsoft Graph.
 mod onedrive;
@@ -52,6 +57,8 @@ pub fn run() {
         .plugin(tauri_plugin_process::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(gdrive::init()).plugin(ocr::mlkit::init()).plugin(secrets::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(ios::init());
     builder
         .invoke_handler(tauri::generate_handler![
             vault::db_open, vault::db_unlock, vault::db_check_password, vault::db_protect, vault::db_unprotect,
