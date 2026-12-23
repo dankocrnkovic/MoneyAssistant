@@ -20,6 +20,8 @@ export interface FileStore extends SyncStore {
 interface FileState {
   path: string;
   local: boolean;
+  /** Another database in the same folder has a file there that this one cannot read. */
+  foreign: boolean;
   full: string;
   names: string[];
   old: string[];
@@ -50,6 +52,9 @@ export async function convertAfterImport(db: Db, dbPath: string): Promise<boolea
   return (await keys()) !== before;
 }
 
+/** Also in src-tauri/src/files.rs. */
+const NO_KEY = "Ključ ove datoteke još nije stigao s drugog uređaja.";
+
 async function fetchFile(store: FileStore, dbPath: string, ref: FileRef, state: FileState, name: string): Promise<void> {
   await store.getFile(`${DIR}/${name}`, `${state.full}.part`);
   await invoke<void>("file_accept", { dbPath, path: ref.path, sha256: ref.sha256 });
@@ -71,12 +76,24 @@ export async function syncFiles(
     if (stop()) return run;
     const s = states.get(ref.path);
     if (!s) continue;
+    if (s.foreign) {
+      run.failed++;
+      continue;
+    }
     try {
       const old = s.old.filter((n) => there.has(n));
       let name = s.names.find((n) => there.has(n));
       let local = s.local;
       if (!local && fetchAll && (name ?? old[0])) {
-        await fetchFile(store, dbPath, ref, s, (name ?? old[0])!);
+        const from = (name ?? old[0])!;
+        try {
+          await fetchFile(store, dbPath, ref, s, from);
+        } catch (e) {
+          // With every device's keys here, a file none of them opens is of no use to anyone (another
+          // database's, sent by mistake). Without it, a device that has the file sends it again.
+          if (e === NO_KEY && complete && !stop()) await store.remove(`${DIR}/${from}`);
+          throw e;
+        }
         local = true;
         run.received++;
       }
@@ -107,6 +124,7 @@ export async function syncFiles(
 export async function ensureFile(db: Db, dbPath: string, path: string, store: FileStore | null): Promise<void> {
   const ref = (await listFileRefs(db)).find((r) => r.path === path) ?? { path, sha256: "" };
   const [s] = await filesState(dbPath, [ref]);
+  if (s?.foreign) throw new Error("Na mjestu ove datoteke je datoteka druge baze iz iste mape. Ukloni je ovdje i dodaj ponovno.");
   if (s?.local) return;
   const there = s && ref.sha256 && store ? new Set(await store.list(DIR)) : new Set<string>();
   const name = s && [...s.names, ...s.old].find((n) => there.has(n));
