@@ -7,7 +7,7 @@ import {
   type Quote,
   type SymbolMatch,
 } from "@money/core";
-import { getSetting, listHoldings, savePrices, setSetting, type Db } from "@money/db";
+import { AUTO_SETTINGS, getSetting, listHoldings, QUOTE_SOURCE, savePrices, setSetting, type Db } from "@money/db";
 import { inTauri } from "./db.ts";
 
 /**
@@ -57,8 +57,8 @@ export interface RefreshResult {
   ratesDate: string | null;
 }
 
-const KEY_AT = "prices.refreshedAt";
-const KEY_RESULT = "prices.lastResult";
+const KEY_AT = AUTO_SETTINGS.pricesRefreshedAt;
+const KEY_RESULT = AUTO_SETTINGS.pricesLastResult;
 
 /** Fetches today's price for every open stock holding with a symbol and stores it in EUR. */
 export async function refreshPrices(db: Db): Promise<RefreshResult> {
@@ -79,7 +79,7 @@ export async function refreshPrices(db: Db): Promise<RefreshResult> {
         const q = await fetchQuote(h.symbol!);
         const eur = toEur(q.price, q.currency, rates);
         if (eur === null) throw new Error(`Nema tečaja za ${q.currency}.`);
-        prices.push({ holdingId: h.id, date: q.date, price: eur, quote: q.price, currency: q.currency, source: "Yahoo Finance" });
+        prices.push({ holdingId: h.id, date: q.date, price: eur, quote: q.price, currency: q.currency, source: QUOTE_SOURCE });
       } catch (e) {
         result.errors.push({ name: `${h.name} (${h.symbol})`, message: e instanceof Error ? e.message : String(e) });
       }

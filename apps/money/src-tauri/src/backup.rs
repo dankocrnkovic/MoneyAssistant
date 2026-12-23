@@ -11,6 +11,12 @@ fn is_backup_name(name: &str, prefix: &str) -> bool {
     b.len() == 15 && b[8] == b'-' && b.iter().enumerate().all(|(i, c)| i == 8 || c.is_ascii_digit())
 }
 
+/// Whether a backup made earlier is still there (the user may have deleted or moved it).
+#[tauri::command]
+pub fn backup_exists(path: String) -> bool {
+    fs::metadata(path).map(|m| m.is_file() && m.len() > 0).unwrap_or(false)
+}
+
 #[tauri::command]
 pub fn prune_backups(dir: String, prefix: String, keep: usize) -> Result<usize, String> {
     if prefix.is_empty() || prefix.contains(['/', '\\']) {

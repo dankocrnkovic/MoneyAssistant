@@ -154,6 +154,8 @@ export const shell: Record<string, string> = {
   "Napravi kopiju sada": "Back up now",
   "Kopija nije uspjela: {error}": "Backup failed: {error}",
   "Zadnja kopija: {time}": "Last backup: {time}",
+  "Pri zatvaranju se kopija radi samo ako je bilo izmjena od zadnje; inače se ni stare ne brišu.":
+    "On closing, a backup is made only if something changed since the last one; otherwise no old ones are deleted either.",
   "Kopija je cijela baza u jednoj datoteci (naziv-datum-vrijeme.db). Otvara se kao i svaka baza: Otvori drugu bazu…":
     "A backup is the whole database in one file (name-date-time.db). Open it like any database: Open another database…",
 
