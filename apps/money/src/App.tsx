@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { todayIso } from "@money/core";
 import {
-  countBillsToHandle, enterAutoEntries, listAccounts, listCategoryTree, migrate, portfolioValue, seedNewDatabase,
+  countBillsToHandle, enterAutoEntries, listAccounts, listCategoryTree, migrate, portfolioValue, seedNewDatabase, startBillsSeen,
   type AccountSummary, type Db, type RecurringDraft,
 } from "@money/db";
 import { Amount, formatDate } from "./format.tsx";
 import { androidDbPath, DbLockedError, openDb, unlockDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri, onAndroid } from "./db.ts";
 import { Settings } from "./views/Settings.tsx";
 import { AccountDialog } from "./components/AccountDialog.tsx";
+import { AccountSettingsDialog } from "./components/AccountSettingsDialog.tsx";
 import { DeleteAccountDialog } from "./components/DeleteAccountDialog.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { MnyImport } from "./components/MnyImport.tsx";
@@ -87,6 +88,7 @@ export default function App() {
   const [portfolio, setPortfolio] = useState<number | null>(null);
   const [billsToHandle, setBillsToHandle] = useState(0);
   const [addingAccount, setAddingAccount] = useState(false);
+  const [settingsFor, setSettingsFor] = useState<AccountSummary | null>(null);
   const [deletingAccount, setDeletingAccount] = useState<AccountSummary | null>(null);
   const [billsFound, setBillsFound] = useState<{ found: number; linked: number } | null>(null);
   const [newVersion, setNewVersion] = useState<string | null>(null);
@@ -121,6 +123,7 @@ export default function App() {
         // Schema updates; an existing database is backed up next to itself first.
         const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "");
         await migrateOnce(dbPath, d, `${dbPath.replace(/\.db$/i, "")}.backup-${stamp}.db`);
+        await startBillsSeen(d);
         // A brand-new file gets the category roots and a starter set of categories.
         const [{ n }] = await d.select<{ n: number }>("SELECT (SELECT count(*) FROM category) + (SELECT count(*) FROM account) AS n");
         if (n === 0) {
@@ -225,7 +228,10 @@ export default function App() {
     );
   }
 
-  const account = view.kind === "account" ? accounts.find((a) => a.id === view.id) : undefined;
+  // "Transakcije" is the default account until another one is picked there (or when that one is gone).
+  const account = view.kind === "account" ? accounts.find((a) => a.id === view.id)
+    : view.kind === "transactions" ? accounts.find((a) => a.id === view.id) ?? accounts.find((a) => a.isDefault)
+      : undefined;
   return (
     <div className="shell">
       {!narrow && (
@@ -235,12 +241,21 @@ export default function App() {
       <main className="main">
         {view.kind === "accounts" && (
           <AccountsList accounts={accounts} portfolioValue={portfolio} onSelect={setView}
-            onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
+            onAddAccount={() => setAddingAccount(true)} onAccountSettings={setSettingsFor} onDeleteAccount={setDeletingAccount} />
         )}
         {view.kind === "more" && <MoreMenu billsToHandle={billsToHandle} dbPath={dbPath} onSelect={setView} />}
-        {view.kind === "account" && account && (
+        {account && (view.kind === "account" || view.kind === "transactions") && (
           <Register db={db} account={account} accounts={accounts} version={version} onChanged={onChanged}
-            onOpenPortfolio={() => setView({ kind: "portfolio" })} />
+            onSelectAccount={(id) => setView({ kind: view.kind, id })} onAccountSettings={setSettingsFor} onOpenPortfolio={() => setView({ kind: "portfolio" })} />
+        )}
+        {view.kind === "transactions" && !account && (
+          <section className="view">
+            <header className="view-header"><h1>{t("Transakcije")}</h1></header>
+            <div className="scroll">
+              <p className="muted">{t("Nema otvorenog računa. Dodaj novi ili ponovno otvori zatvoreni u njegovim postavkama.")}</p>
+              <div><button className="btn primary" onClick={() => setAddingAccount(true)}>{t("Novi račun")}</button></div>
+            </div>
+          </section>
         )}
         {view.kind === "bills" && (
           <Bills db={db} dbPath={dbPath} version={version} accounts={accounts} onChanged={onChanged}
@@ -266,6 +281,10 @@ export default function App() {
           : <AnalyticsFor db={db} version={version} categoryId={view.categoryId} key={view.nonce} />)}
       </main>
       {narrow && <BottomNav view={view} billsToHandle={billsToHandle} onSelect={setView} />}
+      {settingsFor && (
+        <AccountSettingsDialog key={settingsFor.id} db={db} account={settingsFor} accounts={accounts} onClose={() => setSettingsFor(null)}
+          onSaved={() => { setSettingsFor(null); onChanged(); }} />
+      )}
       {deletingAccount && (
         <DeleteAccountDialog db={db} account={deletingAccount} onClose={() => setDeletingAccount(null)} onDeleted={() => {
           if (view.kind === "account" && view.id === deletingAccount.id) setView(narrow ? { kind: "accounts" } : { kind: "home" });

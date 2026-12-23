@@ -90,6 +90,7 @@ export const db: Record<string, string> = {
   "Upiši naziv računa.": "Enter an account name.",
   "Neispravan početni saldo.": "Invalid opening balance.",
   "Račun s tim nazivom već postoji.": "An account with that name already exists.",
+  "Zatvoreni račun ne može biti zadani.": "A closed account can't be the default.",
   // bills (inbox_bill); "račun" here is a bill, not an account
   "Račun više ne postoji.": "The bill no longer exists.",
   "Račun je već unesen.": "The bill has already been entered.",

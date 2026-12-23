@@ -128,6 +128,22 @@ input { font: inherit; }
 .register-title { grid-area: title; min-width: 0; }
 .register-tools { grid-area: tools; display: flex; align-items: center; gap: 16px; }
 .register-balance { grid-area: balance; }
+/* The name and the account's settings. The margin takes back the picker's border and padding (7px) and
+   the 4px the browser adds inside a select, so the name lines up with the text below it. */
+.register-name { display: flex; align-items: center; gap: 4px; margin: -3px 0 -3px -11px; }
+.register-name h1 { min-width: 0; }
+.register-settings {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--muted);
+}
+.register-settings:hover, .register-settings:focus-visible { background: var(--accent-soft); color: var(--accent); }
+/* The account picker is the screen's title. */
+.register-account {
+  max-width: 100%; padding: 3px 6px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: inherit; font: inherit; text-overflow: ellipsis; cursor: pointer; field-sizing: content;
+}
+.register-account:hover { border-color: var(--border-strong); }
+.register-account option, .register-account optgroup { background: var(--surface); color: var(--text); font-size: 14px; }
 @container (max-width: 1180px) {
   .view-header.register-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title balance" "tools balance"; }
   .register-tools .search { flex: 1; max-width: 360px; }
@@ -555,7 +571,7 @@ html.private .sensitive-chart :is(.y-label, .tt-row) { filter: blur(0.42em); use
 .home-list-row:last-child { border-bottom: 0; }
 .home-list-row.overdue .date { color: var(--warn); font-weight: 600; }
 .home-list-row.recent { grid-template-columns: 86px minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 0.8fr) 100px; cursor: pointer; }
-.home-list-row.account-row { grid-template-columns: minmax(0, 1fr) 80px 120px; cursor: pointer; }
+.home-list-row.account-row { grid-template-columns: minmax(0, 1fr) 110px 120px; cursor: pointer; }
 button.home-list-row:hover { background: var(--row-hover); }
 .mini-budget .bar, .mini-budget .fill { display: block; }
 
@@ -704,14 +720,17 @@ button.home-list-row:hover { background: var(--row-hover); }
 }
 .side-add:hover { background: var(--side-active); color: #fff; }
 /* Closed accounts: a delete button takes the place of the balance under the mouse. */
-.closed-account { position: relative; display: flex; flex-direction: column; }
+.side-account { position: relative; display: flex; flex-direction: column; }
 .side-del {
   position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: none;
   align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0;
   border: 0; border-radius: 4px; background: var(--side-active); color: var(--side-muted);
 }
-.closed-account:hover .side-del, .side-del:focus-visible { display: inline-flex; }
+.side-account:hover .side-del, .side-del:focus-visible { display: inline-flex; }
 .side-del:hover { color: #ff8f86; }
+.default-mark { color: var(--side-muted); font-size: 11px; }
+.account-default { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; }
+.account-default .check { color: var(--text); }
 .delete-facts { margin: 8px 0; padding-left: 20px; }
 .delete-facts li { margin: 4px 0; }
 
@@ -848,14 +867,16 @@ button.home-list-row:hover { background: var(--row-hover); }
     display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 8px 16px;
     border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); text-align: left;
   }
-  .menu-card > .menu-row:last-child, .menu-closed:last-child .menu-row { border-bottom: 0; }
+  .menu-card > .menu-row:last-child { border-bottom: 0; }
   .menu-row .icon { color: var(--muted); }
   .menu-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-weight: 550; }
   .menu-sub { font-size: 12px; font-weight: 400; }
   .menu-row .amt { font-weight: 600; white-space: nowrap; }
-  .menu-closed { display: flex; align-items: center; }
-  .menu-closed .menu-row { flex: 1; min-width: 0; }
-  .menu-del { flex: none; width: 48px; height: 48px; margin-right: 4px; border: 0; border-radius: 8px; background: none; color: var(--neg); }
+  .menu-account { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+  .menu-account:last-child { border-bottom: 0; }
+  .menu-account .menu-row { flex: 1; min-width: 0; padding-right: 4px; border-bottom: 0; }
+  .menu-tool { flex: none; width: 48px; height: 48px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+  .menu-del { color: var(--neg); }
   .btn.menu-add { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
   .menu-db { padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -904,7 +925,6 @@ button.home-list-row:hover { background: var(--row-hover); }
   .register-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .register-tools { gap: 8px; }
   .register-tools .search { flex: 1; min-width: 0; max-width: none; }
-  .btn.register-new { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 42px; padding: 8px 12px; white-space: nowrap; }
   .hint-keys { display: none; }
   .reg-cards { padding-bottom: 96px; }
   .reg-card {

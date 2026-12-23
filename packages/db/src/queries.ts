@@ -5,7 +5,7 @@ import {
   type IsoDate,
 } from "@money/core";
 import type { Db } from "./driver.ts";
-import { PORTFOLIO_JOIN, PORTFOLIO_LABEL } from "./portfolio.ts";
+import { getSetting, PORTFOLIO_JOIN, PORTFOLIO_LABEL } from "./portfolio.ts";
 import { listUpcomingInstances } from "./instances.ts";
 
 export interface AccountSummary {
@@ -15,8 +15,24 @@ export interface AccountSummary {
   currency: string;
   closed: boolean;
   favorite: boolean;
+  /** The account "Transakcije" opens: exactly one while any account is open (see defaultAccountId). */
+  isDefault: boolean;
   balance: Cents;
   transactionCount: number;
+}
+
+/** Setting with the id of the chosen default account. One synced row, so there is never more than one. */
+export const DEFAULT_ACCOUNT_KEY = "defaultAccount";
+
+/**
+ * The default account: the chosen one while it is open. With none chosen, or the chosen one closed
+ * or deleted, the first favourite (from Money), else the first open account; null when none is open.
+ */
+export function defaultAccountId(
+  accounts: readonly { id: string; closed: boolean; favorite: boolean }[], chosen: string | null,
+): string | null {
+  const open = accounts.filter((a) => !a.closed);
+  return (open.find((a) => a.id === chosen) ?? open.find((a) => a.favorite) ?? open[0])?.id ?? null;
 }
 
 export async function listAccounts(db: Db): Promise<AccountSummary[]> {
@@ -30,10 +46,12 @@ export async function listAccounts(db: Db): Promise<AccountSummary[]> {
       GROUP BY a.id
       ORDER BY a.closed, a.sort_order, a.name`,
   );
-  return rows.map((r) => ({
+  const accounts = rows.map((r) => ({
     id: r.id, name: r.name, type: r.type, currency: r.currency,
     closed: !!r.closed, favorite: !!r.favorite, balance: r.balance, transactionCount: r.cnt,
   }));
+  const def = defaultAccountId(accounts, await getSetting(db, DEFAULT_ACCOUNT_KEY));
+  return accounts.map((a) => ({ ...a, isDefault: a.id === def }));
 }
 
 export interface RegisterSplit {

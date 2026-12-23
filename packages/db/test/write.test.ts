@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
 import {
+  addAttachment,
   deleteTransaction,
   getRegister,
   getTransaction,
   lastForPayee,
   listAccounts,
+  listAttachments,
   migrate,
   saveTransaction,
   type TransactionInput,
@@ -44,6 +46,39 @@ describe("saveTransaction", () => {
     expect(t?.amount).toBe(-1000);
     expect(t?.memo).toBe("kruh");
     expect(await balances()).toEqual({ A: 9000, B: 0 });
+  });
+
+  it("keeps what the editor does not show when a transaction is saved again", async () => {
+    await db.batch([
+      { sql: "INSERT INTO payee (id, name) VALUES ('P2','Benzinska')" },
+      { sql: "INSERT INTO recurring (id, account_id, amount, frequency, anchor_date) VALUES ('R','A',-2500,'monthly','2026-12-19')" },
+    ]);
+    const id = await saveTransaction(db, base({ categoryId: null, recurring: { id: "R", instance: 0 }, splits: [
+      { categoryId: "food", amount: -1500, memo: "kruh" }, { categoryId: "car", amount: -1000, memo: null }] }));
+    await db.batch([
+      { sql: "UPDATE txn SET cleared_state = 2, number = '17' WHERE id = ?", params: [id] },
+      { sql: "UPDATE txn_split SET payee_id = 'P2' WHERE transaction_id = ? AND category_id = 'car'", params: [id] },
+      { sql: "INSERT INTO inbox_bill (id, received_at, extracted_by, status, txn_id) VALUES ('B1','2026-12-01','manual','entered',?)", params: [id] },
+    ]);
+    await addAttachment(db, { txnId: id, filePath: "bills/2026/a.jpg", sha256: "s", name: "a.jpg", size: 1 });
+    const all = async () => ({
+      txn: await db.select("SELECT * FROM txn"),
+      splits: await db.select("SELECT line_no, amount, category_id, payee_id, memo FROM txn_split ORDER BY line_no"),
+      bill: await db.select("SELECT txn_id FROM inbox_bill"),
+      files: await listAttachments(db, "A"),
+    });
+    const before = await all();
+    await saveTransaction(db, (await getTransaction(db, id))!);
+    expect(await all()).toEqual(before);
+    expect(before.txn).toMatchObject([{ recurring_id: "R", recurring_instance: 0, cleared_state: 2, number: "17" }]);
+  });
+
+  it("keeps both sides of a transfer when it is saved again", async () => {
+    const id = await saveTransaction(db, base({ categoryId: null, transferAccountId: "B", memo: "štednja" }));
+    await db.execute("UPDATE txn SET cleared_state = 1");
+    const before = await db.select("SELECT * FROM txn ORDER BY seq");
+    await saveTransaction(db, (await getTransaction(db, id))!);
+    expect(await db.select("SELECT * FROM txn ORDER BY seq")).toEqual(before);
   });
 
   it("assigns increasing sequence numbers", async () => {

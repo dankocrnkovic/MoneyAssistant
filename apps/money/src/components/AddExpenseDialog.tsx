@@ -108,17 +108,20 @@ function suggestionNotes(s: ReceiptSuggestion): Note[] {
  * A new expense, typed in or read from a photo of a receipt: the
  * QR code and the text fill the transaction editor, the user corrects them and saves.
  */
-export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSaved }: {
+export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = false, onClose, onSaved }: {
   db: Db;
   accounts: AccountSummary[];
   /** Account chosen at first (the register's own), when it is one expenses are paid from. */
   defaultAccountId?: string;
+  /** The round button of a phone's register: any new transaction (income, transfer), so in any open account. */
+  anyKind?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const spending = accounts.filter((a) => !a.closed && SPENDING_TYPES.includes(a.type));
+  const spending = accounts.filter((a) => !a.closed && (anyKind || SPENDING_TYPES.includes(a.type)));
+  const title = anyKind ? t("Nova transakcija") : t("Novi trošak");
   const [accountId, setAccountId] = useState(() =>
-    (spending.find((a) => a.id === defaultAccountId) ?? spending.find((a) => a.favorite) ?? spending[0])?.id ?? "");
+    (spending.find((a) => a.id === defaultAccountId) ?? spending.find((a) => a.isDefault) ?? spending.find((a) => a.favorite) ?? spending[0])?.id ?? "");
   const { data: payees } = useAsync(() => listPayees(db), [db]);
   const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
   const [draft, setDraft] = useState<TransactionInput | null>(null);
@@ -209,7 +212,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
 
   if (photoError) {
     return (
-      <Modal title={t("Novi trošak")} onClose={onSaved} width={420} fullScreen={false}>
+      <Modal title={title} onClose={onSaved} width={420} fullScreen={false}>
         <div className="modal-body">{t("Trošak je spremljen, ali fotografija nije: {error}", { error: photoError })}</div>
         <div className="modal-actions"><button className="btn primary" autoFocus onClick={onSaved}>{t("Zatvori")}</button></div>
       </Modal>
@@ -217,7 +220,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
   }
 
   return (
-    <Modal title={t("Novi trošak")} onClose={onClose} width={photoUrl ? 980 : 640}>
+    <Modal title={title} onClose={onClose} width={photoUrl ? 980 : 640}>
       <div className={photoUrl ? "expense-photo-layout" : undefined}>
         <div>
           <div className="expense-source">

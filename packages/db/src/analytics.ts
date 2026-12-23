@@ -55,16 +55,19 @@ function where(f: AnalyticsFilter): { sql: string; params: SqlValue[] } {
 const sign = (f: AnalyticsFilter) => (f.kind === "expense" ? -1 : 1);
 
 export interface PeriodValue {
-  /** "YYYY-MM" or "YYYY". */
+  /** "YYYY-MM-DD", "YYYY-MM" or "YYYY". */
   period: string;
   value: number;
   count: number;
 }
 
-/** Totals per month or per year (only periods with data are returned). */
-export async function analyticsSeries(db: Db, f: AnalyticsFilter, by: "month" | "year"): Promise<PeriodValue[]> {
+/** Length of the date prefix that names a period. */
+const PERIOD = { day: 10, month: 7, year: 4 } as const;
+
+/** Totals per day, month or year (only periods with data are returned). */
+export async function analyticsSeries(db: Db, f: AnalyticsFilter, by: "day" | "month" | "year"): Promise<PeriodValue[]> {
   const w = where(f);
-  const len = by === "month" ? 7 : 4;
+  const len = PERIOD[by];
   return db.select<PeriodValue>(
     `${LINES}
      SELECT substr(date, 1, ${len}) AS period, ${sign(f)} * sum(amount) AS value, count(DISTINCT txn_id) AS count
@@ -77,8 +80,8 @@ export interface BreakdownRow {
   name: string;
   value: number;
   count: number;
-  /** Monthly values within the filter range, for sparklines. */
-  months: Record<string, number>;
+  /** Values per month (or per day, as asked) within the filter range, for sparklines. */
+  periods: Record<string, number>;
 }
 
 /**
@@ -88,29 +91,31 @@ export interface BreakdownRow {
  *  - by "payee": payees ("(bez primatelja)" for none).
  * Sorted by value, largest first.
  */
-export async function analyticsBreakdown(db: Db, f: AnalyticsFilter, by: "category" | "payee"): Promise<BreakdownRow[]> {
+export async function analyticsBreakdown(
+  db: Db, f: AnalyticsFilter, by: "category" | "payee", per: "day" | "month" = "month",
+): Promise<BreakdownRow[]> {
   const w = where(f);
   const [key, label] = by === "payee"
     ? ["cl.payee_id", "coalesce(pay.name, '(bez primatelja)')"]
     : f.categoryId
       ? ["cl.category_id", "CASE WHEN cl.depth = 1 THEN cl.cat_name || ' (izravno)' ELSE cl.cat_name END"]
       : ["cl.top_id", "cl.top_name"];
-  const rows = await db.select<{ id: string | null; name: string; month: string; value: number; count: number }>(
+  const rows = await db.select<{ id: string | null; name: string; period: string; value: number; count: number }>(
     `${LINES}
-     SELECT ${key} AS id, ${label} AS name, substr(cl.date, 1, 7) AS month,
+     SELECT ${key} AS id, ${label} AS name, substr(cl.date, 1, ${PERIOD[per]}) AS period,
             ${sign(f)} * sum(cl.amount) AS value, count(DISTINCT cl.txn_id) AS count
        FROM cl LEFT JOIN payee pay ON pay.id = cl.payee_id
       WHERE ${w.sql.replace(/\b(kind|date|category_id|top_id|payee_id)\b/g, "cl.$1")}
-      GROUP BY ${key}, month`,
+      GROUP BY ${key}, period`,
     w.params);
   const byId = new Map<string, BreakdownRow>();
   for (const r of rows) {
     const k = r.id ?? "";
     let b = byId.get(k);
-    if (!b) byId.set(k, (b = { id: r.id, name: r.name, value: 0, count: 0, months: {} }));
+    if (!b) byId.set(k, (b = { id: r.id, name: r.name, value: 0, count: 0, periods: {} }));
     b.value += r.value;
     b.count += r.count;
-    b.months[r.month] = (b.months[r.month] ?? 0) + r.value;
+    b.periods[r.period] = (b.periods[r.period] ?? 0) + r.value;
   }
   return [...byId.values()].sort((a, b) => b.value - a.value);
 }

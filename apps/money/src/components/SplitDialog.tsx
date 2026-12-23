@@ -13,6 +13,8 @@ interface Line {
   catText: string;
   memo: string;
   amountText: string;
+  /** Kept as it is (see SplitInput). */
+  payeeId?: string;
 }
 
 interface Props {
@@ -41,6 +43,7 @@ export function SplitDialog({ categories, splits, total, sign, initialCategoryId
       catText: s.categoryId ? catPath.get(s.categoryId) ?? "" : "",
       memo: s.memo ?? "",
       amountText: formatMoney(s.amount * sign),
+      payeeId: s.payeeId,
     })),
     emptyLine(),
   ]);
@@ -68,7 +71,7 @@ export function SplitDialog({ categories, splits, total, sign, initialCategoryId
 
   const save = () => {
     if (errors.length) return;
-    onSave(parsed.map((l) => ({ categoryId: l.categoryId, amount: l.amount! * sign, memo: l.memo || null })), target);
+    onSave(parsed.map((l) => ({ categoryId: l.categoryId, amount: l.amount! * sign, memo: l.memo || null, payeeId: l.payeeId })), target);
   };
 
   const fillRemaining = (i: number) => {
