@@ -46,7 +46,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-const { availableClouds, cloudFolderState, cloudOf, CLOUDS, connectOneDriveDirectly, databaseFromCloud, needsSignIn, setSyncFolder, syncFolder, syncNow } = await import("../src/sync.ts");
+const { availableClouds, cloudFolderState, cloudOf, CLOUDS, connectOneDriveDirectly, databaseFromCloud, hasUnsent, needsSignIn, sendUnsent, setSyncFolder, syncFolder, syncNow } = await import("../src/sync.ts");
 
 const root = mkdtempSync(join(tmpdir(), "money-onedrive-"));
 const opened: NodeDb[] = [];
@@ -110,6 +110,43 @@ describe("OneDrive directly", () => {
     expect(needsSignIn(await syncNow(db, path))).toBe(true);
     fake.account = "ana@example.com";
     await expect(databaseFromCloud("onedrive")).rejects.toThrow("još nema snimke");
+  });
+});
+
+describe("changes that wait", () => {
+  const add = (id: string) => db.execute("INSERT INTO account (id, name, type, currency) VALUES (?,'Gotovina','cash','EUR')", [id]);
+
+  it("are known, sent, and then there are none", async () => {
+    expect(await hasUnsent(db)).toBe(true); // the first run is still to come
+    expect(await sendUnsent(db, path)).toBe(true);
+    expect(await hasUnsent(db)).toBe(false);
+    await add("B");
+    expect(await hasUnsent(db)).toBe(true);
+    expect(await sendUnsent(db, path)).toBe(true);
+    expect(await hasUnsent(db)).toBe(false);
+  });
+
+  it("include a change made while a run was already on its way", async () => {
+    await syncNow(db, path);
+    await add("B");
+    // The other account comes just as the package with the first one is written.
+    let late: Promise<unknown> | undefined;
+    const write = vi.spyOn(fake.disk, "set").mockImplementation((key, text) => {
+      if (key.endsWith(".jsonl")) late ??= add("C");
+      return Map.prototype.set.call(fake.disk, key, text) as typeof fake.disk;
+    });
+    void syncNow(db, path);
+    expect(await sendUnsent(db, path)).toBe(true);
+    write.mockRestore();
+    await late;
+    expect(await hasUnsent(db)).toBe(false);
+    expect([...fake.disk.values()].some((text) => text.includes('"C"'))).toBe(true);
+  });
+
+  it("stay when the cloud cannot be reached", async () => {
+    setSyncFolder(path, CLOUDS.onedrive.dir);
+    expect(await sendUnsent(db, path)).toBe(false);
+    expect(await hasUnsent(db)).toBe(true);
   });
 });
 

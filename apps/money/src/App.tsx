@@ -9,15 +9,16 @@ import { androidDbPath, dbLabel, DbLockedError, openDb, unlockDb, pickDbFile, pi
 import { Settings } from "./views/Settings.tsx";
 import { AccountDialog } from "./components/AccountDialog.tsx";
 import { AccountSettingsDialog } from "./components/AccountSettingsDialog.tsx";
+import { ClosingDialog, useClosing } from "./components/ClosingDialog.tsx";
 import { DeleteAccountDialog } from "./components/DeleteAccountDialog.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { MnyImport } from "./components/MnyImport.tsx";
 import { FileViewerHost } from "./components/FileViewer.tsx";
 import { AskPassword, PasswordForm } from "./components/PasswordDialogs.tsx";
 import { convertBills } from "./files.ts";
-import { backupIfChanged, loadSettings, rememberDb } from "./settings.ts";
+import { loadSettings, rememberDb } from "./settings.ts";
 import {
-  availableClouds, cancelCloudSignIn, CLOUDS, cloudSignIn, databaseFromCloud, onSyncStatus, startAutoSync, syncFolder, syncNow, type Cloud,
+  availableClouds, cancelCloudSignIn, CLOUDS, cloudSignIn, databaseFromCloud, onSyncStatus, startAutoSync, syncFolder, type Cloud,
 } from "./sync.ts";
 import { starterCategories } from "./starter.ts";
 import { scanOnStartup } from "./bills/scan.ts";
@@ -170,28 +171,8 @@ export default function App() {
     };
   }, [dbPath, attempt]);
 
-  // Backup on close (Settings): a copy of the database before the window goes away.
-  useEffect(() => {
-    if (!inTauri || !db || !dbPath) return;
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
-    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
-      getCurrentWindow().onCloseRequested(async () => {
-        // Changes not yet in the sync folder go there now (at most a few seconds).
-        if (syncFolder(dbPath)) {
-          await Promise.race([syncNow(db, dbPath), new Promise((r) => setTimeout(r, 5000))]).catch(() => {});
-        }
-        const s = loadSettings();
-        if (s.backupOnClose && s.backupDir) await backupIfChanged(db, dbPath, s.backupDir, s.backupKeep);
-      })).then((u) => {
-        if (cancelled) u?.();
-        else unlisten = u;
-      });
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, [db, dbPath]);
+  // Closing the window: changes are sent and a backup is made first, shown in a dialog.
+  const closing = useClosing(db, dbPath);
 
   /** Called after every write: reloads balances and lets views re-query. */
   const onChanged = useCallback(() => {
@@ -301,6 +282,7 @@ export default function App() {
           setView({ kind: "account", id });
         }} />
       )}
+      {closing && <ClosingDialog steps={closing} dbPath={dbPath} />}
       <FileViewerHost db={db} dbPath={dbPath} onChanged={onChanged} />
       {passwordAsked && !passwordToastClosed && view.kind !== "settings" && (
         <div className="toast" role="status">
