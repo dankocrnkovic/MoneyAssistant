@@ -128,15 +128,17 @@ input { font: inherit; }
 .register-title { grid-area: title; min-width: 0; }
 .register-tools { grid-area: tools; display: flex; align-items: center; gap: 16px; }
 .register-balance { grid-area: balance; }
-/* The account's settings, above its balance at the right edge. */
+/* The account's settings, right after its name. */
+.register-name { display: flex; align-items: center; gap: 4px; margin: -3px 0 -3px -6px; }
+.register-name h1 { min-width: 0; }
 .register-settings {
-  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -8px -5px 0 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; padding: 0;
   border: 0; border-radius: 6px; background: transparent; color: var(--muted);
 }
 .register-settings:hover, .register-settings:focus-visible { background: var(--accent-soft); color: var(--accent); }
 /* The account picker is the screen's title. */
 .register-account {
-  max-width: 100%; margin: -3px 0 -3px -6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 6px;
+  max-width: 100%; padding: 3px 6px; border: 1px solid transparent; border-radius: 6px;
   background: transparent; color: inherit; font: inherit; text-overflow: ellipsis; cursor: pointer; field-sizing: content;
 }
 .register-account:hover { border-color: var(--border-strong); }
