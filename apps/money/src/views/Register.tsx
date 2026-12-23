@@ -167,16 +167,24 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
     <section className="view register">
       <header className="view-header register-header">
         <div className="register-title">
-          <h1>
-            <select className="register-account" aria-label={t("Račun")} value={account.id} onChange={(e) => onSelectAccount(e.target.value)}>
-              {accounts.filter((a) => !a.closed).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              {accounts.some((a) => a.closed) && (
-                <optgroup label={t("Zatvoreni računi")}>
-                  {accounts.filter((a) => a.closed).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </optgroup>
-              )}
-            </select>
-          </h1>
+          <div className="register-name">
+            <h1>
+              <select className="register-account" aria-label={t("Račun")} value={account.id} onChange={(e) => onSelectAccount(e.target.value)}>
+                {accounts.filter((a) => !a.closed).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                {accounts.some((a) => a.closed) && (
+                  <optgroup label={t("Zatvoreni računi")}>
+                    {accounts.filter((a) => a.closed).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  </optgroup>
+                )}
+              </select>
+            </h1>
+            {!narrow && (
+              <button className="register-settings" onClick={() => onAccountSettings(account)}
+                title={t("Postavke računa {name}", { name: account.name })} aria-label={t("Postavke računa {name}", { name: account.name })}>
+                <Icon name="settings" size={17} />
+              </button>
+            )}
+          </div>
           <div className="sub">
             {/* Number with thousands separators, noun from tn() (English plural: "transakcija#pl"). */}
             {account.transactionCount.toLocaleString("hr-HR")}{" "}
@@ -199,12 +207,6 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
           />
         </div>
         <div className="balance-box register-balance">
-          {!narrow && (
-            <button className="register-settings" onClick={() => onAccountSettings(account)}
-              title={t("Postavke računa {name}", { name: account.name })} aria-label={t("Postavke računa {name}", { name: account.name })}>
-              <Icon name="settings" size={17} />
-            </button>
-          )}
           <span className="label">{t("Saldo")}</span>
           <Amount cents={account.balance} currency={account.currency} sensitive />
         </div>
