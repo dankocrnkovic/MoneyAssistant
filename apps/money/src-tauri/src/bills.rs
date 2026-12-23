@@ -174,7 +174,7 @@ fn import_one(keys: &FileKeys, root: &Path, source: &Path) -> ImportedFile {
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
     let (sha256, size) = (sha256_hex(&bytes), bytes.len() as u64);
-    let rel = format!("{BILLS_DIR}/{}/file-{}-{}", year_of(modified_ms), &sha256[..12], safe_file_name(&file_name, &ext));
+    let rel = keys.place(root, &format!("{BILLS_DIR}/{}/file-{}-{}", year_of(modified_ms), &sha256[..12], safe_file_name(&file_name, &ext)));
     let full = root.join(&rel);
     if !full.is_file() {
         if let Err(e) = keys.write(&full, bytes) {

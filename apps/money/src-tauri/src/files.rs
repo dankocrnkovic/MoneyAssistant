@@ -18,6 +18,9 @@ use tauri_plugin_sql::{DbInstances, DbPool};
 /// comes from the cloud; the path may differ between devices.
 const CONTEXT: &str = "bill";
 
+/// Also in src/files.ts.
+const NO_KEY: &str = "Ključ ove datoteke još nije stigao s drugog uređaja.";
+
 /// The keys of the open database's files.
 #[derive(Default)]
 pub struct FileKeys {
@@ -49,9 +52,23 @@ impl FileKeys {
         self.unseal(std::fs::read(file).map_err(|e| e.to_string())?)
     }
 
+    /// Whether the key of a saved file is here. It is not when the file belongs to another database
+    /// in the same folder: they share bills/.
+    fn knows(&self, file: &Path) -> bool {
+        head(file).is_ok_and(|h| crypt::sealed_with(&h).is_none_or(|id| self.all.iter().any(|k| crypt::key_id(k) == id)))
+    }
+
+    /// Where a new file goes: `rel`, or beside it ("a-2.pdf") when a file this database cannot read
+    /// has that name.
+    pub fn place(&self, root: &Path, rel: &str) -> String {
+        let (stem, ext) = rel.rsplit_once('.').unwrap_or((rel, ""));
+        let free = |r: &String| !root.join(r).is_file() || self.knows(&root.join(r));
+        std::iter::once(rel.to_string()).chain((2..).map(|n| format!("{stem}-{n}.{ext}"))).find(free).expect("some name is free")
+    }
+
     fn unseal(&self, bytes: Vec<u8>) -> Result<Vec<u8>, String> {
         let Some(id) = crypt::sealed_with(&bytes) else { return Ok(bytes) };
-        let key = self.all.iter().find(|k| crypt::key_id(k) == id).ok_or("Ključ ove datoteke još nije stigao s drugog uređaja.")?;
+        let key = self.all.iter().find(|k| crypt::key_id(k) == id).ok_or(NO_KEY)?;
         crypt::open(key, CONTEXT, &bytes)
     }
 
@@ -190,6 +207,8 @@ pub struct FileState {
     path: String,
     /// The file is on this device.
     local: bool,
+    /// The one that is there cannot be read (see `FileKeys::knows`): neither to send nor to replace.
+    foreign: bool,
     /// Its full path on this device, whether it is there or not.
     full: String,
     /// Its possible names in files/ of the sync folder; a new file there gets the first.
@@ -207,7 +226,9 @@ pub async fn files_state(instances: State<'_, DbInstances>, db_path: String, ref
             // Paths come from other devices too: only plain ones below bills/.
             let full = bill_file(&db_path, &r.path).ok()?;
             let (names, old) = keys.cloud_names(&r.sha256);
-            Some(FileState { local: full.is_file(), full: full.to_string_lossy().into_owned(), names, old, path: r.path })
+            let there = full.is_file();
+            let foreign = there && !keys.knows(&full);
+            Some(FileState { local: there && !foreign, foreign, full: full.to_string_lossy().into_owned(), names, old, path: r.path })
         })
         .collect())
 }
@@ -245,9 +266,10 @@ pub async fn receipt_save(instances: State<'_, DbInstances>, db_path: String, da
     let keys = FileKeys::of(&instances, &db_path).await?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
     let (sha256, size) = (crypt::sha256_hex(&bytes), bytes.len() as u64);
-    let file_name = format!("{RECEIPT}{}.jpg", &sha256[..12]);
-    let path = format!("{BILLS_DIR}/{}/{file_name}", bills::year_of(now));
-    let full = db_folder(&db_path)?.join(&path);
+    let root = db_folder(&db_path)?;
+    let path = keys.place(&root, &format!("{BILLS_DIR}/{}/{RECEIPT}{}.jpg", bills::year_of(now), &sha256[..12]));
+    let file_name = path.rsplit('/').next().unwrap_or_default().to_string();
+    let full = root.join(&path);
     if !full.is_file() {
         keys.write(&full, bytes)?;
     }
@@ -257,10 +279,24 @@ pub async fn receipt_save(instances: State<'_, DbInstances>, db_path: String, da
 const RECEIPT: &str = "receipt-";
 
 /// Deletes receipt photos on this device that no expense has any more (`keep`: the paths in use),
-/// once they are a month old. Bills from mail and those added by hand stay.
+/// once they are a month old. Bills from mail and those added by hand stay. Nothing goes when
+/// another database is in the same folder: the photo may be its own.
 #[tauri::command]
 pub fn receipts_prune(db_path: String, keep: Vec<String>) -> Result<usize, String> {
+    if shares_folder(&db_path)? {
+        return Ok(0);
+    }
     prune(&db_folder(&db_path)?, &keep, std::time::Duration::from_secs(30 * 24 * 3600))
+}
+
+/// Whether there is another database next to this one, not counting the copies made before upgrades.
+fn shares_folder(db_path: &str) -> Result<bool, String> {
+    let own = Path::new(db_path).file_name();
+    Ok(std::fs::read_dir(db_folder(db_path)?).map_err(|e| e.to_string())?.flatten().any(|e| {
+        let name = e.file_name();
+        let text = name.to_string_lossy().to_lowercase();
+        Some(name.as_os_str()) != own && text.ends_with(".db") && !text.contains(".backup-")
+    }))
 }
 
 fn prune(root: &Path, keep: &[String], age: std::time::Duration) -> Result<usize, String> {
@@ -378,6 +414,32 @@ mod tests {
         assert_eq!(prune(&root, &keep, std::time::Duration::from_secs(3600)).unwrap(), 0);
         assert_eq!(prune(&root, &keep, std::time::Duration::ZERO).unwrap(), 1);
         assert!(!gone.exists() && used.exists() && file.exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn two_databases_in_one_folder() {
+        let root = std::env::temp_dir().join(format!("money-shared-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let (one, two) = (crypt::random_key().unwrap(), crypt::random_key().unwrap());
+        let (a, b, plain) = (keys(&[&one], &[&one]), keys(&[&two], &[&two]), keys(&[], &[]));
+        let rel = "bills/2026/receipt-1.jpg";
+
+        // The same photo in each: every one keeps its own copy.
+        for (db, path) in [(&a, rel), (&b, "bills/2026/receipt-1-2.jpg"), (&plain, "bills/2026/receipt-1-3.jpg")] {
+            assert_eq!(db.place(&root, rel), path);
+            db.write(&root.join(path), b"photo".to_vec()).unwrap();
+            assert_eq!(db.place(&root, rel), path, "found again");
+            assert_eq!(db.read(&root.join(path)).unwrap(), b"photo");
+        }
+        assert!(!b.knows(&root.join(rel)) && !plain.knows(&root.join(rel)) && a.knows(&root.join(rel)));
+
+        let db = root.join("a.db");
+        std::fs::write(&db, b"").unwrap();
+        std::fs::write(root.join("a.backup-20261223.db"), b"").unwrap();
+        assert!(!shares_folder(&db.to_string_lossy()).unwrap());
+        std::fs::write(root.join("b.db"), b"").unwrap();
+        assert!(shares_folder(&db.to_string_lossy()).unwrap());
         std::fs::remove_dir_all(&root).unwrap();
     }
 

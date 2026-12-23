@@ -131,6 +131,7 @@ For demos and screenshots: *Settings → Privacy* blurs account balances, income
 
 - **Categories and payees.** Add, rename, move, hide, merge, or delete with transactions moved elsewhere.
 - **Backups.** The database is copied to a folder of your choice when the app closes, if anything changed since the last copy, and before every upgrade of its format. The `bills/` folder is not part of these copies.
+- **More than one database?** Keep each in its own folder: databases in the same folder share `bills/`.
 - **Settings.** Pick the database, keep a list of recent ones, choose the interface language, and install updates from GitHub Releases.
 
 The Android app has the same screens in a phone layout. Money import, connecting Gmail and backups to a folder are only on computers.

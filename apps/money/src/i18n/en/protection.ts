@@ -121,6 +121,8 @@ export const protection: Record<string, string> = {
   "Šifriranje datoteke nije uspjelo.": "Encrypting the file failed.",
   "Datoteka je šifrirana drugim ključem.": "The file is encrypted with another key.",
   "Šifrirana datoteka je oštećena ili zamijenjena.": "The encrypted file is damaged or was replaced.",
+  "Na mjestu ove datoteke je datoteka druge baze iz iste mape. Ukloni je ovdje i dodaj ponovno.":
+    "A file of another database in the same folder is in this file's place. Remove it here and add it again.",
   "Ključ ove datoteke još nije stigao s drugog uređaja.": "The key of this file has not arrived from the other device yet.",
   "Preuzeta datoteka računa nije ispravna.": "The downloaded bill file is not valid.",
 };

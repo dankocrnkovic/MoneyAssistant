@@ -382,7 +382,8 @@ pub async fn gmail_scan(
         let mut pdfs = Vec::new();
         for (i, part) in parts.iter().enumerate() {
             let file_name = part["filename"].as_str().unwrap_or("racun.pdf").to_string();
-            let rel = format!("{BILLS_DIR}/{}/{id}-{i}-{}", year_of(received_ms), safe_file_name(&file_name, "pdf"));
+            let rel = FileKeys::of(&instances, &db_path).await?
+                .place(&root, &format!("{BILLS_DIR}/{}/{id}-{i}-{}", year_of(received_ms), safe_file_name(&file_name, "pdf")));
             let full = root.join(&rel);
             let bytes = if full.is_file() {
                 FileKeys::of(&instances, &db_path).await?.read(&full)?

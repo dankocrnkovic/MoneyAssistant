@@ -155,7 +155,8 @@ export async function databaseFromCloud(cloud: Cloud, password?: string): Promis
     await unlockFolder(dir, password);
   }
   const stamp = new Date().toISOString().slice(0, 19).replace(/-|:/g, "").replace("T", "-");
-  const target = onAndroid ? await androidDbPath(`money-${stamp}.db`) : await pickNewDbFile();
+  // In a folder of its own: databases in one folder share bills/.
+  const target = onAndroid ? await androidDbPath(`money-${stamp}/money-${stamp}.db`) : await pickNewDbFile();
   return target && databaseFromSnapshot(dir, target, password);
 }
 
