@@ -15,8 +15,8 @@
 # - ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD (for the APK): the release
 #   keystore (base64 of the .jks file), its key alias and password (one password for the store
 #   and the key). Android installs an update only when it is signed with the same key, so this
-#   keystore must never change (docs/07-android.md, "Potpisivanje"). Without these secrets the
-#   release goes out without the APK (with a warning).
+#   keystore must never change (README, "Build for Android"). Without these secrets the release
+#   goes out without the APK (with a warning).
 # - GOOGLE_CLIENT_JSON (optional): the contents of google-client.json (the Desktop OAuth
 #   client). With it the apps have the Gmail client built in; without it, users enter their
 #   own Client ID and secret in Settings.
@@ -195,7 +195,7 @@ jobs:
             echo 'Gmail client: none (secret GOOGLE_CLIENT_JSON not set)'
           fi
 
-      # Ad-hoc signed (tauri.macos.conf.json, docs/08-macos.md); the update key has no
+      # Ad-hoc signed (tauri.macos.conf.json); the update key has no
       # password, and CI=true (set by GitHub) makes tauri use the empty one.
       - name: Build app and .dmg
         env:

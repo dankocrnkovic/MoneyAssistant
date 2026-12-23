@@ -1,10 +1,10 @@
 # Money Assistant
 
-A personal finance desktop app built as a replacement for **Microsoft Money Plus Sunset**. It imports a Money `.mny` file with its whole history and keeps the parts of Money that matter day to day: a fast keyboard register, recurring bills, a budget and a cash flow forecast. On top of that it reads bills from Gmail and paper bills from photos, shows the payment barcode ready to scan, adds an expense from a photo of a receipt and tracks an investment portfolio.
+A personal finance app for everyday use: a fast keyboard register, recurring bills, a budget and a cash flow forecast. It reads bills from Gmail and paper bills from photos, shows the payment barcode ready to scan, adds an expense from a photo of a receipt and tracks an investment portfolio. You can start with an empty database or import your history from a Microsoft Money file.
 
-Your data is one local SQLite file on your computer. There is no server and no account, and nothing is sent to an AI service unless you turn that on with your own key.
+Your data is a local SQLite file on your own device. If you want, one password encrypts it, and your computers and phone stay in sync through your own cloud folder. There is no server and no account with us, and nothing is sent to an AI service unless you turn that on with your own key.
 
-Windows desktop first, Android later. Built with Tauri 2, React, TypeScript and SQLite. The interface is in English and Croatian.
+For Windows, macOS and Android. Built with Tauri 2, React, TypeScript and SQLite. The interface is in English and Croatian.
 
 [Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
@@ -23,7 +23,7 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 ![Register of a checking account](docs/screenshots/register.png)
 
 - Fast entry by keyboard, with splits and transfers between accounts. A payee you pick fills in the category, amount and memo from its last transaction.
-- Amount fields work as a Money-style calculator (`12,50+7,30`, `3*19,99`), and date fields have a calendar.
+- Amount fields work as a calculator (`12,50+7,30`, `3*19,99`), and date fields have a calendar.
 - The running balance, search by payee, category or memo, and the bill behind a payment one click away (PDF or photo).
 - Closed accounts stay in their own list, and can be deleted after a confirmation that says what goes with them. Transfers to other accounts stay there as ordinary transactions, so their balances do not change.
 
@@ -33,19 +33,17 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 
 *Add expense* on Home or in an account's register opens a short form for a single expense: account, amount, date, payee, category and memo. Pick or drop a photo of a fiscal receipt from a café, a restaurant or a shop, and the form fills itself in:
 
-- the amount and date come from the receipt's QR code, and the shop's name, tax number (OIB) and total from the receipt text, read by the offline OCR built into Windows;
+- the amount and date come from the receipt's QR code, and the shop's name, tax number (OIB) and total from the receipt text, read on the device (Windows OCR, Vision on a Mac, ML Kit on Android);
 - the payee is found by the shop's tax number or name, and remembered for next time;
 - the category comes from what you used for that payee before, or from the kind of shop.
 
-You check the form and save. Nothing is sent anywhere; by default there is no AI and no cloud service involved.
+On a phone, *Take a photo* opens the camera. You check the form and save. A smaller copy of the photo is kept with the expense and opens from the register; you can remove it at any time. By default the photo is not sent to any service for reading.
 
 **With AI, if you want it.** *Settings → AI receipt reading* sends the photo to OpenAI (model `gpt-6-luna`) with your own API key. It reads every item, picks a category for each and splits the expense when there is more than one. It also suggests a short note of what was bought. The QR code still decides the amount and the date, the split always adds up to the total, and you still confirm the form. Without a connection, credit or a valid key, the receipt is read on your device as usual and the form says why.
 
 1. Create a key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys). The account needs prepaid API credit; a ChatGPT subscription does not include it. A receipt costs about 0.001 USD (an estimate).
-2. In *Settings → AI receipt reading*, paste the key and click *Save key*. It goes to the system's secure store and is checked with a short test question.
-3. Tick *Send receipt photos to AI* and confirm what is sent: the photo, your category names and the names of up to 300 payees.
-
-The design is in [docs/10-ai-api.md](docs/10-ai-api.md) (in Croatian).
+2. In *Settings → AI receipt reading*, paste the key and click *Save key*. It goes to the system's secure store and is checked with a short test question. If you use sync and a password, your other devices get the key too, encrypted; otherwise it stays on this one.
+3. Tick *Send receipt photos to AI* and confirm what is sent: the photo, your category names and the names of up to 300 payees. You do this on each device separately.
 
 ### Upcoming
 
@@ -58,9 +56,31 @@ Recurring bills and deposits, with overdue items on top and the totals for this 
 ![Paying a bill: the HUB3 barcode next to the transaction it becomes](docs/screenshots/bill-barcode.png)
 
 - The app reads PDF bills from the Gmail labels you choose (read-only access). Paper bills work too: add a PDF or a phone photo (JPG, PNG, WebP).
-- It decodes the Croatian HUB3 (PDF417) payment barcode, also from tilted photos, and reads the due date from the bill text with the offline Windows OCR.
+- It decodes the Croatian HUB3 (PDF417) payment barcode, also from tilted photos, and reads the due date from the bill text on your device.
 - Each bill is matched to its recurring item by IBAN, sender and reference pattern, and to the occurrence nearest its due date. Bills already paid in the register are marked paid.
 - When you pay, the barcode is on screen next to the transaction it becomes, ready to scan with a mobile banking app, with every field one click from the clipboard.
+- The PDF or photo is saved in the `bills/` folder next to the database and stays with the transaction, so you can open it years later.
+
+Gmail is connected on a computer. Its bills reach your phone through sync.
+
+### Sync between your devices
+
+Each device works on its own copy of the database, also offline, and only the changes travel through a folder in your own cloud. There is no server in between.
+
+- **Computers** use a folder on disk that your cloud program syncs: `Apps/Money Assistant` in your personal OneDrive, or another folder, for example in Google Drive. **The Android app** signs in to OneDrive and uses the same `Apps/Money Assistant` folder.
+- Saved bills and receipt photos sync too. A computer downloads all of them, a phone only the ones you open.
+- If you change the same item on two devices, the newer change wins, and Settings shows how many were not applied.
+
+To start, choose *Settings → Sync with other devices → Turn on in OneDrive* on the computer that has your data. On a second computer choose *New database from OneDrive…* in the same place, and on a phone *Database from the computer through OneDrive* on the first screen. Keep the database itself outside the sync folder.
+
+### Password protection
+
+*Settings → Password protection* sets one password that encrypts everything the app stores: the database, new backups, saved bills and receipt photos, and the files in the sync folder.
+
+- **You don't type it every day.** The key is kept in the system's secure store, so the app opens as usual on your own devices. A copy of the database does not open anywhere else without the password. This is not an app lock: whoever can use your unlocked device can open the app.
+- **With sync**, first update the app on all devices. Each of them then asks for the password once. You can change or remove it later, and the other devices follow.
+- **A lost password cannot be recovered.** Without it, you cannot open the database on a new device or from an encrypted backup. Keep it somewhere safe, such as a password manager.
+- Copies made before you set the password stay readable until you delete them.
 
 ### Cash flow
 
@@ -86,6 +106,10 @@ Expenses or income by category or by payee, for the last 12 months, a calendar y
 
 Stocks and funds with prices from Yahoo Finance and ECB exchange rates, and savings accounts with their interest. Buying, selling, deposits and withdrawals move money to or from the cash account you pick. Value over time against what was invested, unrealized and realized gains.
 
+### Import from Microsoft Money
+
+If you have a Microsoft Money file (`.mny`), you can bring its history with you: accounts, transactions, recurring items, the budget and investments. Password-protected files work too. The import creates a new database and only reads the Money file. Balances, recurring items and the budget are then checked against the figures in the original file, and the app tells you if anything differs.
+
 ### Private mode
 
 ![Home in private mode: balances and income blurred](docs/screenshots/private-mode.png)
@@ -95,18 +119,19 @@ For demos and screenshots: *Settings → Privacy* blurs account balances, income
 ### And also
 
 - **Categories and payees.** Add, rename, move, hide, merge, or delete with transactions moved elsewhere.
-- **Microsoft Money import.** Reads a `.mny` file, including password-protected ones, into a new database. Balances, recurring items and the budget are then checked against Money's own figures.
-- **Password protection.** One password encrypts the database, its backups, saved bills and sync files (SQLCipher). The app still opens without typing it on your own devices; a copied file does not open anywhere else.
-- **Bills and receipts on every device.** Bill PDFs and receipt photos are saved with their transactions and, with sync on, open on your other devices too.
-- **Settings.** Pick the database, keep a list of recent ones, back up to a folder of your choice when the app closes, choose the interface language, and install updates from GitHub Releases.
+- **Backups.** The database is copied to a folder of your choice when the app closes, and before every upgrade of its format. The `bills/` folder is not part of these copies.
+- **Settings.** Pick the database, keep a list of recent ones, choose the interface language, and install updates from GitHub Releases.
+
+The Android app has the same screens in a phone layout. Money import, connecting Gmail and backups to a folder are only on computers.
 
 ## Privacy
 
-- All data is stored in a SQLite file that you choose. Nothing is uploaded unless you turn on a feature that does so.
-- **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in Windows Credential Manager. Bill PDFs are saved in a `bills/` folder next to your database and, if sync is on, in your sync folder.
-- **Photos of bills and receipts** are read on your computer, with the barcode reader in the app and the OCR built into Windows. Bill photos you add, and smaller copies of receipt photos, are saved in the same `bills/` folder.
+- Your data is stored on your own device, in a SQLite file and a `bills/` folder next to it. It is not uploaded unless you turn on a feature that does so.
+- **Sync** (optional) copies the database and the saved bills to the cloud folder you choose. Without a password, anyone with access to that folder can read them.
+- **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in the system's secure store. Bill PDFs are saved in a `bills/` folder next to your database and, if sync is on, in your sync folder.
+- **Photos of bills and receipts** are read on your device, with the barcode reader in the app and the system's OCR. On Android the OCR is Google's ML Kit, which reads the photo on the phone but sends Google technical data about its use. Bill photos you add, and smaller copies of receipt photos, are saved in the same `bills/` folder.
 - **Password** (optional): encrypts all of this, and the keys stay in the system's secure store. A lost password cannot be recovered.
-- **AI receipt reading** (optional, off by default) sends receipt photos with the names of your categories and payees to OpenAI, with your own API key, which stays in the system's secure store.
+- **AI receipt reading** (optional, off by default) sends receipt photos with the names of your categories and payees to OpenAI, with your own API key, which is kept in the system's secure store. It syncs to your other devices only if a password protects the sync folder.
 - **Portfolio prices** go to Yahoo Finance and send only ticker symbols. ECB exchange rates send nothing.
 - **Update checks** read the latest release from GitHub and send nothing about you; they can be turned off in Settings.
 
@@ -131,19 +156,20 @@ The database is not part of the installation, so uninstalling or upgrading never
 
 ### Releases
 
-`.github/workflows/release.yml` builds the Windows installer and the macOS app on GitHub Actions, side by side (a Windows and a macOS runner). Each build makes the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`). A last job attaches the files to a **draft** release:
+`.github/workflows/release.yml` builds the Windows installer, the macOS app and the Android APK on GitHub Actions, side by side. The Windows and macOS builds also make the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`). A last job attaches the files to a **draft** release:
 
 - Windows: `MoneyAssistant_<version>_x64-setup.exe`, for the first install and for updates;
 - macOS: `MoneyAssistant_<version>_aarch64.dmg` for the first install, and `MoneyAssistant_<version>_aarch64.app.tar.gz` for updates;
-- `latest.json` with both platforms and the update signatures (so no `.sig` files are attached).
+- Android: `MoneyAssistant_<version>_android-aarch64.apk`, for the first install and for updates;
+- `latest.json` with all platforms and the update signatures (so no `.sig` files are attached).
 
-The Windows build is required. If only the macOS build fails, the release goes out for Windows alone, with a warning on the run. To release:
+The Windows build is required. If the macOS or Android build fails, the draft is made without it, with a warning on the run, so check the files before publishing. To release:
 
-1. bump `version` in `apps/money/src-tauri/tauri.conf.json` and commit;
+1. bump `version` in `apps/money/src-tauri/tauri.conf.json` (and to match in `Cargo.toml` and `apps/money/package.json`) and commit;
 2. push a matching tag: `git tag v0.2.0` and `git push origin v0.2.0` (or run *Release* by hand in the Actions tab; with *draft* unticked it is a trial run that keeps the files as an artifact and touches no release);
 3. when the workflow finishes, open the draft under Releases, check it and click *Publish release*.
 
-**Updates.** The app's updater (Tauri) reads `latest.json` from the latest *published* release and installs only an update signed with the update key (on both systems); its public half is `plugins.updater.pubkey` in `tauri.conf.json`. The private key is `%USERPROFILE%\.tauri\money-assistant.key` (no password) and must never be committed. Add its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; the release workflow fails without it. Keep a copy of the key somewhere safe: without it, installed apps cannot be updated anymore. A local `pnpm app:installer` uses the same key file if it exists and otherwise builds without update files.
+**Updates.** The app's updater (Tauri) reads `latest.json` from the latest *published* release and installs only an update signed with the update key. On Android the app reads the same file and hands the APK to the system installer, which checks the APK's own signature (see *Build for Android*). The public half of the update key is `plugins.updater.pubkey` in `tauri.conf.json`. The private key is `%USERPROFILE%\.tauri\money-assistant.key` (no password) and must never be committed. Add its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; the release workflow fails without it. Keep a copy of the key somewhere safe: without it, installed apps cannot be updated anymore. A local `pnpm app:installer` uses the same key file if it exists and otherwise builds without update files.
 
 For the Gmail client to be built in, add the repository secret `GOOGLE_CLIENT_JSON` (*Settings → Secrets and variables → Actions*) with the contents of `google-client.json`. Without it, users enter their own Client ID and secret in Settings.
 
@@ -158,7 +184,7 @@ An installer you build on your own computer has no "downloaded from the internet
 
 ## Install (macOS)
 
-For Macs with Apple silicon (M1 or later), macOS 13 or later. Download `MoneyAssistant_<version>_aarch64.dmg` from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases). (Until a release has it, a test build comes from the *macOS* workflow: *Actions → macOS →* the latest run *→ Artifacts*, a zip with the `.dmg` inside; downloading it needs a GitHub sign-in.) Plan and status: [docs/08-macos.md](docs/08-macos.md) (in Croatian).
+For Macs with Apple silicon (M1 or later), macOS 13 or later. Download `MoneyAssistant_<version>_aarch64.dmg` from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases).
 
 1. Open `MoneyAssistant_<version>_aarch64.dmg` and drag *Money Assistant* onto *Applications*.
 2. Start it from *Applications* (Launchpad or Spotlight), not from the `.dmg`: updates replace the app in place.
@@ -178,9 +204,27 @@ pnpm app:build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
 Without the update key (see *Releases*) the build must skip the update files, as above. The app and the `.dmg` are written to `apps/money/src-tauri/target/release/bundle/`. Without a Mac, `.github/workflows/macos.yml` does the same on GitHub Actions on every push to the `macos` branch: it runs the Rust tests (including OCR on the made-up receipts in `apps/money/src-tauri/testdata/ocr`, whose text it shows as a notice on the run's page) and keeps the `.dmg` as an artifact for 14 days.
 
+## Install (Android)
+
+For phones with a 64-bit ARM processor. Download `MoneyAssistant_<version>_android-aarch64.apk` from [Releases](https://github.com/dankocrnkovic/MoneyAssistant/releases) on the phone and open it. Android asks once to allow installing apps from that source, and Play Protect may warn about an unknown app (*Install anyway*). Later versions install from the app: *Settings → Updates*.
+
+### Build for Android
+
+Needs JDK 17 and the Android command-line tools (or Android Studio) with `platform-tools`, `platforms;android-36`, `build-tools;36.0.0` and `ndk;29.0.14206865`. Set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`, and run `rustup target add aarch64-linux-android`.
+
+```powershell
+pnpm --filter money tauri android dev                                     # on a phone with USB debugging
+pnpm --filter money tauri android build --apk --debug --target aarch64    # a debug APK, for adb install -r
+```
+
+- **Release key.** Android installs an update only if it is signed with the same key as the installed app, so the release keystore must never change. Keep it and its password outside the repository, with a backup. GitHub Actions gets it from secrets (see `.github/workflows/release.yml`); a local release build reads `gen/android/keystore.properties` (`storeFile`, `keyAlias`, `password`; git-ignored).
+- **Debug and release builds** have different signatures. Changing from one to the other means uninstalling the app, which **deletes the database on the phone**.
+- **Test native plugins on a release APK too.** R8 removes classes that ML Kit creates by reflection, unless `proguard-rules.pro` keeps them; a debug APK does not show this.
+- **OneDrive sign-in** uses an app registered in Microsoft Entra for personal accounts, with the delegated permissions `Files.ReadWrite` and `offline_access`. The registration lists the package `hr.money.app` and the signature hash of each signing key. The same hash is in `res/raw/msal_config.json` (debug and release) and `msalSignatureHash` in `app/build.gradle.kts`. A new signing key must be added in all these places.
+
 ## Development
 
-Requirements: Node 24, pnpm, Rust (rustup), MSVC Build Tools and WebView2. The `.mny` import also needs Java; `tools/jdk` and `tools/lib` are used in development. Android will need Android Studio with the SDK and NDK.
+Requirements: Node 24, pnpm, Rust (rustup), MSVC Build Tools and WebView2. The `.mny` import also needs Java; `tools/jdk` and `tools/lib` are used in development. For Android see *Build for Android*.
 
 ```powershell
 pnpm install
@@ -198,7 +242,7 @@ Command-line import from Microsoft Money:
 
 ```powershell
 .\tools\mny-export\export.ps1   # .mny -> data/money_raw.sqlite
-pnpm run import-mny             # money_raw.sqlite -> data/money.db, then checks against Money
+pnpm run import-mny             # money_raw.sqlite -> data/money.db, then checks against the original
 ```
 
 ### Structure
@@ -208,15 +252,16 @@ pnpm run import-mny             # money_raw.sqlite -> data/money.db, then checks
 | `apps/money` | the Tauri app: React UI in `src`, Rust shell in `src-tauri` |
 | `packages/core` | domain logic: amounts in cents, dates, balances, recurring items, budget, HUB3 |
 | `packages/db` | SQLite schema, migrations and queries behind a small `Db` interface (Tauri plugin or `node:sqlite`) |
-| `packages/import-mny` | Microsoft Money import and its verification against Money's own figures |
+| `packages/import-mny` | Microsoft Money import and its verification against the original file |
 | `tools/mny-export` | `.mny` export to raw tables (Java, Jackcess) |
-| `docs/` | analysis of Money, its decoded data format, architecture and the bills feature (in Croatian) |
+| `docs/` | notes on the data format the import reads (in Croatian) and the screenshots above |
 
 ### How it works
 
 - **Amounts** are integer cents and dates are ISO text. Writes are atomic: a split, a transfer or a new payee is saved in one SQLite transaction (`db_batch` in `src-tauri/src/batch.rs`).
 - **Migrations.** When a database opens, the app first copies it next to itself (`<name>.backup-<time>.db`) and then applies the new schema migrations. Each migration runs in a single transaction.
-- **Encryption.** SQLite is built as SQLCipher with LibTomCrypt from a small local copy of `libsqlite3-sys` (`src-tauri/vendor`), so no OpenSSL or Perl is needed. A database without a password stays an ordinary SQLite file. The design is in [docs/09-zastita-lozinkom.md](docs/09-zastita-lozinkom.md) (in Croatian).
+- **Encryption.** SQLite is built as SQLCipher with LibTomCrypt from a small local copy of `libsqlite3-sys` (`src-tauri/vendor`), so no OpenSSL or Perl is needed. A database without a password stays an ordinary SQLite file. Sync files and saved bills are sealed with XChaCha20-Poly1305 (`src-tauri/src/crypt.rs`); the key for the sync folder is made from the password with Argon2id.
+- **Sync.** Triggers record every changed row, and each device writes its changes as files into its own subfolder, so no two devices write the same file. The other devices apply a row when it is newer than theirs (`packages/db/src/sync.ts`).
 - **Money import.** A Java exporter (Jackcess) reads the `.mny` file. The Rust command `mny_export` loads its output into a temporary SQLite database of raw tables. The conversion and verification are the same TypeScript code as `pnpm run import-mny`. The installer bundles a small jlink Java runtime (about 43 MB) as the `mny-export` resource.
 - **Translation.** UI strings are written in Croatian inside `t()` (`apps/money/src/i18n`), and English lives in the dictionaries `i18n/en/*.ts`. The test `apps/money/test/i18n.test.ts` reports every string that has no translation.
 
@@ -256,8 +301,6 @@ Reading bills from Gmail needs a Google Cloud project that represents the app. *
 7. **In the app:** go to *Settings → Bills from Gmail → Connect Gmail…*, then add your bill labels.
 
 You can revoke access in the app (*Disconnect Gmail*) or in your [Google account](https://myaccount.google.com/connections).
-
-The full design is in [docs/05-pametni-racuni.md](docs/05-pametni-racuni.md) (in Croatian).
 
 ## License
 

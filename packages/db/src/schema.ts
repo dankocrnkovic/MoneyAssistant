@@ -169,7 +169,7 @@ export const MIGRATIONS: readonly Migration[] = [
     ...PORTFOLIO_SCHEMA.map((sql) => ({ sql })),
     ...(await convertInvestmentAccounts(db)),
   ],
-  // v3: bills found in mail and the rules linking them to recurring items (docs/05-pametni-racuni.md).
+  // v3: bills found in mail and the rules linking them to recurring items.
   async () => BILLS_SCHEMA.map((sql) => ({ sql })),
   // v4: changes to a single instance of a recurring item (packages/db/src/instances.ts).
   async () => INSTANCE_SCHEMA.map((sql) => ({ sql })),

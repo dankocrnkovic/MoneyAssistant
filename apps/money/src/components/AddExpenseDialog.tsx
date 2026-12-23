@@ -48,7 +48,7 @@ function notesFor(photo: ReceiptPhoto, fields: ReceiptFields, s: ReceiptSuggesti
   return [...notes, ...suggestionNotes(s)];
 }
 
-/** The same for a receipt the AI read (docs/10-ai-api.md). */
+/** The same for a receipt the AI read. */
 function aiNotesFor({ fields, ai }: ReceiptReading, provider: AiProvider | null, s: ReceiptSuggestion): Note[] {
   const notes: Note[] = [];
   const warn = (text: string) => notes.push({ text, warn: true });
@@ -105,7 +105,7 @@ function suggestionNotes(s: ReceiptSuggestion): Note[] {
 }
 
 /**
- * A new expense, typed in or read from a photo of a receipt (docs/06-ai-racuni.md, phase A): the
+ * A new expense, typed in or read from a photo of a receipt: the
  * QR code and the text fill the transaction editor, the user corrects them and saves.
  */
 export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSaved }: {

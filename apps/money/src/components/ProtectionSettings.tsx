@@ -5,7 +5,7 @@ import { onSyncStatus } from "../sync.ts";
 import { t } from "../i18n/index.ts";
 import { RemovePasswordDialog, SetPasswordDialog } from "./PasswordDialogs.tsx";
 
-/** Settings card: the password of the database, its backups, bills and sync (docs/09-zastita-lozinkom.md). */
+/** Settings card: the password of the database, its backups, bills and sync. */
 export function ProtectionSettings({ db, dbPath }: { db: Db; dbPath: string }) {
   const [dialog, setDialog] = useState<"set" | "remove" | null>(null);
   const [on, setOn] = useState(() => protectionOf(dbPath) !== null);

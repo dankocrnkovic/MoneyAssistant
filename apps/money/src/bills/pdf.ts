@@ -4,7 +4,7 @@ import { hub3Slips } from "./slips.ts";
 import { joinTextItems } from "./text.ts";
 
 /**
- * Reads a bill PDF in the web view (docs/05-pametni-racuni.md): pdf.js renders each page and
+ * Reads a bill PDF in the web view: pdf.js renders each page and
  * zxing (WebAssembly) looks for the PDF417 barcode of a HUB3 payment slip; the page text is
  * collected too (due date, fallback without a barcode). Everything runs locally: the pdf.js
  * worker and the zxing .wasm (zxing.ts) are served by the app itself, never from a CDN.

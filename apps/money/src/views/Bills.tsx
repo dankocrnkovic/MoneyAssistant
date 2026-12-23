@@ -27,7 +27,7 @@ interface Props {
 type Filter = "open" | "paid" | "ignored" | "all";
 
 /**
- * "Pristigli računi": bills read from Gmail (docs/05-pametni-racuni.md). Link a bill to its
+ * "Pristigli računi": bills read from Gmail. Link a bill to its
  * recurring item once (later bills of that issuer then link themselves), enter it with the
  * payment barcode, or ignore it. Bills already paid in the register are marked paid.
  */

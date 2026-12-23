@@ -4,7 +4,7 @@ import { t } from "./i18n/index.ts";
 import { savePrefs } from "./prefs.ts";
 
 /**
- * Gmail for bills (docs/05-pametni-racuni.md): thin wrappers over the Rust commands in
+ * Gmail for bills: thin wrappers over the Rust commands in
  * src-tauri/src/gmail.rs. Sign-in happens in the system browser; the token stays in the
  * system credential store (Windows Credential Manager, macOS Keychain) and never comes here.
  * Only available in the desktop app.
@@ -83,7 +83,7 @@ export function editLabel(labels: readonly string[], name: string, replace?: num
 
 /**
  * Gmail needs the desktop app (Rust side); in a plain browser it is never connected. On Android
- * the bills arrive through the synced database instead (docs/07-android.md).
+ * the bills arrive through the synced database instead.
  */
 export const gmailAvailable = inTauri && !onAndroid;
 

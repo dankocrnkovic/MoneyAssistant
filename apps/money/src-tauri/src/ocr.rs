@@ -1,7 +1,7 @@
-//! Text of a bill photo, read on this computer (docs/05-pametni-racuni.md): a photo has no text
+//! Text of a bill photo, read on this computer: a photo has no text
 //! layer like a PDF, so the due date and the fallback without a barcode need OCR. Windows has
 //! its own (Windows.Media.Ocr), offline, with Croatian when that language is installed; macOS
-//! has Vision (docs/08-macos.md); Android has ML Kit (OcrPlugin.kt, the module `mlkit` below).
+//! has Vision; Android has ML Kit (OcrPlugin.kt, the module `mlkit` below).
 //! Other systems get no text for now (the barcode is still read in the web view).
 
 use crate::bills::bill_file;
@@ -44,7 +44,7 @@ pub async fn bill_ocr(
         .map_err(|e| e.to_string())?
 }
 
-/// The text of a receipt photo the web view picked (docs/06-ai-racuni.md): its bytes are the raw
+/// The text of a receipt photo the web view picked: its bytes are the raw
 /// request body, so no path leaves the web view. They pass through a temporary file that is
 /// deleted right after reading. None when this system has no OCR.
 #[tauri::command]
@@ -224,8 +224,8 @@ fn engine() -> Option<windows::Media::Ocr::OcrEngine> {
 /// Vision (macOS 10.15+), offline: Croatian when this macOS has it, else the closest Latin
 /// languages it has (see `vision_languages`). macOS 26 has no Croatian, and every setting tried
 /// reads the same: amounts, dates and most of č, ć, ž, but often not š and đ (Izmisljena,
-/// Dumbir); the receipt parser compares words without diacritics anyway (docs/08-macos.md). Which way up the photo is comes first, from a fast
-/// read of each quarter turn (the one with the most letters and digits wins, as on Windows), so
+/// Dumbir); the receipt parser compares words without diacritics anyway. Which way up the
+/// photo is comes first, from a fast read of each quarter turn (the one with the most letters and digits wins, as on Windows), so
 /// the EXIF orientation does not matter; then one accurate read of that turn.
 #[cfg(target_os = "macos")]
 fn recognize(file: &std::path::Path) -> Result<Option<String>, String> {

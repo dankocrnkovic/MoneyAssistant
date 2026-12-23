@@ -16,7 +16,7 @@ val tauriProperties = Properties().apply {
 }
 
 android {
-    // Release signing (docs/07-android.md): gen/android/keystore.properties with storeFile,
+    // Release signing: gen/android/keystore.properties with storeFile,
     // keyAlias and password. Never in git; CI writes it from secrets. Without it the release
     // APK is unsigned.
     val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -59,7 +59,7 @@ android {
         }
         getByName("release") {
             signingConfigs.findByName("release")?.let { signingConfig = it }
-            // The release key's certificate (docs/07-android.md, OneDrive).
+            // The release key's certificate.
             manifestPlaceholders["msalSignatureHash"] = "TF0GTTiJ8FAwB0lpxnifdGDWQQI="
             optimization {
                enable = true

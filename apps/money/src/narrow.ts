@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Phone-sized screen (docs/07-android.md, phase 1). Keep in step with the
+ * Phone-sized screen. Keep in step with the
  * `@media (max-width: 700px)` blocks in styles.css: below it the app has a bottom navigation
  * bar, the register is a list of cards and dialogs fill the screen.
  */

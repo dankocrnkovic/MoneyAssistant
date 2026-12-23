@@ -1,4 +1,4 @@
-/** Receipt photos read by an AI provider (docs/10-ai-api.md): settings card, notes and errors. */
+/** Receipt photos read by an AI provider: settings card, notes and errors. */
 export const ai: Record<string, string> = {
   // Settings
   "AI obrada računa": "AI receipt reading",

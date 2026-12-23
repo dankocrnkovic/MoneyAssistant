@@ -1,5 +1,5 @@
-# Builds Money Assistant for macOS (Apple Silicon) on a GitHub macOS runner, the "Mac for
-# development" of docs/08-macos.md: the Rust tests (with OCR by Vision on the made-up receipts
+# Builds Money Assistant for macOS (Apple Silicon) on a GitHub macOS runner, for
+# development without a Mac: the Rust tests (with OCR by Vision on the made-up receipts
 # in src-tauri/testdata/ocr, text printed to the log) and an ad-hoc signed .dmg to try on a Mac,
 # kept as a workflow artifact (Actions -> the run -> Artifacts). Releases are not touched.
 #

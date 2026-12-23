@@ -1,4 +1,4 @@
-//! Encryption of the database, the sync folder and the bill files (docs/09-zastita-lozinkom.md).
+//! Encryption of the database, the sync folder and the bill files.
 //! Only keys and the sealed file format are here; the algorithms come from the RustCrypto crates.
 //!
 //! - The database: SQLCipher's own way from a password to its key (PBKDF2-HMAC-SHA512, 256,000

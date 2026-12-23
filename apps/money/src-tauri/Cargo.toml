@@ -31,7 +31,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 base64 = "0.22"
 # Content hashes of bill files (src/bills.rs) and PKCE for Gmail (src/gmail.rs).
 sha2 = "0.11"
-# Password protection of the database, sync and bills (src/crypt.rs, docs/09-zastita-lozinkom.md).
+# Password protection of the database, sync and bills (src/crypt.rs).
 chacha20poly1305 = "0.11.0"
 argon2 = "0.6.0"
 pbkdf2 = "0.13.0"
@@ -40,7 +40,7 @@ unicode-normalization = "0.1.26"
 zeroize = "1.9.2"
 getrandom = "0.3"
 
-# Desktop only (docs/07-android.md): updates from GitHub Releases; Gmail for bills (src/gmail.rs),
+# Desktop only: updates from GitHub Releases; Gmail for bills (src/gmail.rs),
 # token in the OS credential store and the browser for sign-in; pages opened in the browser.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 keyring = { version = "3", features = ["windows-native", "apple-native"] }
@@ -68,7 +68,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Com",
 ] }
 
-# The same on macOS with Vision (src/ocr.rs, docs/08-macos.md); same objc2 as Tauri.
+# The same on macOS with Vision (src/ocr.rs); same objc2 as Tauri.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSString"] }
@@ -94,7 +94,7 @@ pbkdf2 = { opt-level = 3 }
 argon2 = { opt-level = 3 }
 blake2 = { opt-level = 3 }
 
-# SQLCipher instead of plain SQLite, without OpenSSL (docs/09-zastita-lozinkom.md).
+# SQLCipher instead of plain SQLite, without OpenSSL.
 [patch.crates-io]
 libsqlite3-sys = { path = "vendor/libsqlite3-sys" }
 

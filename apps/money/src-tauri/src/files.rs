@@ -1,4 +1,4 @@
-//! Bill files on every device (docs/09-zastita-lozinkom.md, chapter 7). A file is in bills/ next
+//! Bill files on every device. A file is in bills/ next
 //! to the database and, with sync on, in files/ of the sync folder, with the same bytes in both.
 //! With a protected database they are sealed with a random key kept in it (table file_key, synced
 //! with the rest), so the password can change without touching every file.

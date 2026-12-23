@@ -3,7 +3,7 @@ import { expiredOrphans, listFileRefs, type Db, type FileRef, type SyncStore } f
 import { onAndroid } from "./db.ts";
 
 /**
- * Bill files between devices (docs/09-zastita-lozinkom.md, chapter 7): PDFs and photos from
+ * Bill files between devices: PDFs and photos from
  * bills/ next to the database travel through files/ in the sync folder. The rows that refer to
  * them come with the database sync; here only the files. The Rust side (src-tauri/src/files.rs)
  * knows the keys and gives each file its name in the folder.

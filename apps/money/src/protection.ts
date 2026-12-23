@@ -5,7 +5,7 @@ import { convertBills } from "./files.ts";
 import { storeFor, syncFolder, syncNow, withoutSync } from "./sync.ts";
 
 /**
- * The password of the database (docs/09-zastita-lozinkom.md): one for the file, its backups, the
+ * The password of the database: one for the file, its backups, the
  * sync folder and the bill files. It is typed when it is set, changed or removed, and once on
  * each new device; the app then opens with the key from the system's secret store.
  */

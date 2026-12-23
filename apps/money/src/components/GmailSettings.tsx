@@ -10,7 +10,7 @@ import {
 import "./GmailSettings.css";
 
 /**
- * Settings card for bills from Gmail (docs/05-pametni-racuni.md): sign-in with the user's own
+ * Settings card for bills from Gmail: sign-in with the user's own
  * Google OAuth client, and the Gmail labels whose mails hold bills (added, renamed, removed).
  * Labels are kept per computer, like the other settings. With the open database it also scans
  * now (bills/scan.ts) and lists what was found.

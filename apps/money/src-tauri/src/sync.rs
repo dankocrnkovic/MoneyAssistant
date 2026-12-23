@@ -1,4 +1,4 @@
-//! The sync folder on disk (docs/07-android.md, chapter 3): a folder inside OneDrive or Google
+//! The sync folder on disk: a folder inside OneDrive or Google
 //! Drive that their desktop clients keep in step with the cloud. The sync logic is in
 //! packages/db/src/sync.ts; these commands only list, read and write its files.
 //!

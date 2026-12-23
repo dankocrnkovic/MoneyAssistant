@@ -6,7 +6,7 @@ import type { Db, Statement } from "./driver.ts";
 import { getTransaction, listCategoryOptions, type TransactionInput } from "./write.ts";
 
 /**
- * A new expense from a photographed receipt (docs/06-ai-racuni.md, phase A): the fields read from
+ * A new expense from a photographed receipt: the fields read from
  * the receipt, turned into an entry for the transaction editor with the payee, category and
  * account this database's history suggests. Nothing is saved here; the user confirms in the editor.
  */
@@ -30,7 +30,7 @@ export interface ReceiptSuggestion {
 /** Account types an everyday expense is paid from. */
 const SPENDING_TYPES = ["bank", "cash", "credit", "other"];
 
-/** What an AI model chose for a receipt (docs/10-ai-api.md): the payee, the lines by category and a note. */
+/** What an AI model chose for a receipt: the payee, the lines by category and a note. */
 export interface AiChoice {
   payeeId: string | null;
   /** Positive amounts that add up to the receipt's total; empty when it knew no category. */
