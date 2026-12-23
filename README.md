@@ -25,6 +25,8 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 - Fast entry by keyboard, with splits and transfers between accounts. A payee you pick fills in the category, amount and memo from its last transaction.
 - Amount fields work as a calculator (`12,50+7,30`, `3*19,99`), and date fields have a calendar.
 - The running balance, search by payee, category or memo, and the bill behind a payment one click away (PDF or photo).
+- *Transactions* in the menu opens your default account, and the account name at the top switches to another one. If only one account is open, it is the default.
+- The gear next to an account's name (on a phone, in the list of accounts) changes its name and type, makes it the default, and closes or reopens it. The choice of default account syncs to your other devices.
 - Closed accounts stay in their own list, and can be deleted after a confirmation that says what goes with them. Transfers to other accounts stay there as ordinary transactions, so their balances do not change.
 
 ### Add an expense from a receipt photo
@@ -60,6 +62,8 @@ Recurring bills and deposits, with overdue items on top and the totals for this 
 - Each bill is matched to its recurring item by IBAN, sender and reference pattern, and to the occurrence nearest its due date. Bills already paid in the register are marked paid.
 - When you pay, the barcode is on screen next to the transaction it becomes, ready to scan with a mobile banking app, with every field one click from the clipboard.
 - The PDF or photo is saved in the `bills/` folder next to the database and stays with the transaction, so you can open it years later.
+
+The number next to *Bills* counts bills that are not linked yet, and linked ones you have not seen. A bill counts as seen once it has been listed on that screen, on any of your devices.
 
 Gmail is connected on a computer. Its bills reach your phone through sync.
 
@@ -101,7 +105,7 @@ Plan against actual for each month, for income and expenses, monthly or yearly a
 
 ![Analytics: expenses by month, compared with the year before](docs/screenshots/analytics.png)
 
-Expenses or income by category or by payee, for the last 12 months, a calendar year or all time, compared with the period before. Drill down from a category to its subcategories and payees, open a month to see its transactions, and follow trend lines per row.
+Expenses or income by category or by payee, for the last 30 days, the last 12 months, a calendar year, one month of it or all time, compared with the period before. Drill down from a category to its subcategories and payees, open a month or a day to see its transactions, and follow trend lines per row.
 
 ### Portfolio
 
@@ -273,7 +277,8 @@ pnpm run import-mny             # money_raw.sqlite -> data/money.db, then checks
 | Key | Action |
 |---|---|
 | last row | new transaction |
-| Enter / double-click / Edit | edit the selected transaction; Enter saves |
+| Enter / double-click | open the selected transaction in a window |
+| *Edit in the row* button | edit it in the row; Enter saves |
 | Esc | cancel |
 | ↑ / ↓ | move the selection |
 | Del | delete, after confirmation; deleting a transfer removes both sides |

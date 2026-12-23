@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { todayIso } from "@money/core";
 import {
-  getSetting, ignoreBill, listInboxBills, listLinkedBills, listUpcoming, reconcileBills, restoreBill, unlinkBill,
+  getSetting, ignoreBill, listInboxBills, listLinkedBills, listUpcoming, markBillsSeen, reconcileBills, restoreBill, unlinkBill,
   type AccountSummary, type Db, type InboxBill,
 } from "@money/db";
 import { t, tc, tError, textLocale } from "../i18n/index.ts";
@@ -182,6 +182,18 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
   const isOpen = (b: InboxBill) => b.status === "new" || b.status === "linked";
   const shown = (bills ?? []).filter((b) =>
     filter === "all" ? true : filter === "open" ? isOpen(b) : filter === "paid" ? b.status === "entered" : b.status === "ignored");
+  // An open bill listed here counts as seen (the count in the menu), once the window is visible.
+  const listed = shown.filter(isOpen).map((b) => b.id).join();
+  useEffect(() => {
+    if (!listed) return;
+    const mark = () => {
+      if (document.visibilityState !== "visible") return;
+      markBillsSeen(db, listed.split(",")).then((fresh) => fresh && onChanged(), (e) => console.warn("Bills not marked as seen", e));
+    };
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    return () => document.removeEventListener("visibilitychange", mark);
+  }, [db, listed, onChanged]);
   const count = (f: Filter) => (bills ?? []).filter((b) =>
     f === "all" ? true : f === "open" ? isOpen(b) : f === "paid" ? b.status === "entered" : b.status === "ignored").length;
   const itemName = (b: InboxBill) => (b.recurringId ? items.get(b.recurringId) ?? null : null);

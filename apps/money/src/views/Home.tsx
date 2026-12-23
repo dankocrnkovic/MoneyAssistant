@@ -21,6 +21,7 @@ import { BalanceChart, type DayEvent } from "../charts/BalanceChart.tsx";
 import { PortfolioValueChart } from "../charts/PortfolioValueChart.tsx";
 import type { View } from "../Sidebar.tsx";
 import { getLang, t, tError, textLocale, tn, tx } from "../i18n/index.ts";
+import { accountTypeLabel } from "../components/AccountDialog.tsx";
 import { AddExpenseDialog } from "../components/AddExpenseDialog.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { rich } from "../components/Modal.tsx";
@@ -356,7 +357,7 @@ function HomeBody({ db, version, data: d, today, month, monthIdx, accounts, onNa
           {accounts.map((a) => (
             <button key={a.id} className="home-list-row account-row" onClick={() => onNavigate({ kind: "account", id: a.id })}>
               <span className="ellipsis">{a.name}</span>
-              <span className="muted">{a.type === "investment" ? t("ulaganja") : t("tekući")}</span>
+              <span className="ellipsis muted">{accountTypeLabel(a.type)}</span>
               <span className="num"><Amount cents={a.balance} sensitive /></span>
             </button>
           ))}

@@ -420,13 +420,47 @@ export async function restoreBill(db: Db, billId: string): Promise<void> {
 }
 
 /**
- * Bills that need the user: waiting to be linked, or linked to the next instance of an active
- * item (ready to pay). For the count next to "Pristigli računi" in the menu.
+ * Which bills the user has seen on the "Pristigli računi" screen: a setting per bill, not a column
+ * of inbox_bill. Rows sync whole and the newer wins, so a column would let merely looking at the
+ * list on one device undo a link made on another; and a new schema version would stop the sync to
+ * devices that still run an older app.
+ */
+const SEEN_PREFIX = "billSeen:";
+/** Set once the bills from before "seen" existed were marked (see startBillsSeen). */
+const SEEN_STARTED_KEY = "billsSeenStarted";
+const MARK_SEEN = `INSERT INTO setting (key, value)
+  SELECT '${SEEN_PREFIX}' || id, '1' FROM inbox_bill WHERE status IN ('new','linked')`;
+/** Nothing is written, and so nothing is synced, for a bill already marked. */
+const ONLY_NEW = "ON CONFLICT (key) DO NOTHING";
+
+/** On opening the database: the bills that were there before "seen" existed count as seen, once. */
+export async function startBillsSeen(db: Db): Promise<void> {
+  if ((await db.select("SELECT 1 FROM setting WHERE key = ?", [SEEN_STARTED_KEY])).length) return;
+  await db.batch([
+    { sql: `${MARK_SEEN} ${ONLY_NEW}` },
+    { sql: `INSERT INTO setting (key, value) VALUES (?, '1') ${ONLY_NEW}`, params: [SEEN_STARTED_KEY] },
+  ]);
+}
+
+/** Marks open bills shown to the user as seen. True when any was not seen before. */
+export async function markBillsSeen(db: Db, ids: readonly string[]): Promise<boolean> {
+  const seen = new Set((await db.select<{ key: string }>(
+    "SELECT key FROM setting WHERE substr(key, 1, ?) = ?", [SEEN_PREFIX.length, SEEN_PREFIX])).map((r) => r.key));
+  const fresh = ids.filter((id) => !seen.has(SEEN_PREFIX + id));
+  if (!fresh.length) return false;
+  await db.batch(fresh.map((id) => ({ sql: `${MARK_SEEN} AND id = ? ${ONLY_NEW}`, params: [id] })));
+  return true;
+}
+
+/**
+ * Bills that need the user: not linked to a recurring item yet (seen or not), or linked but not
+ * seen yet. A paid or ignored bill does not count. For the count next to "Pristigli računi".
  */
 export async function countBillsToHandle(db: Db): Promise<number> {
   const [{ n }] = await db.select<{ n: number }>(
-    `SELECT count(*) AS n FROM inbox_bill b LEFT JOIN recurring r ON r.id = b.recurring_id
-      WHERE b.status = 'new' OR (b.status = 'linked' AND r.finished = 0 AND b.instance = r.next_instance)`);
+    `SELECT count(*) AS n FROM inbox_bill b
+      WHERE b.status = 'new'
+         OR (b.status = 'linked' AND NOT EXISTS (SELECT 1 FROM setting WHERE key = '${SEEN_PREFIX}' || b.id))`);
   return n;
 }
 

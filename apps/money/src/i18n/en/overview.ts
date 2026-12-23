@@ -53,8 +53,6 @@ export const overview: Record<string, string> = {
   "prema uloženih {amount}": "vs. {amount} invested",
   "bez cijene: {n}": "no price: {n}",
   "Računi": "Accounts",
-  "ulaganja": "investment",
-  "tekući": "checking",
   "dionice, štednja": "stocks, savings",
   "Zadnje transakcije": "Recent transactions",
 

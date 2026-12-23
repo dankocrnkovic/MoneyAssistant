@@ -4,7 +4,7 @@ import {
   addInboxBill, deleteRecurring, deleteTransaction, getBillDraft, getInboxBill, ignoreBill, linkBill, listBillRules,
   listInboxBills, listLinkedBills, knownMessageIds, migrate, MIGRATIONS, nextFreeInstance, saveInstanceOverride,
   saveTransaction, setBillVariableLine, reconcileBills, restoreBill, countBillsToHandle, getReadyBill, billsByTransaction,
-  skipRecurring, suggestRecurringForBill, getRecurringDraft, unlinkBill, type NewInboxBill,
+  markBillsSeen, startBillsSeen, skipRecurring, suggestRecurringForBill, getRecurringDraft, unlinkBill, type NewInboxBill,
 } from "../src/index.ts";
 
 let db: NodeDb;
@@ -299,16 +299,52 @@ describe("housekeeping", () => {
     expect(await getInboxBill(db, a!.id)).toMatchObject({ status: "new" });
   });
 
-  it("counts the bills that need the user", async () => {
+  it("counts a bill until it is both seen and linked", async () => {
     const a = await addInboxBill(db, bill());
-    expect(await countBillsToHandle(db)).toBe(1); // waiting to be linked
+    expect(await countBillsToHandle(db)).toBe(1); // not seen, not linked
+    expect(await markBillsSeen(db, [a!.id])).toBe(true);
+    expect(await countBillsToHandle(db)).toBe(1); // seen, not linked
     await linkBill(db, a!.id, "HEP");
-    const b = await addInboxBill(db, bill()); // auto-linked to the later instance
-    expect(b?.instance).toBe(12);
-    expect(await countBillsToHandle(db)).toBe(1); // only the next instance is ready to pay
-    await ignoreBill(db, b!.id);
-    await ignoreBill(db, a!.id);
+    expect(await countBillsToHandle(db)).toBe(0); // seen and linked
+    const b = await addInboxBill(db, bill());
+    expect(b?.status).toBe("linked");
+    expect(await countBillsToHandle(db)).toBe(1); // linked by itself, not seen
+    await markBillsSeen(db, [a!.id, b!.id]);
     expect(await countBillsToHandle(db)).toBe(0);
+    await unlinkBill(db, b!.id);
+    expect(await countBillsToHandle(db)).toBe(1); // needs linking again
+  });
+
+  it("does not count paid and ignored bills, seen or not", async () => {
+    const a = await addInboxBill(db, bill());
+    await linkBill(db, a!.id, "HEP");
+    const b = await addInboxBill(db, bill());
+    const c = await addInboxBill(db, bill({ iban: HOLDING_IBAN, payeeName: "X", sender: "x@x.hr" }));
+    expect(await countBillsToHandle(db)).toBe(3);
+    await ignoreBill(db, b!.id);
+    await ignoreBill(db, c!.id);
+    await saveTransaction(db, (await getBillDraft(db, a!.id)).draft.input);
+    expect((await getInboxBill(db, a!.id))?.status).toBe("entered");
+    expect(await countBillsToHandle(db)).toBe(0);
+  });
+
+  it("takes the bills from before 'seen' existed as seen, once", async () => {
+    const a = await addInboxBill(db, bill());
+    await linkBill(db, a!.id, "HEP");
+    await startBillsSeen(db);
+    expect(await countBillsToHandle(db)).toBe(0);
+    await addInboxBill(db, bill()); // links itself, after the start
+    await startBillsSeen(db);
+    expect(await countBillsToHandle(db)).toBe(1);
+  });
+
+  it("writes nothing for bills already seen", async () => {
+    const a = await addInboxBill(db, bill());
+    await markBillsSeen(db, [a!.id]);
+    const seq = async () => (await db.select<{ seq: number }>("SELECT seq FROM sync_meta"))[0].seq;
+    const before = await seq();
+    expect(await markBillsSeen(db, [a!.id])).toBe(false);
+    expect(await seq()).toBe(before);
   });
 
   it("suggests the item with the matching payee first", async () => {

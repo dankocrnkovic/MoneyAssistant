@@ -1,18 +1,19 @@
 import { useState } from "react";
 import type { AccountSummary } from "@money/db";
 import { Amount } from "./format.tsx";
+import { accountTypeLabel } from "./components/AccountDialog.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { t } from "./i18n/index.ts";
 import type { View } from "./Sidebar.tsx";
 
 /*
  * Navigation on a phone-sized screen: a bar at the bottom with the
- * main destinations takes the sidebar's place. "Računi" opens the list of accounts, "Više…" the
- * remaining screens.
+ * main destinations takes the sidebar's place. "Transakcije" opens the default account, "Više…"
+ * the list of accounts and the remaining screens.
  */
 
 /** Screens reached through "Više…" (the bar marks it while one of them is shown). */
-const MORE: View["kind"][] = ["bills", "budget", "cashflow", "categories", "payees", "settings", "more"];
+const MORE: View["kind"][] = ["accounts", "portfolio", "bills", "budget", "cashflow", "categories", "payees", "settings", "more"];
 
 export function BottomNav({ view, billsToHandle = 0, onSelect }: {
   view: View; billsToHandle?: number; onSelect: (v: View) => void;
@@ -20,8 +21,8 @@ export function BottomNav({ view, billsToHandle = 0, onSelect }: {
   const tabs: { label: string; icon: IconName; to: View; active: boolean; count?: number }[] = [
     { label: t("Početna"), icon: "home", to: { kind: "home" }, active: view.kind === "home" },
     {
-      label: t("Računi"), icon: "account", to: { kind: "accounts" },
-      active: view.kind === "accounts" || view.kind === "account" || view.kind === "portfolio",
+      label: t("Transakcije"), icon: "transactions", to: { kind: "transactions" },
+      active: view.kind === "transactions" || view.kind === "account",
     },
     { label: t("Nadolazeće"), icon: "upcoming", to: { kind: "upcoming" }, active: view.kind === "upcoming" },
     { label: t("Analiza"), icon: "analytics", to: { kind: "analytics", nonce: Date.now() }, active: view.kind === "analytics" },
@@ -44,11 +45,12 @@ export function BottomNav({ view, billsToHandle = 0, onSelect }: {
 }
 
 /** "Računi" on a phone: the accounts with their balances, the portfolio, closed accounts. */
-export function AccountsList({ accounts, portfolioValue, onSelect, onAddAccount, onDeleteAccount }: {
+export function AccountsList({ accounts, portfolioValue, onSelect, onAddAccount, onAccountSettings, onDeleteAccount }: {
   accounts: AccountSummary[];
   portfolioValue: number | null;
   onSelect: (v: View) => void;
   onAddAccount: () => void;
+  onAccountSettings: (account: AccountSummary) => void;
   onDeleteAccount: (account: AccountSummary) => void;
 }) {
   const [showClosed, setShowClosed] = useState(false);
@@ -56,14 +58,28 @@ export function AccountsList({ accounts, portfolioValue, onSelect, onAddAccount,
   const closed = accounts.filter((a) => a.closed);
   const total = open.reduce((s, a) => s + a.balance, 0) + (portfolioValue ?? 0);
   const row = (a: AccountSummary) => (
-    <button key={a.id} className="menu-row" onClick={() => onSelect({ kind: "account", id: a.id })}>
-      <Icon name="account" />
-      <span className="menu-name">
-        <span className="ellipsis">{a.name}</span>
-        <span className="muted menu-sub">{a.type === "investment" ? t("ulaganja") : t("tekući")} · {a.currency}</span>
-      </span>
-      <Amount cents={a.balance} currency={a.currency} sensitive />
-    </button>
+    <div key={a.id} className="menu-account">
+      <button className="menu-row" onClick={() => onSelect({ kind: "account", id: a.id })}>
+        <Icon name="account" />
+        <span className="menu-name">
+          <span className="ellipsis">{a.name}</span>
+          <span className="muted menu-sub">
+            {accountTypeLabel(a.type)} · {a.currency}{a.isDefault && open.length > 1 && <> · {t("zadani")}</>}
+          </span>
+        </span>
+        <Amount cents={a.balance} currency={a.currency} sensitive />
+      </button>
+      {a.closed && (
+        <button className="menu-tool menu-del" onClick={() => onDeleteAccount(a)}
+          title={t("Obriši račun {name}", { name: a.name })} aria-label={t("Obriši račun {name}", { name: a.name })}>
+          <Icon name="trash" size={18} />
+        </button>
+      )}
+      <button className="menu-tool" onClick={() => onAccountSettings(a)}
+        title={t("Postavke računa {name}", { name: a.name })} aria-label={t("Postavke računa {name}", { name: a.name })}>
+        <Icon name="settings" size={18} />
+      </button>
+    </div>
   );
   return (
     <section className="view">
@@ -97,15 +113,7 @@ export function AccountsList({ accounts, portfolioValue, onSelect, onAddAccount,
               <span className="menu-name">{t("Zatvoreni računi ({n})", { n: closed.length })}</span>
               <span className="muted">{showClosed ? "▾" : "▸"}</span>
             </button>
-            {showClosed && closed.map((a) => (
-              <div key={a.id} className="menu-closed">
-                {row(a)}
-                <button className="menu-del" onClick={() => onDeleteAccount(a)}
-                  title={t("Obriši račun {name}", { name: a.name })} aria-label={t("Obriši račun {name}", { name: a.name })}>
-                  <Icon name="trash" size={18} />
-                </button>
-              </div>
-            ))}
+            {showClosed && closed.map(row)}
           </div>
         )}
       </div>
@@ -118,6 +126,7 @@ export function MoreMenu({ billsToHandle = 0, dbPath, onSelect }: {
   billsToHandle?: number; dbPath: string; onSelect: (v: View) => void;
 }) {
   const items: { label: string; icon: IconName; to: View; count?: number }[] = [
+    { label: t("Računi"), icon: "account", to: { kind: "accounts" } },
     { label: t("Pristigli računi"), icon: "bills", to: { kind: "bills" }, count: billsToHandle },
     { label: t("Budžet"), icon: "budget", to: { kind: "budget" } },
     { label: t("Tijek novca"), icon: "cashflow", to: { kind: "cashflow" } },

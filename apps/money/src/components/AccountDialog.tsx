@@ -4,6 +4,17 @@ import { t, tError } from "../i18n/index.ts";
 import { Modal } from "./Modal.tsx";
 import { AmountInput, amountOf } from "./AmountInput.tsx";
 
+/** Account types the user can choose, with their names. */
+export const accountTypes = (): { id: AccountType; label: string }[] => [
+  { id: "bank", label: t("Tekući račun") },
+  { id: "savings", label: t("Štedni račun") },
+  { id: "credit", label: t("Kreditna kartica") },
+  { id: "cash", label: t("Gotovina") },
+];
+
+/** Name of any stored type; Microsoft Money has some the app does not offer. */
+export const accountTypeLabel = (type: string): string => accountTypes().find((x) => x.id === type)?.label ?? t("Drugo");
+
 /** New account: name, type, currency and opening balance. */
 export function AccountDialog({ db, onClose, onSaved }: { db: Db; onClose: () => void; onSaved: (id: string) => void }) {
   const [name, setName] = useState("");
@@ -32,10 +43,7 @@ export function AccountDialog({ db, onClose, onSaved }: { db: Db; onClose: () =>
         <input id="acc-name" className="cell" value={name} autoFocus onChange={(e) => setName(e.target.value)} />
         <label htmlFor="acc-type">{t("Vrsta")}</label>
         <select id="acc-type" className="cell select" value={type} onChange={(e) => setType(e.target.value as AccountType)}>
-          <option value="bank">{t("Tekući račun")}</option>
-          <option value="savings">{t("Štedni račun")}</option>
-          <option value="credit">{t("Kreditna kartica")}</option>
-          <option value="cash">{t("Gotovina")}</option>
+          {accountTypes().map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
         </select>
         <label htmlFor="acc-cur">{t("Valuta")}</label>
         <input id="acc-cur" className="cell narrow" value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
