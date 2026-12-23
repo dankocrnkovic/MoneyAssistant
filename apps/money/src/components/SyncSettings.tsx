@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { clearSyncConflicts, getSyncStatus, listDevices, type Db, type ReplicaInfo, type SyncStatus } from "@money/db";
 import { t, tError, textLocale } from "../i18n/index.ts";
 import { onAndroid, pickFolder, pickNewDbFile, protectionOf } from "../db.ts";
 import { acceptRemoval, keepHere, takeFolderPassword } from "../protection.ts";
 import { AskPassword } from "./PasswordDialogs.tsx";
 import {
-  databaseFromSnapshot, defaultSyncFolder, isOneDrive, makeSyncFolder, isSyncing, isSyncingFiles, joinOneDrive, lastFilesRun, lastSyncRun, oneDriveAccount, oneDriveSignIn, oneDriveSignOut,
-  onSyncStatus, setSyncFolder, storeFor, syncFolder, syncNow, type SyncRun,
+  cancelOneDriveSignIn, connectOneDriveDirectly, databaseFromOneDrive, databaseFromSnapshot, isOneDrive, isSyncing, isSyncingFiles, lastFilesRun,
+  lastSyncRun, needsSignIn, ONEDRIVE, oneDriveAccount, oneDriveFolderOnDisk, oneDriveSignIn, oneDriveSignOut, oneDriveState, onSyncStatus,
+  renewOneDriveSignIn, setSyncFolder, storeFor, syncFolder, syncNow, type SyncRun,
 } from "../sync.ts";
 
 interface Props {
@@ -17,10 +18,16 @@ interface Props {
   onChanged: () => void;
 }
 
+const samePath = (a: string, b: string) => {
+  const plain = (p: string) => p.replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
+  return plain(a) === plain(b);
+};
+
 /**
- * Settings card: the sync folder of this database, its status, and joining from another computer.
- * On Android the folder is Apps/Money Assistant in OneDrive, reached after signing in to Microsoft;
- * the phone joins with a new database made from the folder's newest snapshot.
+ * Settings card: sync of this database, its status, and joining from another device. The folder is
+ * Apps/Money Assistant in OneDrive, reached after signing in to Microsoft, so there is nothing to
+ * choose; another device joins with a new database made from the folder's newest snapshot. A
+ * computer can use a folder on disk instead (under Advanced).
  */
 export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
   const [dir, setDir] = useState(() => syncFolder(dbPath));
@@ -32,14 +39,18 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
   const [files, setFiles] = useState(() => lastFilesRun(dbPath));
   const [filesBusy, setFilesBusy] = useState(() => isSyncingFiles(dbPath));
   /** Waiting for a password: of the folder this database syncs with, or to join (then what to do with it). */
-  const [asking, setAsking] = useState<{ join: ((password: string) => Promise<string>) | null } | null>(null);
+  const [asking, setAsking] = useState<{ join: ((password: string) => Promise<string | null>) | null } | null>(null);
   const [changing, setChanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
-  /** Desktop: Apps/Money Assistant in this computer's OneDrive, when OneDrive is set up. */
-  const [oneDriveDir, setOneDriveDir] = useState<string | null>(null);
-  /** Android: the Microsoft account (undefined while it is being read). */
-  const [account, setAccount] = useState<string | null | undefined>(onAndroid ? undefined : null);
+  /** Waiting for Microsoft's page (on a computer in the browser, where it can be closed). */
+  const [signingIn, setSigningIn] = useState(false);
+  /** Desktop: Apps/Money Assistant in the OneDrive program's folder, when it is set up. */
+  const [onDisk, setOnDisk] = useState<string | null>(null);
+  /** The Microsoft account (undefined while it is being read). */
+  const [account, setAccount] = useState<string | null | undefined>(undefined);
+  /** What that account's OneDrive holds (null while it is being looked up, or it failed). */
+  const [cloud, setCloud] = useState<"empty" | "same" | "other" | null>(null);
   const timeFmt = new Intl.DateTimeFormat(textLocale(), { dateStyle: "medium", timeStyle: "short" });
 
   useEffect(() => onSyncStatus((r, b) => {
@@ -50,9 +61,18 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
   }), [dbPath]);
 
   useEffect(() => {
-    if (onAndroid) void oneDriveAccount().then(setAccount, () => setAccount(null));
-    else void defaultSyncFolder().then(setOneDriveDir, () => setOneDriveDir(null));
+    void oneDriveAccount().then(setAccount, () => setAccount(null));
+    if (!onAndroid) void oneDriveFolderOnDisk().then(setOnDisk, () => setOnDisk(null));
   }, []);
+
+  const lookUp = useCallback(() => {
+    setError(null);
+    return oneDriveState(db).then(setCloud, (e) => setError(tError(e)));
+  }, [db]);
+  useEffect(() => {
+    setCloud(null);
+    if (account && !dir) void lookUp();
+  }, [account, dir, lookUp]);
 
   useEffect(() => {
     if (busy) return;
@@ -62,22 +82,17 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
     // status.replicaId: the replica changes when this database becomes a new copy.
   }, [db, dir, busy, status?.replicaId]);
 
-  /** Turns sync on in `folder`, or in a folder the user picks. */
-  const turnOn = async (folder?: string) => {
-    setError(null);
-    const picked = folder ?? (await pickFolder());
-    if (!picked) return;
-    if (folder) {
-      try {
-        await makeSyncFolder(folder);
-      } catch (e) {
-        setError(tError(e));
-        return;
-      }
-    }
-    setSyncFolder(dbPath, picked);
-    setDir(picked);
+  const use = (folder: string) => {
+    setSyncFolder(dbPath, folder);
+    setDir(folder);
     onChanged();
+  };
+
+  /** Turns sync on in a folder on disk that the user picks. */
+  const pickSyncFolder = async () => {
+    setError(null);
+    const picked = await pickFolder();
+    if (picked) use(picked);
   };
 
   const turnOff = () => {
@@ -86,11 +101,12 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
     onChanged();
   };
 
-  const join = async (from?: string) => {
+  /** A new database from the one in OneDrive, or in a folder on disk that the user picks. */
+  const join = async (oneDrive: boolean) => {
     setError(null);
-    let make: (password?: string) => Promise<string> = joinOneDrive;
-    if (!onAndroid) {
-      const folder = from ?? (await pickFolder());
+    let make: (password?: string) => Promise<string | null> = databaseFromOneDrive;
+    if (!oneDrive) {
+      const folder = await pickFolder();
       if (!folder) return;
       const target = await pickNewDbFile();
       if (!target) return;
@@ -98,7 +114,8 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
     }
     setJoining(true);
     try {
-      onSwitchDb(await make());
+      const path = await make();
+      if (path) onSwitchDb(path);
     } catch (e) {
       if ((e as { code?: string }).code === "password-needed") setAsking({ join: make });
       else setError(tError(e));
@@ -120,12 +137,18 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
     }
   };
 
-  const signIn = async () => {
+  /** Runs a sign-in, then `done`. */
+  const signInWith = async (action: () => Promise<string>, done?: () => void) => {
     setError(null);
+    setSigningIn(true);
     try {
-      setAccount(await oneDriveSignIn());
+      setAccount(await action());
+      done?.();
     } catch (e) {
       setError(tError(e));
+      setAccount(await oneDriveAccount().catch(() => null));
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -134,14 +157,23 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
     try {
       await oneDriveSignOut();
       setAccount(null);
-      if (dir) turnOff();
+      if (dir && isOneDrive(dir)) turnOff();
     } catch (e) {
       setError(tError(e));
     }
   };
 
-  const behind = (run?.imported?.behind.length ?? 0) > 0;
+  const behind = run?.behind ?? false;
+  const mustSignIn = !busy && needsSignIn(run);
   const lastDevice = (d: ReplicaInfo) => t("{name}, zadnje javljanje {time}", { name: d.name, time: timeFmt.format(new Date(d.updated)) });
+
+  /** While the browser shows Microsoft's page; Android has its own page over the app. */
+  const waiting = (
+    <div className="form-inline">
+      <span className="muted">{onAndroid ? t("Prijavljujem…") : t("Dovrši prijavu u pregledniku…")}</span>
+      {!onAndroid && <button className="btn" onClick={() => void cancelOneDriveSignIn()}>{t("Odustani")}</button>}
+    </div>
+  );
 
   return (
     <div className="card">
@@ -179,6 +211,26 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
               </span>
             </div>
           )}
+          {(mustSignIn || (signingIn && isOneDrive(dir))) && (
+            <div className="settings-row">
+              <span className="settings-label" />
+              {signingIn ? waiting : (
+                <button className="btn primary" onClick={() => void signInWith(() => renewOneDriveSignIn(account ?? null), () => void syncNow(db, dbPath))}>
+                  {t("Ponovno se prijavi")}
+                </button>
+              )}
+            </div>
+          )}
+          {!isOneDrive(dir) && onDisk && samePath(dir, onDisk) && (
+            <div className="sync-password">
+              <p>{t("Ova se mapa može sinkronizirati i izravno, uz prijavu u Microsoft. Tada program OneDrive na ovom računalu više nije potreban, a promjene ne čekaju na njega.")}</p>
+              {signingIn ? waiting : (
+                <button className="btn primary" disabled={busy} onClick={() => void signInWith(() => connectOneDriveDirectly(db, dbPath, dir), () => use(ONEDRIVE))}>
+                  {t("Poveži izravno s OneDriveom")}
+                </button>
+              )}
+            </div>
+          )}
           {!busy && run?.code === "password-needed" && (
             <div className="sync-password">
               <p>{t("Na drugom uređaju postavljena je nova lozinka. Upiši je ovdje da se sinkronizacija nastavi; njome će se zaštititi i baza na ovom uređaju.")}</p>
@@ -207,7 +259,7 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
             <div className="recent-list">
               {devices.length
                 ? devices.map((d) => <span key={d.replica}>{lastDevice(d)}</span>)
-                : <span className="muted">{onAndroid ? t("Još nijedan.") : t("Još nijedan. Na drugom računalu: Nova baza iz mape…")}</span>}
+                : <span className="muted">{t("Još nijedan.")}</span>}
             </div>
           </div>
           {status && status.conflicts > 0 && (
@@ -226,58 +278,74 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
             <div className="form-inline">
               <button className="btn" disabled={busy} onClick={() => void syncNow(db, dbPath)}>{t("Sinkroniziraj sada")}</button>
               <button className="btn" onClick={turnOff}>{t("Isključi")}</button>
-              {onAndroid && account && <button className="btn" onClick={() => void signOut()}>{t("Odjavi se iz OneDrivea")}</button>}
+              {isOneDrive(dir) && account && <button className="btn" onClick={() => void signOut()}>{t("Odjavi se iz OneDrivea")}</button>}
               {(behind || run?.code === "other-group") && (
-                <button className="btn" disabled={joining} onClick={() => void join()}>
-                  {onAndroid ? t("Nova baza iz OneDrivea") : t("Nova baza iz mape…")}
+                <button className="btn" disabled={joining} onClick={() => void join(isOneDrive(dir))}>
+                  {joining ? t("Preuzimam…") : isOneDrive(dir) ? t("Nova baza iz OneDrivea") : t("Nova baza iz mape…")}
                 </button>
               )}
             </div>
           </div>
         </>
-      ) : onAndroid ? (
+      ) : (
         <>
           <div className="settings-row">
             <span className="settings-label">{t("OneDrive")}</span>
             <span>{account === undefined ? "…" : account ?? <span className="muted">{t("Nisi prijavljen.")}</span>}</span>
           </div>
-          <div className="settings-row">
-            <span className="settings-label" />
-            <div className="form-inline">
-              {!account && account !== undefined && <button className="btn" onClick={() => void signIn()}>{t("Prijavi se u OneDrive")}</button>}
-              <button className="btn primary" disabled={joining} onClick={() => void join()}>
-                {joining ? t("Preuzimam…") : t("Nova baza iz OneDrivea")}
-              </button>
-              {account && <button className="btn" onClick={() => void signOut()}>{t("Odjavi se iz OneDrivea")}</button>}
-            </div>
-          </div>
-        </>
-      ) : (
-        <div className="settings-row">
-          <span className="settings-label" />
-          {/* The folder the phone reaches is Apps/Money Assistant in OneDrive: offered first. */}
-          {oneDriveDir ? (
-            <div className="form-inline">
-              <button className="btn primary" title={oneDriveDir} onClick={() => void turnOn(oneDriveDir)}>{t("Uključi u OneDriveu")}</button>
-              <button className="btn" disabled={joining} title={oneDriveDir} onClick={() => void join(oneDriveDir)}>
-                {joining ? t("Preuzimam…") : t("Nova baza iz OneDrivea…")}
-              </button>
-              <button className="link" onClick={() => void turnOn()}>{t("Druga mapa…")}</button>
-            </div>
-          ) : (
-            <div className="form-inline">
-              <button className="btn" onClick={() => void turnOn()}>{t("Uključi: odaberi mapu…")}</button>
-              <button className="btn" disabled={joining} onClick={() => void join()}>
-                {joining ? t("Preuzimam…") : t("Nova baza iz mape…")}
-              </button>
+          {account && !cloud && !error && (
+            <div className="settings-row"><span className="settings-label" /><span className="muted">{t("Provjeravam što je u OneDriveu…")}</span></div>
+          )}
+          {account && cloud && (
+            <div className="settings-row">
+              <span className="settings-label" />
+              <span>
+                {cloud === "empty"
+                  ? onAndroid ? t("U ovom OneDriveu još nema baze. Uključi sinkronizaciju prvo na računalu, istim računom.") : t("U ovom OneDriveu još nema baze. Uključi sinkronizaciju da se pošalje ova.")
+                  : cloud === "same" ? t("Ova je baza već u OneDriveu.")
+                  : t("U OneDriveu je baza s drugog uređaja. Preuzmi je kao novu bazu; ova ostaje kakva jest.")}
+              </span>
             </div>
           )}
-        </div>
+          <div className="settings-row">
+            <span className="settings-label" />
+            {signingIn ? waiting : (
+              <div className="form-inline">
+                {account === null && <button className="btn primary" onClick={() => void signInWith(() => oneDriveSignIn())}>{t("Prijavi se u OneDrive")}</button>}
+                {account && !cloud && error && <button className="btn" onClick={() => void lookUp()}>{t("Pokušaj ponovno")}</button>}
+                {account && !cloud && error && (
+                  <button className="btn" onClick={() => void signInWith(() => renewOneDriveSignIn(null), () => void lookUp())}>{t("Ponovno se prijavi")}</button>
+                )}
+                {account && (cloud === "same" || (cloud === "empty" && !onAndroid)) && (
+                  <button className="btn primary" disabled={joining} onClick={() => use(ONEDRIVE)}>{t("Uključi sinkronizaciju")}</button>
+                )}
+                {account && (cloud === "same" || cloud === "other") && (
+                  <button className={cloud === "other" ? "btn primary" : "btn"} disabled={joining} onClick={() => void join(true)}>
+                    {joining ? t("Preuzimam…") : t("Nova baza iz OneDrivea")}
+                  </button>
+                )}
+                {account && <button className="btn" disabled={joining} onClick={() => void signOut()}>{t("Odjavi se iz OneDrivea")}</button>}
+              </div>
+            )}
+          </div>
+          {!onAndroid && (
+            <details className="sync-advanced">
+              <summary>{t("Napredno: bez prijave, kroz mapu na disku")}</summary>
+              <p className="muted small-note">
+                {t("Za mapu koju sinkronizira neki drugi program (Dropbox, Google Drive, NAS). Mobitel takvu mapu ne može koristiti. Bazu ne drži u toj mapi.")}
+              </p>
+              <div className="form-inline">
+                <button className="btn" onClick={() => void pickSyncFolder()}>{t("Uključi: odaberi mapu…")}</button>
+                <button className="btn" disabled={joining} onClick={() => void join(false)}>{joining ? t("Preuzimam…") : t("Nova baza iz mape…")}</button>
+              </div>
+            </details>
+          )}
+        </>
       )}
       <p className="muted small-note">
-        {onAndroid
-          ? t("Mobitel radi sa svojom kopijom baze, a kroz mapu Apps/Money Assistant u tvom OneDriveu putuju samo promjene. Na računalu uključi sinkronizaciju u toj mapi, a ovdje odaberi Nova baza iz OneDrivea: mobitel preuzme bazu s računala i dalje se sinkronizira. Podaci idu samo u tvoj OneDrive.")
-          : t("Svaki uređaj ima svoju bazu, a kroz mapu Apps\\Money Assistant u tvom OneDriveu putuju samo promjene; istu mapu koristi i mobitel. Bazu ne drži u toj mapi. Drugo računalo počinje s Nova baza iz OneDrivea… Podaci idu samo u tvoj OneDrive.")}{" "}
+        {dir && !isOneDrive(dir)
+          ? t("Svaki uređaj ima svoju bazu, a kroz ovu mapu putuju samo promjene. Bazu ne drži u njoj.")
+          : t("Svaki uređaj ima svoju bazu, a kroz mapu Apps/Money Assistant u tvom OneDriveu putuju samo promjene. Na svakom se uređaju prijavi istim Microsoftovim računom. Podaci idu samo u tvoj OneDrive.")}{" "}
         {t("Tim putem idu i spremljeni računi (PDF-ovi i fotografije), pa se otvaraju na svim uređajima.")}
       </p>
       {asking && (
@@ -286,8 +354,10 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
           message={asking.join ? t("Baza u ovoj mapi zaštićena je lozinkom. Upiši lozinku postavljenu na drugom uređaju.")
             : t("Upiši lozinku postavljenu na drugom uređaju.")}
           onSubmit={async (p) => {
-            if (asking.join) onSwitchDb(await asking.join(p));
-            else await takeFolderPassword(db, dbPath, p);
+            if (asking.join) {
+              const path = await asking.join(p);
+              if (path) onSwitchDb(path);
+            } else await takeFolderPassword(db, dbPath, p);
             setAsking(null);
           }} />
       )}

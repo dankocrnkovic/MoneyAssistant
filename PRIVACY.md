@@ -85,7 +85,7 @@ To stop, untick the option or delete the key in Settings. With sync and a passwo
 
 ## Sync between devices (optional)
 
-Sync is off until you turn it on. On a computer you pick a folder, for example one inside your OneDrive or Google Drive. On Android you sign in to OneDrive, and the app uses the folder `Apps/Money Assistant` there. The app then writes these files into it:
+Sync is off until you turn it on. You sign in to your personal OneDrive, and the app uses the folder `Apps/Money Assistant` there. On a computer you can instead pick a folder on your disk, for example one that Google Drive or Dropbox syncs. The app then writes these files into it:
 
 - the changes you make to the database;
 - now and then, a full copy of the database (a snapshot), so another device can start from it;
@@ -93,7 +93,7 @@ Sync is off until you turn it on. On a computer you pick a folder, for example o
 - your OpenAI API key, only if a password protects the folder, and always encrypted;
 - the name of this device and the version of the app on it, so other devices can tell where changes came from.
 
-On a computer the app only writes files to that folder on your disk, and your OneDrive or Google Drive program uploads them to your own cloud account. On Android the app itself connects to Microsoft, for sign-in and for the files (Microsoft Graph). Microsoft's sign-in asks you for the permission `Files.ReadWrite`, which covers all files in your OneDrive; the app reads and writes only its own folder. The access token stays on the phone, and *Sign out of OneDrive* in Settings removes it. In both cases the files are kept under your cloud provider's terms, and nothing goes to the developer. The files are encrypted by the app only if you set a password (see *Password protection*); without one, anyone with access to the folder can read them. A bill or photo that you delete is removed from the folder after about 30 days. To stop syncing, turn it off in Settings and delete the folder.
+With OneDrive the app itself connects to Microsoft, for sign-in and for the files (Microsoft Graph). Microsoft's sign-in asks you for the permission `Files.ReadWrite`, which covers all files in your OneDrive; the app reads and writes only its own folder. The sign-in stays on the device: on Android in the app's private storage, on a computer in a file encrypted with a key in the system's secure store (Windows Credential Manager or the macOS keychain). *Sign out of OneDrive* in Settings removes it. You can also remove the app's access in your [Microsoft account](https://account.live.com/consent/Manage). With a folder on disk the app only writes files to it, and the program you use uploads them to your own account. In both cases the files are kept under your cloud provider's terms, and nothing goes to the developer. The files are encrypted by the app only if you set a password (see *Password protection*); without one, anyone with access to the folder can read them. A bill or photo that you delete is removed from the folder after about 30 days. To stop syncing, turn it off in Settings and delete the folder.
 
 ## Other online services
 
@@ -102,7 +102,7 @@ The app connects to the internet only for the following, and only directly from 
 - **Yahoo Finance** (`query1/query2.finance.yahoo.com`), for portfolio prices. It receives the ticker symbols of your stocks and funds, and the search text you type when adding one, but never amounts or quantities.
 - **European Central Bank** (`www.ecb.europa.eu`), for daily exchange rates. Nothing about you is sent.
 - **Google**, for Gmail and, on Android, technical data from ML Kit, as described above.
-- **Microsoft**, only on Android and only if you sign in to OneDrive for sync, as described above.
+- **Microsoft**, only if you sign in to OneDrive for sync, as described above.
 - **OpenAI** (`api.openai.com`), only if you turn on AI receipt reading, as described above.
 - **GitHub** (`github.com`), to check for and download new versions of the app: on start (unless you turn this off in Settings) and when you click *Check for updates*. Only the release file is requested; nothing about you or your data is sent.
 

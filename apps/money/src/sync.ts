@@ -1,21 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
-  adoptSnapshot, exportChanges, folderProtection, getSyncMeta, getSyncStatus, listSnapshots, migrate, runSync, SyncError, type Db, type ImportResult, type SyncErrorCode,
+  adoptSnapshot, exportChanges, folderProtection, folderState, getSyncMeta, getSyncStatus, listSnapshots, migrate, runSync, SyncError, type Db, type ImportResult, type SyncErrorCode,
 } from "@money/db";
 import { syncAiKeys } from "./ai.ts";
-import { androidDbPath, inTauri, onAndroid, onDbWrite, openDb, protectionOf } from "./db.ts";
+import { androidDbPath, inTauri, onAndroid, onDbWrite, openDb, pickNewDbFile, protectionOf } from "./db.ts";
 import { convertAfterImport, syncFiles, type FilesRun, type FileStore } from "./files.ts";
 import { savePrefs } from "./prefs.ts";
 import { unlockFolder } from "./protection.ts";
 
 /**
- * Sync of the open database through a folder in OneDrive or Google Drive. The logic is in
- * @money/db (sync.ts); here: which folder, when, and the status.
- * The desktop reaches the folder on disk; the Android app reaches the same folder in OneDrive
- * through Microsoft Graph (src-tauri/src/onedrive.rs), saved as the folder ONEDRIVE.
+ * Sync of the open database through a folder in the user's cloud. The logic is in @money/db
+ * (sync.ts); here: which folder, when, and the status.
+ * Every device reaches OneDrive directly, through Microsoft Graph (src-tauri/src/onedrive.rs),
+ * saved as the folder ONEDRIVE. A computer can use a folder on disk instead, which another program
+ * syncs; Apps/Money Assistant in the OneDrive program's folder is the same folder as ONEDRIVE.
  */
 
-/** The sync "folder" of a database on Android: Apps/Money Assistant in the user's OneDrive. */
+/** The sync "folder" reached directly: Apps/Money Assistant in the user's OneDrive. */
 export const ONEDRIVE = "onedrive:Apps/Money Assistant";
 export const isOneDrive = (dir: string) => dir.startsWith("onedrive:");
 
@@ -45,9 +46,8 @@ export function setSyncFolder(dbPath: string, dir: string | null): void {
   savePrefs();
 }
 
-/** Apps/Money Assistant in this computer's OneDrive, or null when OneDrive is not set up here. */
-export const defaultSyncFolder = () => invoke<string | null>("sync_default_folder");
-export const makeSyncFolder = (dir: string) => invoke<void>("sync_make_folder", { dir });
+/** Apps/Money Assistant in the OneDrive program's folder on this computer, or null without it. */
+export const oneDriveFolderOnDisk = () => invoke<string | null>("sync_default_folder");
 
 /** This installation's id: a database moved to another one becomes a new replica. */
 export function deviceId(): string {
@@ -80,7 +80,7 @@ export function folderStore(dir: string): FileStore {
   };
 }
 
-/** The folder in OneDrive through Graph, with the account MSAL signed in (Android). */
+/** The folder in OneDrive through Graph, with the signed-in account. */
 export function oneDriveStore(): FileStore {
   return {
     list: (rel) => invoke<string[]>("onedrive_list", { rel }),
@@ -95,22 +95,75 @@ export function oneDriveStore(): FileStore {
 
 export const storeFor = (dir: string): FileStore => (isOneDrive(dir) ? oneDriveStore() : folderStore(dir));
 
-/** The Microsoft account the Android app is signed in with (e-mail), or null. */
+/** The Microsoft account this device is signed in with (e-mail), or null. */
 export const oneDriveAccount = () => invoke<string | null>("onedrive_account");
-/** Microsoft's sign-in page; returns the account. Signed in already: that account. */
-export const oneDriveSignIn = () => invoke<string>("onedrive_sign_in");
+/**
+ * Microsoft's sign-in page (on a computer in the browser); returns the account. `expected`: the
+ * account signed in before, when another one would mean another folder.
+ */
+export const oneDriveSignIn = (expected?: string) => invoke<string>("onedrive_sign_in", { expected: expected ?? null });
+/** Stops waiting for the browser: the user closed the page. */
+export const cancelOneDriveSignIn = () => invoke<void>("onedrive_cancel_sign_in");
 export const oneDriveSignOut = () => invoke<void>("onedrive_sign_out");
 
-/**
- * The Android app joins the database in OneDrive: signs in, makes a new database in the app's
- * folder from the newest snapshot and returns its path, ready to open. Like databaseFromSnapshot,
- * asks for the password of a protected folder.
- */
-export async function joinOneDrive(password?: string): Promise<string> {
-  await oneDriveSignIn();
-  const stamp = new Date().toISOString().slice(0, 19).replace(/-|:/g, "").replace("T", "-");
-  return databaseFromSnapshot(ONEDRIVE, await androidDbPath(`money-${stamp}.db`), password);
+/** What the folder in OneDrive holds: nothing yet, this database, or another one. */
+export const oneDriveState = (db: Db) => folderState(db, oneDriveStore());
+
+/** The run failed because the device must sign in to OneDrive again. */
+export const needsSignIn = (run: SyncRun | null): boolean =>
+  run?.error === "Prijava u OneDrive je istekla. Ponovno se prijavi u Postavkama." || run?.error === "Nisi prijavljen u OneDrive.";
+
+/** Signs in again with the same account. */
+export async function renewOneDriveSignIn(account: string | null): Promise<string> {
+  // MSAL gives back the account it has, also when its sign-in expired.
+  if (onAndroid) await oneDriveSignOut();
+  return oneDriveSignIn(account ?? undefined);
 }
+
+/**
+ * Makes a new database from the newest snapshot in OneDrive, after signing in, and returns its
+ * path, ready to open; null when the user did not pick a place for it (a computer asks, the phone
+ * has its own folder). Like databaseFromSnapshot, asks for the password of a protected folder.
+ */
+export async function databaseFromOneDrive(password?: string): Promise<string | null> {
+  const store = oneDriveStore();
+  // Everything that can fail comes before the user picks a place.
+  if (!(await store.list("snapshots")).length) throw noSnapshot();
+  if (await folderProtection(store)) {
+    if (!password) throw passwordNeeded();
+    await unlockFolder(ONEDRIVE, password);
+  }
+  const stamp = new Date().toISOString().slice(0, 19).replace(/-|:/g, "").replace("T", "-");
+  const target = onAndroid ? await androidDbPath(`money-${stamp}.db`) : await pickNewDbFile();
+  return target && databaseFromSnapshot(ONEDRIVE, target, password);
+}
+
+/**
+ * A database that syncs through the OneDrive program's folder on disk (`dir`) from now on reaches
+ * the same folder directly. Signs in first, and changes nothing unless that account's OneDrive
+ * really has this database, with everything this computer has written to the folder.
+ */
+export async function connectOneDriveDirectly(db: Db, dbPath: string, dir: string): Promise<string> {
+  const run = await syncNow(db, dbPath);
+  if (run?.error) throw new Error(run.error);
+  const before = await oneDriveAccount();
+  const account = await oneDriveSignIn(before ?? undefined);
+  try {
+    const own = `replicas/${(await getSyncMeta(db)).replicaId}`;
+    const there = new Set(await oneDriveStore().list(own));
+    if (!there.size) throw new Error("U OneDriveu ovog računa nema ove baze. Prijavi se računom koji koristi program OneDrive.");
+    const onDisk = (await folderStore(dir).list(own)).filter((f) => !f.endsWith(".tmp"));
+    if (onDisk.some((f) => !there.has(f))) throw new Error("Program OneDrive još šalje datoteke. Pokušaj ponovno za koju minutu.");
+  } catch (e) {
+    if (!before) await oneDriveSignOut().catch(() => undefined);
+    throw e;
+  }
+  setSyncFolder(dbPath, ONEDRIVE);
+  return account;
+}
+
+const noSnapshot = () => new Error("U mapi još nema snimke baze. Uključi sinkronizaciju prvo na računalu koje ima bazu.");
+const passwordNeeded = () => new SyncError("password-needed", "Baza je zaštićena lozinkom.");
 
 const tempPath = () => invoke<string>("sync_temp_path", { name: `money-snapshot-${Date.now()}.db` });
 
@@ -122,9 +175,24 @@ export interface SyncRun {
   /** Changes written to the folder. */
   exported: number;
   imported: ImportResult | null;
+  /** Changes of another device are no longer in the folder: this one must start from a snapshot. */
+  behind: boolean;
   error: string | null;
   /** What the user can do about the error: another database's folder, or a password set or removed elsewhere. */
   code?: SyncErrorCode;
+}
+
+/**
+ * A program that syncs a folder on disk may bring a device's later file before an earlier one, so
+ * a gap counts only when it stays this long.
+ */
+const BEHIND_AFTER_MS = 10 * 60 * 1000;
+const behindSince = new Map<string, number>();
+
+function staysBehind(dbPath: string, gap: boolean): boolean {
+  if (!gap) behindSince.delete(dbPath);
+  else if (!behindSince.has(dbPath)) behindSince.set(dbPath, Date.now());
+  return gap && Date.now() - behindSince.get(dbPath)! >= BEHIND_AFTER_MS;
 }
 
 type Listener = (run: SyncRun | null, busy: boolean) => void;
@@ -183,7 +251,7 @@ export function syncNow(db: Db, dbPath: string): Promise<SyncRun> | null {
   const busy = running.get(dbPath);
   if (busy) return busy;
   const run = (async (): Promise<SyncRun> => {
-    const result: SyncRun = { at: new Date().toISOString(), exported: 0, imported: null, error: null };
+    const result: SyncRun = { at: new Date().toISOString(), exported: 0, imported: null, behind: false, error: null };
     try {
       const store = storeFor(dir);
       const r = await runSync(db, store, {
@@ -195,6 +263,7 @@ export function syncNow(db: Db, dbPath: string): Promise<SyncRun> | null {
       });
       result.exported = r.exported;
       result.imported = r.imported;
+      result.behind = staysBehind(dbPath, r.imported.behind.length > 0);
       if (r.imported.packages && (await convertAfterImport(db, dbPath))) result.exported += await exportChanges(db, store, r.key);
       await syncAiKeys(store, protectionOf(dbPath)?.syncKey ?? null).catch((e) => console.warn("AI keys not synced", e));
       const complete = !r.imported.behind.length && !r.imported.newerSchema && !r.imported.failed;
@@ -224,10 +293,10 @@ export function syncNow(db: Db, dbPath: string): Promise<SyncRun> | null {
 export async function databaseFromSnapshot(dir: string, target: string, password?: string): Promise<string> {
   const store = storeFor(dir);
   const protection = await folderProtection(store);
-  if (protection && !password) throw new SyncError("password-needed", "Baza je zaštićena lozinkom.");
+  if (protection && !password) throw passwordNeeded();
   if (protection) await unlockFolder(dir, password!);
   const [snap] = await listSnapshots(store, protection?.syncKey);
-  if (!snap) throw new Error("U mapi još nema snimke baze. Uključi sinkronizaciju prvo na računalu koje ima bazu.");
+  if (!snap) throw noSnapshot();
   if (protection) {
     const source = `${target}.snapshot`;
     await store.getFile(`snapshots/${snap.name}.db`, source);
@@ -244,9 +313,9 @@ export async function databaseFromSnapshot(dir: string, target: string, password
 
 // Changes made in the app are sent a little after the last one, so that a few in a row go together.
 const WRITE_DELAY_MS = 5_000;
-// How often the open app looks for new files from the others. A folder on disk costs nothing; on
-// the phone every look is a request to OneDrive.
-const LOOK_EVERY_MS = onAndroid ? 60_000 : 10_000;
+// How often the open app looks for new files from the others. A folder on disk costs nothing; in
+// OneDrive every look is a few requests.
+const lookEvery = (dir: string | null) => (dir && isOneDrive(dir) ? (onAndroid ? 60_000 : 20_000) : 10_000);
 
 /** The names of the other devices' change files, to see whether something new came. */
 async function othersFiles(db: Db, dir: string): Promise<string> {
@@ -311,7 +380,7 @@ export function startAutoSync(db: Db, dbPath: string, onImported: () => void): (
   };
   // The first look comes before the first run, so what arrives during that run is noticed.
   void look().then(() => { if (!ended) tick(); });
-  const lookTimer = setInterval(() => void look(), LOOK_EVERY_MS);
+  const lookTimer = setInterval(() => void look(), lookEvery(syncFolder(dbPath)));
   const timer = setInterval(tick, 5 * 60 * 1000);
 
   const onFocus = () => {

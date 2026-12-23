@@ -1,0 +1,110 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { migrate } from "@money/db";
+import { NodeDb } from "../../../packages/db/src/node.ts";
+
+/** The Rust side: a folder on disk and a OneDrive for each account, as maps from path to content. */
+const fake = vi.hoisted(() => {
+  const storage = new Map<string, string>();
+  Object.assign(globalThis, {
+    isTauri: true,
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => void storage.set(k, v),
+      removeItem: (k: string) => void storage.delete(k),
+    },
+  });
+  return { disk: new Map<string, string>(), clouds: new Map<string, Map<string, string>>(), account: null as string | null, next: "", picked: 0, snapshot: "" };
+});
+
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.0.0" }));
+vi.mock("@tauri-apps/api/core", () => ({
+  isTauri: () => true,
+  invoke: async (command: string, a: Record<string, string> = {}) => {
+    switch (command) {
+      case "sync_device_name": return "Test";
+      case "sync_temp_path": return fake.snapshot;
+      case "onedrive_account": return fake.account;
+      case "onedrive_sign_in": return (fake.account = fake.next);
+      case "onedrive_sign_out": return void (fake.account = null);
+    }
+    const [, where, what] = /^(sync|onedrive)_(list|read_text|write_text|remove|put_file)$/.exec(command) ?? [];
+    if (!where) return null;
+    if (where === "onedrive" && !fake.account) throw "Nisi prijavljen u OneDrive.";
+    const files = where === "sync" ? fake.disk : fake.clouds.get(fake.account!) ?? new Map<string, string>();
+    switch (what) {
+      case "list": return [...new Set([...files.keys()].filter((k) => k.startsWith(`${a.rel}/`)).map((k) => k.slice(a.rel.length + 1).split("/")[0]))];
+      case "read_text": return files.get(a.rel) ?? null;
+      case "write_text": return void files.set(a.rel, a.text);
+      case "remove": return void files.delete(a.rel);
+      default: return void files.set(a.rel, "file");
+    }
+  },
+}));
+
+const { connectOneDriveDirectly, databaseFromOneDrive, needsSignIn, ONEDRIVE, setSyncFolder, syncFolder, syncNow } = await import("../src/sync.ts");
+
+const root = mkdtempSync(join(tmpdir(), "money-onedrive-"));
+const opened: NodeDb[] = [];
+afterAll(() => {
+  for (const db of opened) db.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const DIR = "C:\\Users\\Ana\\OneDrive\\Apps\\Money Assistant";
+let path = "";
+let db: NodeDb;
+beforeEach(async () => {
+  fake.disk.clear();
+  fake.clouds.clear();
+  fake.account = null;
+  fake.next = "ana@example.com";
+  fake.snapshot = join(root, "snapshot.db");
+  path = join(root, `${opened.length}.db`);
+  db = new NodeDb(path);
+  opened.push(db);
+  await migrate(db);
+  await db.execute("INSERT INTO account (id, name, type, currency) VALUES ('A','Tekući','bank','EUR')");
+  setSyncFolder(path, DIR);
+});
+
+describe("OneDrive directly", () => {
+  it("takes over from the OneDrive program and goes on where it stopped", async () => {
+    expect((await syncNow(db, path))!.error).toBeNull();
+    const cloud = new Map(fake.disk);
+    fake.clouds.set("ana@example.com", cloud);
+    expect(await connectOneDriveDirectly(db, path, DIR)).toBe("ana@example.com");
+    expect(syncFolder(path)).toBe(ONEDRIVE);
+
+    const before = new Set(cloud.keys());
+    const onDisk = fake.disk.size;
+    await db.execute("INSERT INTO account (id, name, type, currency) VALUES ('B','Gotovina','cash','EUR')");
+    const run = await syncNow(db, path);
+    expect(run).toMatchObject({ error: null, exported: 1, behind: false });
+    expect([...cloud.keys()].filter((k) => !before.has(k))).toHaveLength(1);
+    expect(fake.disk.size).toBe(onDisk);
+  });
+
+  it("keeps the folder on disk when the account is another one", async () => {
+    await expect(connectOneDriveDirectly(db, path, DIR)).rejects.toThrow("nema ove baze");
+    expect(syncFolder(path)).toBe(DIR);
+    expect(fake.account).toBeNull();
+  });
+
+  it("waits until the OneDrive program has sent everything", async () => {
+    await syncNow(db, path);
+    fake.clouds.set("ana@example.com", new Map(fake.disk));
+    await db.execute("INSERT INTO account (id, name, type, currency) VALUES ('B','Gotovina','cash','EUR')");
+    await expect(connectOneDriveDirectly(db, path, DIR)).rejects.toThrow("još šalje datoteke");
+    expect(syncFolder(path)).toBe(DIR);
+  });
+
+  it("knows when to sign in again, and says when there is nothing to download", async () => {
+    setSyncFolder(path, ONEDRIVE);
+    expect(needsSignIn(await syncNow(db, path))).toBe(true);
+    fake.account = "ana@example.com";
+    await expect(databaseFromOneDrive()).rejects.toThrow("još nema snimke");
+  });
+});

@@ -15,7 +15,7 @@ import { FileViewerHost } from "./components/FileViewer.tsx";
 import { AskPassword, PasswordForm } from "./components/PasswordDialogs.tsx";
 import { convertBills } from "./files.ts";
 import { backupIfChanged, loadSettings, rememberDb } from "./settings.ts";
-import { joinOneDrive, onSyncStatus, startAutoSync, syncFolder, syncNow } from "./sync.ts";
+import { cancelOneDriveSignIn, databaseFromOneDrive, oneDriveSignIn, onSyncStatus, startAutoSync, syncFolder, syncNow } from "./sync.ts";
 import { starterCategories } from "./starter.ts";
 import { scanOnStartup } from "./bills/scan.ts";
 import { Bills } from "./views/Bills.tsx";
@@ -344,7 +344,7 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
   const [askingCloud, setAskingCloud] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [joining, setJoining] = useState(false);
+  const [joining, setJoining] = useState<"sign-in" | "download" | null>(null);
   const recent = loadSettings().recentDbs.filter((p) => p !== dbPath);
   const choose = async (create: boolean) => {
     setPickError(null);
@@ -356,19 +356,23 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
       setPickError(tError(e));
     }
   };
-  // Android: the database from the computer, through the sync folder in OneDrive.
+  // The database from another device, through OneDrive.
   const joinCloud = async () => {
     setPickError(null);
-    setJoining(true);
+    setJoining("sign-in");
     try {
-      onOpen(await joinOneDrive());
+      await oneDriveSignIn();
+      setJoining("download");
+      const path = await databaseFromOneDrive();
+      if (path) onOpen(path);
     } catch (e) {
       if ((e as { code?: string }).code === "password-needed") setAskingCloud(true);
       else setPickError(tError(e));
     } finally {
-      setJoining(false);
+      setJoining(null);
     }
   };
+  const joinLabel = joining === "download" ? t("Preuzimam…") : joining && !onAndroid ? t("Dovrši prijavu u pregledniku…") : null;
   if (dbPath && !error && !onUnlock) {
     return <div className="welcome"><p className="muted">{t("Otvaram {path}…", { path: dbPath })}</p></div>;
   }
@@ -392,9 +396,9 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
           </>
         ) : onAndroid ? (
           <div className="welcome-options">
-            <button className="welcome-option" disabled={joining} onClick={() => void joinCloud()}>
+            <button className="welcome-option" disabled={!!joining} onClick={() => void joinCloud()}>
               <Icon name="database" size={22} />
-              <span><b>{joining ? t("Preuzimam…") : t("Baza s računala preko OneDrivea")}</b><span className="muted">{t("Prijava u Microsoft, zatim kopija baze iz mape Apps/Money Assistant; dalje se promjene sinkroniziraju")}</span></span>
+              <span><b>{joinLabel ?? t("Baza s računala preko OneDrivea")}</b><span className="muted">{t("Prijava u Microsoft, zatim kopija baze iz mape Apps/Money Assistant; dalje se promjene sinkroniziraju")}</span></span>
             </button>
             <button className="welcome-option" onClick={() => void choose(true)}>
               <Icon name="plus" size={22} />
@@ -411,6 +415,11 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
               <Icon name="plus" size={22} />
               <span><b>{t("Nova prazna baza")}</b><span className="muted">{t("Počinje s osnovnim kategorijama; račune dodaješ sam")}</span></span>
             </button>
+            <button className="welcome-option" disabled={!!joining} onClick={() => void joinCloud()}>
+              <Icon name="database" size={22} />
+              <span><b>{joinLabel ?? t("Baza s drugog uređaja preko OneDrivea")}</b><span className="muted">{t("Prijava u Microsoft, zatim kopija baze; dalje se promjene sinkroniziraju")}</span></span>
+            </button>
+            {joining === "sign-in" && <button className="link" onClick={() => void cancelOneDriveSignIn()}>{t("Odustani od prijave")}</button>}
             <button className="welcome-option" onClick={() => setImporting(true)}>
               <Icon name="archive" size={22} />
               <span><b>{t("Uvoz iz Microsoft Money (.mny)")}</b><span className="muted">{t("Prenosi račune, transakcije, ponavljajuće stavke, budžet i investicije u novu bazu")}</span></span>
@@ -429,7 +438,10 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
         {askingCloud && (
           <AskPassword title={t("Lozinka baze")} onClose={() => setAskingCloud(false)} confirmLabel={t("Preuzmi bazu")} busyLabel={t("Preuzimam…")}
             message={t("Baza u ovoj mapi zaštićena je lozinkom. Upiši lozinku postavljenu na drugom uređaju.")}
-            onSubmit={async (p) => onOpen(await joinOneDrive(p))} />
+            onSubmit={async (p) => {
+              const path = await databaseFromOneDrive(p);
+              if (path) onOpen(path);
+            }} />
         )}
         <div className="welcome-lang">
           {LANGUAGES.map((l) => (

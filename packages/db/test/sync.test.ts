@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
 import {
-  adoptSnapshot, connectReplica, deleteTransaction, enterAutoEntries, exportChanges, getSyncMeta, getSyncStatus,
+  adoptSnapshot, connectReplica, deleteTransaction, enterAutoEntries, exportChanges, folderState, getSyncMeta, getSyncStatus,
   getTransaction, importChanges, listSnapshots, migrate, recurringInstanceId, saveRecurring, saveTransaction,
   SyncError, writeSnapshot, type SyncStore, type TransactionInput,
 } from "../src/index.ts";
@@ -125,6 +125,23 @@ describe("sync", () => {
     await deleteTransaction(db, id);
     expect((await db.select<{ deleted: number }>("SELECT deleted FROM sync_row WHERE tbl = 'txn'"))[0].deleted).toBe(1);
     expect((await getSyncStatus(db)).pending).toBe(5);
+  });
+
+  it("tells what a folder holds before joining it", async () => {
+    const store = setup();
+    const fresh = open(temp("fresh.db"));
+    await migrate(fresh);
+    expect(await folderState(fresh, store)).toBe("empty");
+    const a = await firstDevice(store);
+    expect(await folderState(a, store)).toBe("same");
+    expect(await folderState(fresh, store)).toBe("other");
+    expect(await folderState(await firstDevice(setup()), store)).toBe("other");
+    // Turned off and on again in a folder that was emptied meanwhile.
+    expect(await folderState(a, setup())).toBe("empty");
+    // A protected folder does not say whose it is: the password decides when connecting.
+    await store.writeText("group.json", JSON.stringify({ group: "encrypted", format: 2, key: "k", salt: "s", created: "" }));
+    expect(await folderState(a, store)).toBe("same");
+    expect(await folderState(fresh, store)).toBe("other");
   });
 
   it("brings a new transaction with its split lines to the other device", async () => {
