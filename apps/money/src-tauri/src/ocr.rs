@@ -5,21 +5,41 @@
 //! Other systems get no text for now (the barcode is still read in the web view).
 
 use crate::bills::bill_file;
+use crate::files::{FileKeys, TempCopy};
 
 /// The lines of text in a saved bill photo (bills/…), top to bottom, joined with "\n"; None
-/// when this system has no OCR.
+/// when this system has no OCR. A sealed photo is read from a copy deleted right after.
 #[tauri::command]
-pub async fn bill_ocr(app: tauri::AppHandle, db_path: String, path: String) -> Result<Option<String>, String> {
+pub async fn bill_ocr(
+    app: tauri::AppHandle, instances: tauri::State<'_, tauri_plugin_sql::DbInstances>, db_path: String, path: String,
+) -> Result<Option<String>, String> {
     let file = bill_file(&db_path, &path)?;
     if !file.is_file() {
         return Err("Datoteka računa ne postoji.".into());
     }
+    let sealed = if crate::vault::is_encrypted(&db_path)? {
+        let dir = {
+            use tauri::Manager;
+            app.path().app_cache_dir().map_err(|e| e.to_string())?
+        };
+        let bytes = FileKeys::of(&instances, &db_path).await?.read(&file)?;
+        Some(TempCopy::new(&dir, &file.file_name().unwrap_or_default().to_string_lossy(), &bytes)?)
+    } else {
+        None
+    };
+    let file = sealed.as_ref().map_or(file, |c| c.0.clone());
     #[cfg(target_os = "android")]
-    return tauri::async_runtime::spawn_blocking(move || mlkit::recognize(&app, &file)).await.map_err(|e| e.to_string())?;
+    return tauri::async_runtime::spawn_blocking(move || {
+        let _sealed = sealed;
+        mlkit::recognize(&app, &file)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     #[cfg(not(target_os = "android"))]
-    let _ = app;
-    #[cfg(not(target_os = "android"))]
-    tauri::async_runtime::spawn_blocking(move || recognize(&file))
+    tauri::async_runtime::spawn_blocking(move || {
+        let _sealed = sealed;
+        recognize(&file)
+    })
         .await
         .map_err(|e| e.to_string())?
 }

@@ -2,7 +2,8 @@ import type { Db, Statement } from "./driver.ts";
 import { convertInvestmentAccounts, PORTFOLIO_SCHEMA } from "./portfolio.ts";
 import { BILLS_SCHEMA } from "./bills.ts";
 import { INSTANCE_SCHEMA } from "./instances.ts";
-import { syncSchema } from "./sync.ts";
+import { FILES_SCHEMA } from "./files.ts";
+import { syncFolderSchema, syncSchema, syncTriggers } from "./sync.ts";
 
 /**
  * A migration is SQL (statements separated by ";\n") or a function that reads the database and
@@ -174,6 +175,8 @@ export const MIGRATIONS: readonly Migration[] = [
   async () => INSTANCE_SCHEMA.map((sql) => ({ sql })),
   // v5: sync between devices: bookkeeping tables and change triggers (packages/db/src/sync.ts).
   async () => syncSchema().map((sql) => ({ sql })),
+  // v6: password protection of the sync folder, and bill files on every device (packages/db/src/files.ts).
+  async (db) => [...await syncFolderSchema(db), ...FILES_SCHEMA, ...syncTriggers(6)].map((sql) => ({ sql })),
 ];
 
 /**

@@ -4,10 +4,11 @@
 //! Only Google's token host and the Gmail API can be reached from here; the sign-in page opens
 //! in the system browser. The refresh token (with the OAuth client) is kept in the operating
 //! system's credential store (Windows Credential Manager) and never reaches the web view or the
-//! database. PDFs are saved in `bills/` next to the database (src/bills.rs). Desktop only: the
+//! database. PDFs are saved in `bills/` next to the database (src/files.rs). Desktop only: the
 //! loopback sign-in and the credential store have no Android counterpart (docs/07-android.md).
 
 use crate::bills::{db_folder, safe_file_name, year_of, ScannedPdf, BILLS_DIR};
+use crate::files::FileKeys;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -390,7 +391,9 @@ pub struct ScanResult {
 /// since 1970), skipping the message ids in `skip`, and saves their PDFs in bills/ next to
 /// `db_path`. One query per label: Gmail combines several labelIds with AND.
 #[tauri::command]
-pub async fn gmail_scan(labels: Vec<String>, after: i64, db_path: String, skip: Vec<String>) -> Result<ScanResult, String> {
+pub async fn gmail_scan(
+    instances: tauri::State<'_, tauri_plugin_sql::DbInstances>, labels: Vec<String>, after: i64, db_path: String, skip: Vec<String>,
+) -> Result<ScanResult, String> {
     let root = db_folder(&db_path)?;
     let wanted: Vec<String> = labels.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     if wanted.is_empty() {
@@ -456,7 +459,7 @@ pub async fn gmail_scan(labels: Vec<String>, after: i64, db_path: String, skip: 
             let rel = format!("{BILLS_DIR}/{}/{id}-{i}-{}", year_of(received_ms), safe_file_name(&file_name, "pdf"));
             let full = root.join(&rel);
             let bytes = if full.is_file() {
-                std::fs::read(&full).map_err(|e| e.to_string())?
+                FileKeys::of(&instances, &db_path).await?.read(&full)?
             } else {
                 let data = match part["body"]["attachmentId"].as_str() {
                     Some(att) => api_get(&api_url(&format!("/messages/{id}/attachments/{att}"), &[])?).await?["data"]
@@ -466,10 +469,8 @@ pub async fn gmail_scan(labels: Vec<String>, after: i64, db_path: String, skip: 
                     None => part["body"]["data"].as_str().unwrap_or("").to_string(),
                 };
                 let bytes = URL_SAFE_NO_PAD.decode(data.trim_end_matches('=')).map_err(|e| e.to_string())?;
-                if let Some(dir) = full.parent() {
-                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-                }
-                std::fs::write(&full, &bytes).map_err(|e| e.to_string())?;
+                // The keys are read for each file: the password may change during a long scan.
+                FileKeys::of(&instances, &db_path).await?.write(&full, bytes.clone())?;
                 bytes
             };
             pdfs.push(ScannedPdf {

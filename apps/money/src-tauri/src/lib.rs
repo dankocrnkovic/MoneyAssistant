@@ -6,6 +6,9 @@ mod apk_update;
 mod backup;
 mod batch;
 mod bills;
+// Password protection of the database, sync and bills (docs/09-zastita-lozinkom.md).
+mod crypt;
+mod files;
 // Desktop only (docs/07-android.md): Gmail sign-in (loopback redirect, OS credential store),
 // the .mny import (Java + mdbtools) and opening pages in the system browser.
 #[cfg(desktop)]
@@ -22,6 +25,7 @@ mod prefs;
 mod quotes;
 mod secrets;
 mod sync;
+mod vault;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -37,6 +41,9 @@ pub fn run() {
     let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(ocr::mlkit::init()).plugin(secrets::init());
     builder
         .invoke_handler(tauri::generate_handler![
+            vault::db_open, vault::db_unlock, vault::db_check_password, vault::db_protect, vault::db_unprotect,
+            vault::db_snapshot, vault::db_from_snapshot, vault::sync_unlock, vault::new_password,
+            files::bills_convert, files::files_state, files::file_accept, files::receipt_save, files::receipts_prune,
             batch::db_batch, quotes::http_get, backup::prune_backups,
             #[cfg(desktop)]
             mny::mny_export,
@@ -104,6 +111,12 @@ pub fn run() {
             #[cfg(target_os = "android")]
             onedrive::onedrive_sign_out,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            // Readable copies of sealed bills opened in another program: also those a crash left.
+            if matches!(event, tauri::RunEvent::Ready | tauri::RunEvent::Exit) {
+                files::clear_views();
+            }
+        });
 }

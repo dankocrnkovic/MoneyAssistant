@@ -5,14 +5,17 @@ import {
   type AccountSummary, type Db, type RecurringDraft,
 } from "@money/db";
 import { Amount, formatDate } from "./format.tsx";
-import { androidDbPath, openDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri, onAndroid } from "./db.ts";
+import { androidDbPath, DbLockedError, openDb, unlockDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri, onAndroid } from "./db.ts";
 import { Settings } from "./views/Settings.tsx";
 import { AccountDialog } from "./components/AccountDialog.tsx";
 import { DeleteAccountDialog } from "./components/DeleteAccountDialog.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { MnyImport } from "./components/MnyImport.tsx";
+import { FileViewerHost } from "./components/FileViewer.tsx";
+import { AskPassword, PasswordForm } from "./components/PasswordDialogs.tsx";
+import { convertBills } from "./files.ts";
 import { backupDatabase, loadSettings, rememberDb } from "./settings.ts";
-import { joinOneDrive, startAutoSync, syncFolder, syncNow } from "./sync.ts";
+import { joinOneDrive, onSyncStatus, startAutoSync, syncFolder, syncNow } from "./sync.ts";
 import { starterCategories } from "./starter.ts";
 import { scanOnStartup } from "./bills/scan.ts";
 import { Bills } from "./views/Bills.tsx";
@@ -73,6 +76,10 @@ export default function App() {
   const [dbPath, setDbPath] = useState<string | null>(storedDbPath);
   const [db, setDb] = useState<Db | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The database is encrypted and this device does not have its key. */
+  const [locked, setLocked] = useState(false);
+  /** Opens the same path again after it was unlocked. */
+  const [attempt, setAttempt] = useState(0);
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [view, setViewState] = useState<View>({ kind: "home" });
   const [version, setVersion] = useState(0);
@@ -105,6 +112,7 @@ export default function App() {
     if (!dbPath) return;
     let alive = true;
     setError(null);
+    setLocked(false);
     // Opening should take a moment; if it does not finish, say so instead of waiting forever.
     const timeout = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error(t("Otvaranje baze traje predugo. Zatvori i ponovno pokreni aplikaciju."))), 30000));
@@ -132,11 +140,13 @@ export default function App() {
         setAccounts(accs);
         // Like opening Money: today's prices for the portfolio (does not block the start).
         refreshPricesOnce(dbPath, d, () => setVersion((v) => v + 1));
-        // New bills in the Gmail labels (desktop only, when Gmail is connected).
-        scanBillsOnce(dbPath, d, (found, linked) => {
-          setVersion((v) => v + 1);
-          if (found) setBillsFound({ found, linked });
-        });
+        // Bill files in the form the database's password (or none) needs, if that was interrupted.
+        // Then new bills in the Gmail labels (desktop only, when Gmail is connected).
+        void (inTauri ? convertBills(dbPath).catch((e) => console.warn("Bill files not converted", e)) : Promise.resolve()).then(() =>
+          scanBillsOnce(dbPath, d, (found, linked) => {
+            setVersion((v) => v + 1);
+            if (found) setBillsFound({ found, linked });
+          }));
         const first: View = lastView?.path === dbPath ? lastView.view : { kind: "home" };
         setViewState(first);
         startViews(first);
@@ -145,11 +155,15 @@ export default function App() {
           void checkForUpdateOnce().then((u) => alive && u && setNewVersion(u.version));
         }
       })
-      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => {
+        if (!alive) return;
+        if (e instanceof DbLockedError) setLocked(true);
+        else setError(e instanceof Error ? e.message : String(e));
+      });
     return () => {
       alive = false;
     };
-  }, [dbPath]);
+  }, [dbPath, attempt]);
 
   // Backup on close (Settings): a copy of the database before the window goes away.
   useEffect(() => {
@@ -188,6 +202,11 @@ export default function App() {
     return startAutoSync(db, dbPath, onChanged);
   }, [db, dbPath, onChanged, syncKey]);
 
+  // Sync that waits for a password would otherwise stop without a word.
+  const [passwordAsked, setPasswordAsked] = useState(false);
+  useEffect(() => onSyncStatus((r) => setPasswordAsked(r?.code === "password-needed" || r?.code === "password-removed")), []);
+  const [passwordToastClosed, setPasswordToastClosed] = useState(false);
+
   const switchDb = useCallback((path: string) => {
     storeDbPath(path);
     lastView = null;
@@ -197,7 +216,13 @@ export default function App() {
   }, []);
 
   if (!dbPath || error || !db) {
-    return <Welcome dbPath={dbPath} error={error} onOpen={switchDb} />;
+    return (
+      <Welcome dbPath={dbPath} error={error} onOpen={switchDb}
+        onUnlock={locked && dbPath ? async (password) => {
+          await unlockDb(dbPath, password);
+          setAttempt((n) => n + 1);
+        } : null} />
+    );
   }
 
   const account = view.kind === "account" ? accounts.find((a) => a.id === view.id) : undefined;
@@ -255,6 +280,17 @@ export default function App() {
           setView({ kind: "account", id });
         }} />
       )}
+      <FileViewerHost db={db} dbPath={dbPath} onChanged={onChanged} />
+      {passwordAsked && !passwordToastClosed && view.kind !== "settings" && (
+        <div className="toast" role="status">
+          <div className="toast-head">
+            <b>{t("Sinkronizacija je zaustavljena")}</b>
+            <button className="link" onClick={() => setPasswordToastClosed(true)}>{t("Zatvori")}</button>
+          </div>
+          <span className="muted">{t("Lozinka je promijenjena na drugom uređaju.")}</span>
+          <button className="link" onClick={() => setView({ kind: "settings" })}>{t("Nastavi u Postavkama")}</button>
+        </div>
+      )}
       {newVersion && !billsFound && autoEntered.length === 0 && (
         <div className="toast" role="status">
           <div className="toast-head">
@@ -300,7 +336,12 @@ export default function App() {
  * Start screen when no database is open (first start, or the remembered file cannot be opened):
  * open an existing database, create a new one, or (later) import a Microsoft Money file.
  */
-function Welcome({ dbPath, error, onOpen }: { dbPath: string | null; error: string | null; onOpen: (path: string) => void }) {
+function Welcome({ dbPath, error, onOpen, onUnlock }: {
+  dbPath: string | null; error: string | null; onOpen: (path: string) => void;
+  /** The database needs its password: tries it, and throws when it is wrong. */
+  onUnlock: ((password: string) => Promise<void>) | null;
+}) {
+  const [askingCloud, setAskingCloud] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -322,19 +363,26 @@ function Welcome({ dbPath, error, onOpen }: { dbPath: string | null; error: stri
     try {
       onOpen(await joinOneDrive());
     } catch (e) {
-      setPickError(tError(e));
+      if ((e as { code?: string }).code === "password-needed") setAskingCloud(true);
+      else setPickError(tError(e));
     } finally {
       setJoining(false);
     }
   };
-  if (dbPath && !error) {
+  if (dbPath && !error && !onUnlock) {
     return <div className="welcome"><p className="muted">{t("Otvaram {path}…", { path: dbPath })}</p></div>;
   }
   return (
     <div className="welcome">
       <div className="welcome-card">
         <h1>Money Assistant</h1>
-        {error
+        {onUnlock && (
+          <>
+            <p>{t("Baza {path} zaštićena je lozinkom. Upiši je jednom; na ovom uređaju se dalje otvara sama.", { path: dbPath ?? "" })}</p>
+            <PasswordForm onSubmit={onUnlock} confirmLabel={t("Otvori bazu")} busyLabel={t("Otvaram…")} />
+          </>
+        )}
+        {onUnlock ? <p className="muted">{t("Ili odaberi drugu bazu:")}</p> : error
           ? <p className="error">{t("Baza {path} ne može se otvoriti: {error}", { path: dbPath ?? "", error: tError(error) })}</p>
           : <p className="muted">{t("Dobro došli! Za početak odaberi gdje su tvoji podaci.")}</p>}
         {inTauri && importing ? (
@@ -378,6 +426,11 @@ function Welcome({ dbPath, error, onOpen }: { dbPath: string | null; error: stri
           </div>
         )}
         {pickError && <p className="error">{pickError}</p>}
+        {askingCloud && (
+          <AskPassword title={t("Lozinka baze")} onClose={() => setAskingCloud(false)} confirmLabel={t("Preuzmi bazu")} busyLabel={t("Preuzimam…")}
+            message={t("Baza u ovoj mapi zaštićena je lozinkom. Upiši lozinku postavljenu na drugom uređaju.")}
+            onSubmit={async (p) => onOpen(await joinOneDrive(p))} />
+        )}
         <div className="welcome-lang">
           {LANGUAGES.map((l) => (
             <button key={l.id} className={"link" + (getLang() === l.id ? " current" : "")} onClick={() => setLang(l.id)}>{l.label}</button>

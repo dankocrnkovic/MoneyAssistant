@@ -51,18 +51,20 @@ pub fn sync_list(dir: String, rel: String) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// With `key` (a key's id, src/vault.rs) the file is unsealed; None also when it was sealed with
+/// another key.
 #[tauri::command]
-pub fn sync_read_text(dir: String, rel: String) -> Result<Option<String>, String> {
-    match fs::read_to_string(resolve(&dir, &rel)?) {
-        Ok(text) => Ok(Some(text)),
+pub fn sync_read_text(app: tauri::AppHandle, dir: String, rel: String, key: Option<String>) -> Result<Option<String>, String> {
+    match fs::read(resolve(&dir, &rel)?) {
+        Ok(bytes) => crate::vault::unseal_text(&app, &rel, bytes, key.as_deref()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.to_string()),
     }
 }
 
 #[tauri::command]
-pub fn sync_write_text(dir: String, rel: String, text: String) -> Result<(), String> {
-    write_atomic(&resolve(&dir, &rel)?, text.as_bytes())
+pub fn sync_write_text(app: tauri::AppHandle, dir: String, rel: String, text: String, key: Option<String>) -> Result<(), String> {
+    write_atomic(&resolve(&dir, &rel)?, &crate::vault::seal_text(&app, &rel, text, key.as_deref())?)
 }
 
 #[tauri::command]
@@ -74,14 +76,15 @@ pub fn sync_remove(dir: String, rel: String) -> Result<(), String> {
     }
 }
 
-/// Moves a local file (a snapshot just made with VACUUM INTO) into the folder.
+/// Copies a local file into the folder. Without `keep` it is a temporary one (a snapshot) and is
+/// deleted, also when copying fails.
 #[tauri::command]
-pub fn sync_put_file(dir: String, rel: String, local: String) -> Result<(), String> {
-    let target = resolve(&dir, &rel)?;
-    let bytes = fs::read(&local).map_err(|e| e.to_string())?;
-    write_atomic(&target, &bytes)?;
-    let _ = fs::remove_file(&local);
-    Ok(())
+pub fn sync_put_file(dir: String, rel: String, local: String, keep: bool) -> Result<(), String> {
+    let result = resolve(&dir, &rel).and_then(|target| write_atomic(&target, &fs::read(&local).map_err(|e| e.to_string())?));
+    if !keep {
+        let _ = fs::remove_file(&local);
+    }
+    result
 }
 
 /// Copies a file from the folder to a local path (a new database made from a snapshot).

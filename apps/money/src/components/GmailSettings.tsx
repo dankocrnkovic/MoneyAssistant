@@ -195,7 +195,8 @@ export function GmailSettings({ db, dbPath }: { db?: Db; dbPath?: string } = {})
             {gmail?.map((g) => <option key={g} value={g} />)}
           </datalist>
           <p className="muted small-note">
-            {t("Aplikacija samo čita mailove s ovim oznakama i njihove PDF račune; ništa ne šalje i ne mijenja u Gmailu. Upute za Google projekt i oznake su u README.md, odjeljak „Računi iz Gmaila”.")}
+            {t("Aplikacija samo čita mailove s ovim oznakama i njihove PDF račune; ništa ne šalje i ne mijenja u Gmailu. Upute za Google projekt i oznake su u README.md, odjeljak „Računi iz Gmaila”.")}{" "}
+            {t("Ako je uključena sinkronizacija, PDF-ovi računa kopiraju se i u tvoju mapu za sinkronizaciju.")}
           </p>
         </>
       )}

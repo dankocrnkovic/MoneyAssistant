@@ -132,6 +132,11 @@ export function billOcr(dbPath: string, path: string): Promise<string | null> {
   return invoke<string | null>("bill_ocr", { dbPath, path });
 }
 
+/** Saves the reduced photo of an expense's receipt (JPEG, base64) in bills/. */
+export function saveReceiptPhoto(dbPath: string, data: string): Promise<ScannedPdf> {
+  return invoke<ScannedPdf>("receipt_save", { dbPath, data });
+}
+
 /** Opens a saved bill file (PDF or photo) in the system's viewer for it. */
 export function openBillPdf(dbPath: string, path: string): Promise<void> {
   return invoke<void>("bill_open", { dbPath, path });

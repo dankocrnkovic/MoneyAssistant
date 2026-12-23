@@ -1,6 +1,6 @@
 # Terms of use
 
-**Money Assistant** · Effective 20 December 2026
+**Money Assistant** · Effective 23 December 2026
 
 > **In short:** Money Assistant is free, open-source software provided as is. You are responsible for your data, your backups and your financial decisions.
 
@@ -21,7 +21,7 @@ The software is provided "as is", without warranty of any kind. To the extent pe
 
 - **Backups.** Your data lives in a file on your computer. Keep backups; the app can make them for you when it closes.
 - **Payments.** Before paying a bill, check the amount, the IBAN and the reference in your banking app. The app helps you read bills, but your bank is where a payment is made and confirmed.
-- **Security.** Keep your computer and database file safe. The database is not encrypted by the app.
+- **Security.** Keep your computer and database file safe. The database is encrypted only if you set a password in Settings; if you lose that password, nobody can recover the data for you.
 
 ## Not financial advice
 
