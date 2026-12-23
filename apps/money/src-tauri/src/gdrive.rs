@@ -557,6 +557,8 @@ mod account {
 pub use account::init;
 #[cfg(desktop)]
 use crate::google as account;
+#[cfg(target_os = "ios")]
+use crate::no_account as account;
 
 // ---------- commands ----------
 

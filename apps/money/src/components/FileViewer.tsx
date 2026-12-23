@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteAttachment, listAttachments, type Attachment, type Db } from "@money/db";
-import { inTauri, onAndroid } from "../db.ts";
+import { inTauri, onMobile } from "../db.ts";
 import { ensureFile } from "../files.ts";
 import { billPdf, isBillImage, openBillPdf } from "../gmail.ts";
 import { storeFor, syncFolder } from "../sync.ts";
@@ -65,7 +65,7 @@ function FileViewer({ db, dbPath, path, onClose, onChanged }: {
       <div className="modal-actions">
         {attachment && <button className="btn danger-outline" onClick={() => setRemoving(true)}>{t("Ukloni fotografiju")}</button>}
         <span className="spacer" />
-        {inTauri && !onAndroid && bytes && (
+        {inTauri && !onMobile && bytes && (
           <button className="btn" onClick={() => void openBillPdf(dbPath, path).catch(fail)}>{t("Otvori u drugom programu")}</button>
         )}
         <button className="btn primary" onClick={onClose}>{t("Zatvori")}</button>

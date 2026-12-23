@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { inTauri, onAndroid } from "./db.ts";
+import { inTauri, onAndroid, onIos } from "./db.ts";
 
 /**
  * App updates from GitHub Releases (Tauri updater): the app reads latest.json of the newest
@@ -30,6 +30,8 @@ export async function appVersion(): Promise<string | null> {
 /** The newer version on GitHub, or null when this one is the newest. Throws when offline. */
 export async function checkForUpdate(): Promise<AvailableUpdate | null> {
   if (!inTauri) return null;
+  // Apple does not let an app update itself: a new version comes the way this one did.
+  if (onIos) return null;
   if (onAndroid) return checkForApkUpdate();
   const { check } = await import("@tauri-apps/plugin-updater");
   const update = await check({ timeout: 30000 });
