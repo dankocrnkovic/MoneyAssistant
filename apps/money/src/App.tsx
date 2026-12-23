@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { todayIso } from "@money/core";
 import {
   countBillsToHandle, enterAutoEntries, listAccounts, listCategoryTree, migrate, portfolioValue, seedNewDatabase, startBillsSeen,
@@ -16,7 +16,9 @@ import { FileViewerHost } from "./components/FileViewer.tsx";
 import { AskPassword, PasswordForm } from "./components/PasswordDialogs.tsx";
 import { convertBills } from "./files.ts";
 import { backupIfChanged, loadSettings, rememberDb } from "./settings.ts";
-import { cancelOneDriveSignIn, databaseFromOneDrive, oneDriveSignIn, onSyncStatus, startAutoSync, syncFolder, syncNow } from "./sync.ts";
+import {
+  availableClouds, cancelCloudSignIn, CLOUDS, cloudSignIn, databaseFromCloud, onSyncStatus, startAutoSync, syncFolder, syncNow, type Cloud,
+} from "./sync.ts";
 import { starterCategories } from "./starter.ts";
 import { scanOnStartup } from "./bills/scan.ts";
 import { Bills } from "./views/Bills.tsx";
@@ -360,10 +362,14 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
   /** The database needs its password: tries it, and throws when it is wrong. */
   onUnlock: ((password: string) => Promise<void>) | null;
 }) {
-  const [askingCloud, setAskingCloud] = useState(false);
+  const [askingCloud, setAskingCloud] = useState<Cloud | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [joining, setJoining] = useState<"sign-in" | "download" | null>(null);
+  const [joining, setJoining] = useState<{ cloud: Cloud; step: "sign-in" | "download" } | null>(null);
+  const [clouds, setClouds] = useState<Cloud[]>([]);
+  useEffect(() => {
+    if (inTauri) void availableClouds().then(setClouds);
+  }, []);
   const recent = loadSettings().recentDbs.filter((p) => p !== dbPath);
   const choose = async (create: boolean) => {
     setPickError(null);
@@ -375,23 +381,41 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
       setPickError(tError(e));
     }
   };
-  // The database from another device, through OneDrive.
-  const joinCloud = async () => {
+  // The database from another device, through a cloud.
+  const joinCloud = async (cloud: Cloud) => {
     setPickError(null);
-    setJoining("sign-in");
+    setJoining({ cloud, step: "sign-in" });
     try {
-      await oneDriveSignIn();
-      setJoining("download");
-      const path = await databaseFromOneDrive();
+      await cloudSignIn(cloud);
+      setJoining({ cloud, step: "download" });
+      const path = await databaseFromCloud(cloud);
       if (path) onOpen(path);
     } catch (e) {
-      if ((e as { code?: string }).code === "password-needed") setAskingCloud(true);
+      if ((e as { code?: string }).code === "password-needed") setAskingCloud(cloud);
       else setPickError(tError(e));
     } finally {
       setJoining(null);
     }
   };
-  const joinLabel = joining === "download" ? t("Preuzimam…") : joining && !onAndroid ? t("Dovrši prijavu u pregledniku…") : null;
+  const cloudOptions = clouds.map((c) => {
+    const { name, provider } = CLOUDS[c];
+    const step = joining?.cloud === c ? joining.step : null;
+    return (
+      <Fragment key={c}>
+        <button className="welcome-option" disabled={!!joining} onClick={() => void joinCloud(c)}>
+          <Icon name="database" size={22} />
+          <span>
+            <b>
+              {step === "download" ? t("Preuzimam…") : step && !onAndroid ? t("Dovrši prijavu u pregledniku…")
+                : onAndroid ? t("Baza s računala preko {cloud}a", { cloud: name }) : t("Baza s drugog uređaja preko {cloud}a", { cloud: name })}
+            </b>
+            <span className="muted">{t("Prijava u {provider}, zatim kopija baze; dalje se promjene sinkroniziraju", { provider })}</span>
+          </span>
+        </button>
+        {step === "sign-in" && !onAndroid && <button className="link" onClick={() => void cancelCloudSignIn(c)}>{t("Odustani od prijave")}</button>}
+      </Fragment>
+    );
+  });
   if (dbPath && !error && !onUnlock) {
     return <div className="welcome"><p className="muted">{t("Otvaram {path}…", { path: dbPath })}</p></div>;
   }
@@ -415,10 +439,7 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
           </>
         ) : onAndroid ? (
           <div className="welcome-options">
-            <button className="welcome-option" disabled={!!joining} onClick={() => void joinCloud()}>
-              <Icon name="database" size={22} />
-              <span><b>{joinLabel ?? t("Baza s računala preko OneDrivea")}</b><span className="muted">{t("Prijava u Microsoft, zatim kopija baze iz mape Apps/Money Assistant; dalje se promjene sinkroniziraju")}</span></span>
-            </button>
+            {cloudOptions}
             <button className="welcome-option" onClick={() => void choose(true)}>
               <Icon name="plus" size={22} />
               <span><b>{t("Nova baza na ovom uređaju")}</b><span className="muted">{t("U mapi aplikacije, s osnovnim kategorijama, bez veze s računalom")}</span></span>
@@ -434,11 +455,7 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
               <Icon name="plus" size={22} />
               <span><b>{t("Nova prazna baza")}</b><span className="muted">{t("Počinje s osnovnim kategorijama; račune dodaješ sam")}</span></span>
             </button>
-            <button className="welcome-option" disabled={!!joining} onClick={() => void joinCloud()}>
-              <Icon name="database" size={22} />
-              <span><b>{joinLabel ?? t("Baza s drugog uređaja preko OneDrivea")}</b><span className="muted">{t("Prijava u Microsoft, zatim kopija baze; dalje se promjene sinkroniziraju")}</span></span>
-            </button>
-            {joining === "sign-in" && <button className="link" onClick={() => void cancelOneDriveSignIn()}>{t("Odustani od prijave")}</button>}
+            {cloudOptions}
             <button className="welcome-option" onClick={() => setImporting(true)}>
               <Icon name="archive" size={22} />
               <span><b>{t("Uvoz iz Microsoft Money (.mny)")}</b><span className="muted">{t("Prenosi račune, transakcije, ponavljajuće stavke, budžet i investicije u novu bazu")}</span></span>
@@ -455,10 +472,10 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
         )}
         {pickError && <p className="error">{pickError}</p>}
         {askingCloud && (
-          <AskPassword title={t("Lozinka baze")} onClose={() => setAskingCloud(false)} confirmLabel={t("Preuzmi bazu")} busyLabel={t("Preuzimam…")}
+          <AskPassword title={t("Lozinka baze")} onClose={() => setAskingCloud(null)} confirmLabel={t("Preuzmi bazu")} busyLabel={t("Preuzimam…")}
             message={t("Baza u ovoj mapi zaštićena je lozinkom. Upiši lozinku postavljenu na drugom uređaju.")}
             onSubmit={async (p) => {
-              const path = await databaseFromOneDrive(p);
+              const path = await databaseFromCloud(askingCloud, p);
               if (path) onOpen(path);
             }} />
         )}

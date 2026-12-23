@@ -22,8 +22,9 @@ keystore.properties
 *.keystore
 tools/mny-export/dist/
 
-# Google OAuth client for Gmail: built into the app by src-tauri/build.rs, never commit
+# Google OAuth clients for Gmail and Google Drive: built into the app by src-tauri/build.rs, never commit
 apps/money/src-tauri/google-client.json
+apps/money/src-tauri/google-drive-client.json
 client_secret_*.json
 apps/money/src-tauri/tauri.sign.conf.json
 apps/money/src-tauri/gen/android/.kotlin/

@@ -111,6 +111,8 @@ for (const [hr, en] of Object.entries(EN)) {
   });
   patterns.push({ re: new RegExp(`^${source}$`), names, en });
 }
+// The most text first: "{file}: {error}" also fits "OneDrive nije dostupan: {error}".
+patterns.sort((a, b) => b.re.source.length - 5 * b.names.length - (a.re.source.length - 5 * a.names.length));
 
 /**
  * Translates a text produced elsewhere (labels and messages from the database layer, which are

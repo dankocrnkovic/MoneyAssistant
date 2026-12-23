@@ -11,14 +11,27 @@ import { unlockFolder } from "./protection.ts";
 /**
  * Sync of the open database through a folder in the user's cloud. The logic is in @money/db
  * (sync.ts); here: which folder, when, and the status.
- * Every device reaches OneDrive directly, through Microsoft Graph (src-tauri/src/onedrive.rs),
- * saved as the folder ONEDRIVE. A computer can use a folder on disk instead, which another program
- * syncs; Apps/Money Assistant in the OneDrive program's folder is the same folder as ONEDRIVE.
+ * Every device reaches the cloud directly: OneDrive (src-tauri/src/onedrive.rs) or Google Drive
+ * (gdrive.rs), saved as the folder in CLOUDS. A computer can use a folder on disk instead, which
+ * another program syncs. Apps/Money Assistant in the OneDrive program's folder is the same folder
+ * as the one reached directly; with Google Drive the two cannot be mixed.
  */
+export type Cloud = "onedrive" | "gdrive";
 
-/** The sync "folder" reached directly: Apps/Money Assistant in the user's OneDrive. */
-export const ONEDRIVE = "onedrive:Apps/Money Assistant";
-export const isOneDrive = (dir: string) => dir.startsWith("onedrive:");
+/** The clouds, with the name of the account's provider and what is saved as the sync folder. */
+export const CLOUDS: Record<Cloud, { name: string; provider: string; dir: string }> = {
+  onedrive: { name: "OneDrive", provider: "Microsoft", dir: "onedrive:Apps/Money Assistant" },
+  gdrive: { name: "Google Drive", provider: "Google", dir: "gdrive:Money Assistant" },
+};
+
+/** The cloud a sync folder is in, or null for a folder on disk. */
+export const cloudOf = (dir: string | null): Cloud | null =>
+  (Object.keys(CLOUDS) as Cloud[]).find((c) => dir?.startsWith(`${c}:`)) ?? null;
+
+/** The clouds this build can sign in to (Google Drive needs the app's own client). */
+export async function availableClouds(): Promise<Cloud[]> {
+  return (await invoke<boolean>("gdrive_available").catch(() => false)) ? ["onedrive", "gdrive"] : ["onedrive"];
+}
 
 const CONFIG_KEY = "money.sync";
 const DEVICE_KEY = "money.deviceId";
@@ -80,62 +93,70 @@ export function folderStore(dir: string): FileStore {
   };
 }
 
-/** The folder in OneDrive through Graph, with the signed-in account. */
-export function oneDriveStore(): FileStore {
+/** The folder in a cloud, with the signed-in account. */
+export function cloudStore(cloud: Cloud): FileStore {
   return {
-    list: (rel) => invoke<string[]>("onedrive_list", { rel }),
-    readText: (rel, key) => invoke<string | null>("onedrive_read_text", { rel, key }),
-    writeText: (rel, text, key) => invoke<void>("onedrive_write_text", { rel, text, key }),
-    remove: (rel) => invoke<void>("onedrive_remove", { rel }),
-    putFile: (rel, local) => invoke<void>("onedrive_put_file", { rel, local, keep: false }),
-    sendFile: (rel, local) => invoke<void>("onedrive_put_file", { rel, local, keep: true }),
-    getFile: (rel, local) => invoke<void>("onedrive_get_file", { rel, local }),
+    list: (rel) => invoke<string[]>(`${cloud}_list`, { rel }),
+    readText: (rel, key) => invoke<string | null>(`${cloud}_read_text`, { rel, key }),
+    writeText: (rel, text, key) => invoke<void>(`${cloud}_write_text`, { rel, text, key }),
+    remove: (rel) => invoke<void>(`${cloud}_remove`, { rel }),
+    putFile: (rel, local) => invoke<void>(`${cloud}_put_file`, { rel, local, keep: false }),
+    sendFile: (rel, local) => invoke<void>(`${cloud}_put_file`, { rel, local, keep: true }),
+    getFile: (rel, local) => invoke<void>(`${cloud}_get_file`, { rel, local }),
   };
 }
 
-export const storeFor = (dir: string): FileStore => (isOneDrive(dir) ? oneDriveStore() : folderStore(dir));
+export function storeFor(dir: string): FileStore {
+  const cloud = cloudOf(dir);
+  return cloud ? cloudStore(cloud) : folderStore(dir);
+}
 
-/** The Microsoft account this device is signed in with (e-mail), or null. */
-export const oneDriveAccount = () => invoke<string | null>("onedrive_account");
+/** The account this device is signed in with (e-mail), or null. */
+export const cloudAccount = (cloud: Cloud) => invoke<string | null>(`${cloud}_account`);
 /**
- * Microsoft's sign-in page (on a computer in the browser); returns the account. `expected`: the
+ * The provider's sign-in page (on a computer in the browser); returns the account. `expected`: the
  * account signed in before, when another one would mean another folder.
  */
-export const oneDriveSignIn = (expected?: string) => invoke<string>("onedrive_sign_in", { expected: expected ?? null });
+export const cloudSignIn = (cloud: Cloud, expected?: string) => invoke<string>(`${cloud}_sign_in`, { expected: expected ?? null });
 /** Stops waiting for the browser: the user closed the page. */
-export const cancelOneDriveSignIn = () => invoke<void>("onedrive_cancel_sign_in");
-export const oneDriveSignOut = () => invoke<void>("onedrive_sign_out");
+export const cancelCloudSignIn = (cloud: Cloud) => invoke<void>(`${cloud}_cancel_sign_in`);
+export const cloudSignOut = (cloud: Cloud) => invoke<void>(`${cloud}_sign_out`);
 
-/** What the folder in OneDrive holds: nothing yet, this database, or another one. */
-export const oneDriveState = (db: Db) => folderState(db, oneDriveStore());
+/** What the folder in the cloud holds: nothing yet, this database, or another one. */
+export const cloudFolderState = (db: Db, cloud: Cloud) => folderState(db, cloudStore(cloud));
 
-/** The run failed because the device must sign in to OneDrive again. */
-export const needsSignIn = (run: SyncRun | null): boolean =>
-  run?.error === "Prijava u OneDrive je istekla. Ponovno se prijavi u Postavkama." || run?.error === "Nisi prijavljen u OneDrive.";
+const SIGN_IN_ERRORS = [
+  "Prijava u OneDrive je istekla. Ponovno se prijavi u Postavkama.", "Nisi prijavljen u OneDrive.",
+  "Prijava u Google Drive je istekla. Ponovno se prijavi u Postavkama.", "Nisi prijavljen u Google Drive.",
+  "Aplikacija nema dopuštenje za Google Drive. Ponovno se prijavi i dopusti pristup.",
+];
+/** The run failed because the device must sign in to the cloud again. */
+export const needsSignIn = (run: SyncRun | null): boolean => !!run?.error && SIGN_IN_ERRORS.includes(run.error);
 
 /** Signs in again with the same account. */
-export async function renewOneDriveSignIn(account: string | null): Promise<string> {
+export async function renewCloudSignIn(cloud: Cloud, account: string | null): Promise<string> {
   // MSAL gives back the account it has, also when its sign-in expired.
-  if (onAndroid) await oneDriveSignOut();
-  return oneDriveSignIn(account ?? undefined);
+  if (onAndroid && cloud === "onedrive") await cloudSignOut(cloud);
+  return cloudSignIn(cloud, account ?? undefined);
 }
 
 /**
- * Makes a new database from the newest snapshot in OneDrive, after signing in, and returns its
+ * Makes a new database from the newest snapshot in the cloud, after signing in, and returns its
  * path, ready to open; null when the user did not pick a place for it (a computer asks, the phone
  * has its own folder). Like databaseFromSnapshot, asks for the password of a protected folder.
  */
-export async function databaseFromOneDrive(password?: string): Promise<string | null> {
-  const store = oneDriveStore();
+export async function databaseFromCloud(cloud: Cloud, password?: string): Promise<string | null> {
+  const store = cloudStore(cloud);
+  const { dir } = CLOUDS[cloud];
   // Everything that can fail comes before the user picks a place.
   if (!(await store.list("snapshots")).length) throw noSnapshot();
   if (await folderProtection(store)) {
     if (!password) throw passwordNeeded();
-    await unlockFolder(ONEDRIVE, password);
+    await unlockFolder(dir, password);
   }
   const stamp = new Date().toISOString().slice(0, 19).replace(/-|:/g, "").replace("T", "-");
   const target = onAndroid ? await androidDbPath(`money-${stamp}.db`) : await pickNewDbFile();
-  return target && databaseFromSnapshot(ONEDRIVE, target, password);
+  return target && databaseFromSnapshot(dir, target, password);
 }
 
 /**
@@ -146,19 +167,19 @@ export async function databaseFromOneDrive(password?: string): Promise<string | 
 export async function connectOneDriveDirectly(db: Db, dbPath: string, dir: string): Promise<string> {
   const run = await syncNow(db, dbPath);
   if (run?.error) throw new Error(run.error);
-  const before = await oneDriveAccount();
-  const account = await oneDriveSignIn(before ?? undefined);
+  const before = await cloudAccount("onedrive");
+  const account = await cloudSignIn("onedrive", before ?? undefined);
   try {
     const own = `replicas/${(await getSyncMeta(db)).replicaId}`;
-    const there = new Set(await oneDriveStore().list(own));
+    const there = new Set(await cloudStore("onedrive").list(own));
     if (!there.size) throw new Error("U OneDriveu ovog računa nema ove baze. Prijavi se računom koji koristi program OneDrive.");
     const onDisk = (await folderStore(dir).list(own)).filter((f) => !f.endsWith(".tmp"));
     if (onDisk.some((f) => !there.has(f))) throw new Error("Program OneDrive još šalje datoteke. Pokušaj ponovno za koju minutu.");
   } catch (e) {
-    if (!before) await oneDriveSignOut().catch(() => undefined);
+    if (!before) await cloudSignOut("onedrive").catch(() => undefined);
     throw e;
   }
-  setSyncFolder(dbPath, ONEDRIVE);
+  setSyncFolder(dbPath, CLOUDS.onedrive.dir);
   return account;
 }
 
@@ -314,8 +335,8 @@ export async function databaseFromSnapshot(dir: string, target: string, password
 // Changes made in the app are sent a little after the last one, so that a few in a row go together.
 const WRITE_DELAY_MS = 5_000;
 // How often the open app looks for new files from the others. A folder on disk costs nothing; in
-// OneDrive every look is a few requests.
-const lookEvery = (dir: string | null) => (dir && isOneDrive(dir) ? (onAndroid ? 60_000 : 20_000) : 10_000);
+// a cloud every look is one or a few requests.
+const lookEvery = (dir: string | null) => (cloudOf(dir) ? (onAndroid ? 60_000 : 20_000) : 10_000);
 
 /** The names of the other devices' change files, to see whether something new came. */
 async function othersFiles(db: Db, dir: string): Promise<string> {

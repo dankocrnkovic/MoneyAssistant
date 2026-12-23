@@ -20,6 +20,9 @@
 # - GOOGLE_CLIENT_JSON (optional): the contents of google-client.json (the Desktop OAuth
 #   client). With it the apps have the Gmail client built in; without it, users enter their
 #   own Client ID and secret in Settings.
+# - GOOGLE_DRIVE_CLIENT_JSON (optional): the contents of google-drive-client.json, the Desktop
+#   client for sync through Google Drive. Without it the Windows and macOS apps do not offer it.
+#   The Android app needs no file, only an Android client for its signing key.
 #
 # Assets: MoneyAssistant_<version>_x64-setup.exe (Windows install and update),
 # MoneyAssistant_<version>_aarch64.dmg (first install on a Mac),
@@ -118,6 +121,18 @@ jobs:
             'Gmail client: none (secret GOOGLE_CLIENT_JSON not set)'
           }
 
+      - name: Google Drive client
+        shell: pwsh
+        env:
+          GOOGLE_DRIVE_CLIENT_JSON: ${{ secrets.GOOGLE_DRIVE_CLIENT_JSON }}
+        run: |
+          if ($env:GOOGLE_DRIVE_CLIENT_JSON) {
+            [IO.File]::WriteAllText("$PWD/apps/money/src-tauri/google-drive-client.json", $env:GOOGLE_DRIVE_CLIENT_JSON)
+            'Google Drive client: built in'
+          } else {
+            'Google Drive client: none (secret GOOGLE_DRIVE_CLIENT_JSON not set)'
+          }
+
       - name: Build installers
         shell: pwsh
         env:
@@ -193,6 +208,17 @@ jobs:
             echo 'Gmail client: built in'
           else
             echo 'Gmail client: none (secret GOOGLE_CLIENT_JSON not set)'
+          fi
+
+      - name: Google Drive client
+        env:
+          GOOGLE_DRIVE_CLIENT_JSON: ${{ secrets.GOOGLE_DRIVE_CLIENT_JSON }}
+        run: |
+          if [ -n "$GOOGLE_DRIVE_CLIENT_JSON" ]; then
+            printf '%s' "$GOOGLE_DRIVE_CLIENT_JSON" > apps/money/src-tauri/google-drive-client.json
+            echo 'Google Drive client: built in'
+          else
+            echo 'Google Drive client: none (secret GOOGLE_DRIVE_CLIENT_JSON not set)'
           fi
 
       # Ad-hoc signed (tauri.macos.conf.json); the update key has no

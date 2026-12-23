@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "@money/db";
 import { NodeDb } from "../../../packages/db/src/node.ts";
 
-/** The Rust side: a folder on disk and a OneDrive for each account, as maps from path to content. */
+/** The Rust side: a folder on disk, a OneDrive for each account and one Google Drive, as maps from path to content. */
 const fake = vi.hoisted(() => {
   const storage = new Map<string, string>();
   Object.assign(globalThis, {
@@ -16,7 +16,7 @@ const fake = vi.hoisted(() => {
       removeItem: (k: string) => void storage.delete(k),
     },
   });
-  return { disk: new Map<string, string>(), clouds: new Map<string, Map<string, string>>(), account: null as string | null, next: "", picked: 0, snapshot: "" };
+  return { disk: new Map<string, string>(), drive: new Map<string, string>(), driveError: "", driveBuiltIn: true, clouds: new Map<string, Map<string, string>>(), account: null as string | null, next: "", picked: 0, snapshot: "" };
 });
 
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.0.0" }));
@@ -26,14 +26,16 @@ vi.mock("@tauri-apps/api/core", () => ({
     switch (command) {
       case "sync_device_name": return "Test";
       case "sync_temp_path": return fake.snapshot;
+      case "gdrive_available": return fake.driveBuiltIn;
       case "onedrive_account": return fake.account;
       case "onedrive_sign_in": return (fake.account = fake.next);
       case "onedrive_sign_out": return void (fake.account = null);
     }
-    const [, where, what] = /^(sync|onedrive)_(list|read_text|write_text|remove|put_file)$/.exec(command) ?? [];
+    const [, where, what] = /^(sync|onedrive|gdrive)_(list|read_text|write_text|remove|put_file)$/.exec(command) ?? [];
     if (!where) return null;
     if (where === "onedrive" && !fake.account) throw "Nisi prijavljen u OneDrive.";
-    const files = where === "sync" ? fake.disk : fake.clouds.get(fake.account!) ?? new Map<string, string>();
+    if (where === "gdrive" && fake.driveError) throw fake.driveError;
+    const files = where === "sync" ? fake.disk : where === "gdrive" ? fake.drive : fake.clouds.get(fake.account!) ?? new Map<string, string>();
     switch (what) {
       case "list": return [...new Set([...files.keys()].filter((k) => k.startsWith(`${a.rel}/`)).map((k) => k.slice(a.rel.length + 1).split("/")[0]))];
       case "read_text": return files.get(a.rel) ?? null;
@@ -44,7 +46,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-const { connectOneDriveDirectly, databaseFromOneDrive, needsSignIn, ONEDRIVE, setSyncFolder, syncFolder, syncNow } = await import("../src/sync.ts");
+const { availableClouds, cloudFolderState, cloudOf, CLOUDS, connectOneDriveDirectly, databaseFromCloud, needsSignIn, setSyncFolder, syncFolder, syncNow } = await import("../src/sync.ts");
 
 const root = mkdtempSync(join(tmpdir(), "money-onedrive-"));
 const opened: NodeDb[] = [];
@@ -58,6 +60,8 @@ let path = "";
 let db: NodeDb;
 beforeEach(async () => {
   fake.disk.clear();
+  fake.drive.clear();
+  fake.driveError = "";
   fake.clouds.clear();
   fake.account = null;
   fake.next = "ana@example.com";
@@ -76,7 +80,7 @@ describe("OneDrive directly", () => {
     const cloud = new Map(fake.disk);
     fake.clouds.set("ana@example.com", cloud);
     expect(await connectOneDriveDirectly(db, path, DIR)).toBe("ana@example.com");
-    expect(syncFolder(path)).toBe(ONEDRIVE);
+    expect(syncFolder(path)).toBe(CLOUDS.onedrive.dir);
 
     const before = new Set(cloud.keys());
     const onDisk = fake.disk.size;
@@ -102,9 +106,42 @@ describe("OneDrive directly", () => {
   });
 
   it("knows when to sign in again, and says when there is nothing to download", async () => {
-    setSyncFolder(path, ONEDRIVE);
+    setSyncFolder(path, CLOUDS.onedrive.dir);
     expect(needsSignIn(await syncNow(db, path))).toBe(true);
     fake.account = "ana@example.com";
-    await expect(databaseFromOneDrive()).rejects.toThrow("još nema snimke");
+    await expect(databaseFromCloud("onedrive")).rejects.toThrow("još nema snimke");
+  });
+});
+
+describe("Google Drive", () => {
+  it("syncs through its own folder", async () => {
+    expect(await cloudFolderState(db, "gdrive")).toBe("empty");
+    setSyncFolder(path, CLOUDS.gdrive.dir);
+    expect(cloudOf(syncFolder(path))).toBe("gdrive");
+    expect((await syncNow(db, path))!.error).toBeNull();
+    await db.execute("INSERT INTO account (id, name, type, currency) VALUES ('B','Gotovina','cash','EUR')");
+    expect(await syncNow(db, path)).toMatchObject({ error: null, exported: 1 });
+    expect(fake.drive.has("group.json")).toBe(true);
+    expect(fake.disk.size).toBe(0);
+    expect(await cloudFolderState(db, "gdrive")).toBe("same");
+    await expect(databaseFromCloud("gdrive")).rejects.toMatchObject({ message: expect.any(String) });
+  });
+
+  it("is offered only when the app has a client for it", async () => {
+    expect(await availableClouds()).toEqual(["onedrive", "gdrive"]);
+    fake.driveBuiltIn = false;
+    expect(await availableClouds()).toEqual(["onedrive"]);
+    fake.driveBuiltIn = true;
+  });
+
+  it("knows the errors of the native side that a sign-in solves", async () => {
+    setSyncFolder(path, CLOUDS.gdrive.dir);
+    const rust = ["google", "gdrive"].map((f) => readFileSync(new URL(`../src-tauri/src/${f}.rs`, import.meta.url), "utf8")).join("");
+    for (const error of rust.match(/"(Prijava u Google Drive je istekla|Nisi prijavljen u Google|Aplikacija nema dopuštenje)[^"]*"/g)!) {
+      fake.driveError = JSON.parse(error);
+      expect(needsSignIn(await syncNow(db, path)), error).toBe(true);
+    }
+    fake.driveError = "Google Drive nije dostupan: x";
+    expect(needsSignIn(await syncNow(db, path))).toBe(false);
   });
 });

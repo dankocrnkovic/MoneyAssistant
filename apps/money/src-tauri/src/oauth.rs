@@ -1,6 +1,6 @@
 //! Sign-in in the system browser for the desktop app (OAuth 2.0 for installed apps, RFC 8252):
 //! PKCE, and a page on this computer that the browser returns to with the authorization code.
-//! Used for Gmail (gmail.rs) and OneDrive (microsoft.rs).
+//! Used for Gmail (gmail.rs), OneDrive (microsoft.rs) and Google Drive (google.rs).
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;

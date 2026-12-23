@@ -26,13 +26,7 @@ export const sync: Record<string, string> = {
     "The folder has no snapshot of the database yet. Turn on sync first on the computer that has the database.",
   "U ovoj mapi sinkronizira se druga baza.": "This folder is used to sync another database.",
   "Baza nema podatke za sinkronizaciju.": "The database has no sync data.",
-  "OneDrive: Apps/Money Assistant": "OneDrive: Apps/Money Assistant",
   "Još nijedan.": "None yet.",
-  "OneDrive": "OneDrive",
-  "Odjavi se iz OneDrivea": "Sign out of OneDrive",
-  "Nova baza iz OneDrivea": "New database from OneDrive",
-  "Nisi prijavljen.": "Not signed in.",
-  "Prijavi se u OneDrive": "Sign in to OneDrive",
   "Prijava u OneDrive je istekla. Ponovno se prijavi u Postavkama.": "The OneDrive sign-in has expired. Sign in again in Settings.",
   "Prijava je prekinuta.": "Sign-in was cancelled.",
   "Prijava u Microsoft nije uspjela: {error}": "Microsoft sign-in failed: {error}",
@@ -49,25 +43,45 @@ export const sync: Record<string, string> = {
   "Ova se mapa može sinkronizirati i izravno, uz prijavu u Microsoft. Tada program OneDrive na ovom računalu više nije potreban, a promjene ne čekaju na njega.":
     "This folder can also sync directly, after you sign in to Microsoft. The OneDrive program is then no longer needed on this computer, and changes do not wait for it.",
   "Poveži izravno s OneDriveom": "Connect directly to OneDrive",
-  "Provjeravam što je u OneDriveu…": "Checking what is in OneDrive…",
-  "U ovom OneDriveu još nema baze. Uključi sinkronizaciju prvo na računalu, istim računom.":
-    "This OneDrive has no database yet. Turn on sync on the computer first, with the same account.",
-  "U ovom OneDriveu još nema baze. Uključi sinkronizaciju da se pošalje ova.": "This OneDrive has no database yet. Turn on sync to send this one.",
-  "Ova je baza već u OneDriveu.": "This database is already in OneDrive.",
-  "U OneDriveu je baza s drugog uređaja. Preuzmi je kao novu bazu; ova ostaje kakva jest.":
-    "OneDrive has a database from another device. Download it as a new database; this one stays as it is.",
   "Uključi sinkronizaciju": "Turn on sync",
   "Napredno: bez prijave, kroz mapu na disku": "Advanced: without signing in, through a folder on disk",
-  "Za mapu koju sinkronizira neki drugi program (Dropbox, Google Drive, NAS). Mobitel takvu mapu ne može koristiti. Bazu ne drži u toj mapi.":
-    "For a folder that another program syncs (Dropbox, Google Drive, a NAS). The phone cannot use such a folder. Do not keep the database in it.",
   "Svaki uređaj ima svoju bazu, a kroz ovu mapu putuju samo promjene. Bazu ne drži u njoj.":
     "Each device has its own database, and only changes travel through this folder. Do not keep the database in it.",
-  "Svaki uređaj ima svoju bazu, a kroz mapu Apps/Money Assistant u tvom OneDriveu putuju samo promjene. Na svakom se uređaju prijavi istim Microsoftovim računom. Podaci idu samo u tvoj OneDrive.":
-    "Each device has its own database, and only changes travel through the folder Apps/Money Assistant in your OneDrive. Sign in with the same Microsoft account on every device. Data goes only to your OneDrive.",
   "U OneDriveu ovog računa nema ove baze. Prijavi se računom koji koristi program OneDrive.":
     "This account's OneDrive does not have this database. Sign in with the account that the OneDrive program uses.",
   "Program OneDrive još šalje datoteke. Pokušaj ponovno za koju minutu.": "The OneDrive program is still sending files. Try again in a few minutes.",
   "Prijavi se računom koji ova baza već koristi: {account}": "Sign in with the account this database already uses: {account}",
   "Microsoft je odbio prijavu ({code}).": "Microsoft refused the sign-in ({code}).",
   "Nema slobodnog porta za prijavu.": "There is no free port for the sign-in.",
+  // The clouds: {cloud} is OneDrive or Google Drive
+  "Prijavi se u {cloud}": "Sign in to {cloud}",
+  "Odjavi se": "Sign out",
+  "Koristi se samo jedan oblak. Za ovaj se prvo odjavi iz {cloud}a.": "Only one cloud is used at a time. For this one, first sign out of {cloud}.",
+  "Nova baza iz {cloud}a": "New database from {cloud}",
+  "Provjeravam što je na računu…": "Checking what the account has…",
+  "Ova je baza već na ovom računu.": "This database is already in this account.",
+  "Na ovom je računu baza s drugog uređaja. Preuzmi je kao novu bazu; ova ostaje kakva jest.":
+    "This account has a database from another device. Download it as a new database; this one stays as it is.",
+  "Na ovom računu još nema baze. Uključi sinkronizaciju prvo na računalu, istim računom.":
+    "This account has no database yet. Turn on sync on the computer first, with the same account.",
+  "Na ovom računu još nema baze. Uključi sinkronizaciju da se pošalje ova.": "This account has no database yet. Turn on sync to send this one.",
+  "Na ovom računu još nema baze. Ova se već sinkronizirala na drugom mjestu: ako je uključiš ovdje, na ostalim uređajima treba preuzeti novu bazu odavde.":
+    "This account has no database yet. This one already synced somewhere else: if you turn it on here, the other devices must download a new database from here.",
+  "Za mapu koju sinkronizira neki drugi program (npr. Dropbox ili NAS). Mobitel takvu mapu ne može koristiti. Bazu ne drži u toj mapi.":
+    "For a folder that another program syncs (such as Dropbox or a NAS). The phone cannot use such a folder. Do not keep the database in it.",
+  "Svaki uređaj ima svoju bazu, a kroz tvoj oblak putuju samo promjene. Na svim uređajima koristi isti oblak i isti račun. Podaci ne idu nikamo drugdje.":
+    "Each device has its own database, and only changes travel through your cloud. Use the same cloud and the same account on all devices. Data goes nowhere else.",
+  "Ovu mapu aplikacija koristi izravno. Umjesto mape na disku odaberi prijavu u Google Drive.":
+    "The app uses this folder directly. Choose to sign in to Google Drive instead of the folder on disk.",
+  "Prijava u Google Drive je istekla. Ponovno se prijavi u Postavkama.": "The Google Drive sign-in has expired. Sign in again in Settings.",
+  "Nisi prijavljen u Google Drive.": "You are not signed in to Google Drive.",
+  "Prijava u Google nije uspjela: {error}": "Google sign-in failed: {error}",
+  "Google Drive nije dostupan: {error}": "Google Drive is not reachable: {error}",
+  "Aplikacija nema dopuštenje za Google Drive. Ponovno se prijavi i dopusti pristup.":
+    "The app is not allowed to use Google Drive. Sign in again and allow access.",
+  "Na Google Driveu nema dovoljno mjesta.": "There is not enough space in Google Drive.",
+  "Datoteka na Google Driveu ne postoji.": "The file does not exist in Google Drive.",
+  "Google Drive: slanje nije uspjelo.": "Google Drive: the upload failed.",
+  "Ova verzija aplikacije nema prijavu u Google Drive.": "This build of the app cannot sign in to Google Drive.",
+  "Ovaj uređaj nema usluge Google Play ili ih treba ažurirati.": "This device has no Google Play services, or they need an update.",
 };

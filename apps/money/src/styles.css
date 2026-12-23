@@ -706,6 +706,7 @@ button.home-list-row:hover { background: var(--row-hover); }
 .welcome p { overflow-wrap: anywhere; }
 .sync-password { margin: 8px 0; padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); }
 .sync-password p { margin: 0 0 8px; }
+.cloud-start { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .sync-advanced { margin: 10px 0 4px; }
 .sync-advanced summary { cursor: pointer; color: var(--muted); }
 

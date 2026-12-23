@@ -213,8 +213,8 @@ export async function getSyncStatus(db: Db): Promise<SyncStatus> {
 // The shared folder
 
 /**
- * The shared folder: OneDrive reached directly, or on a computer also a plain folder on disk that
- * another program syncs. Paths use "/" and are relative to the folder.
+ * The shared folder: OneDrive or Google Drive reached directly, or on a computer also a plain
+ * folder on disk that another program syncs. Paths use "/" and are relative to the folder.
  */
 export interface SyncStore {
   /** Names of the files and folders in `dir` ("" for the top); empty when it does not exist. */
@@ -241,6 +241,12 @@ export interface SyncProtection { syncKey: string; syncSalt: string }
 interface GroupInfo { group: string; created: string; format?: number; key?: string; salt?: string }
 const SEALED_GROUP = "encrypted";
 const FORMAT = 2;
+/**
+ * The group in the readable group.json that lies in the app's folder in Google Drive, for whoever
+ * opens that folder on disk (src-tauri/src/gdrive.rs). The app reaches it only directly, where it
+ * would never see files written on disk. Versions that do not know this take it for another database.
+ */
+const DRIVE_GROUP = "google-drive";
 
 export interface ReplicaInfo {
   replica: string; name: string; schema: number; firstSeq: number; updated: string;
@@ -285,7 +291,7 @@ export class SyncError extends Error {
  * password-needed: the folder is protected with a password this copy does not have (set or changed
  * on another device). password-removed: another device removed the password this copy still has.
  */
-export type SyncErrorCode = "other-group" | "no-snapshot" | "password-needed" | "password-removed";
+export type SyncErrorCode = "other-group" | "no-snapshot" | "password-needed" | "password-removed" | "drive-folder";
 
 const otherGroup = () => new SyncError("other-group", "U ovoj mapi sinkronizira se druga baza.");
 
@@ -358,8 +364,10 @@ async function readGroup(store: SyncStore): Promise<GroupInfo | null> {
   if (text === null) return null;
   try {
     const g = JSON.parse(text) as GroupInfo;
+    if (g.group === DRIVE_GROUP) throw new SyncError("drive-folder", "Ovu mapu aplikacija koristi izravno. Umjesto mape na disku odaberi prijavu u Google Drive.");
     if (typeof g.group === "string" && (g.group !== SEALED_GROUP || (g.format === FORMAT && g.key && g.salt))) return g;
-  } catch {
+  } catch (e) {
+    if (e instanceof SyncError) throw e;
     // Below: a damaged file is not a new folder, where the whole database would be written.
   }
   throw new Error("Datoteka group.json u mapi za sinkronizaciju ne može se pročitati.");
@@ -373,14 +381,17 @@ export async function folderProtection(store: SyncStore): Promise<SyncProtection
 
 /**
  * What a folder holds, before this database syncs with it: nothing yet, this database, or another
- * one. A protected folder does not say which database it holds; one that already synced finds out
- * when it connects (or asks for the password).
+ * one. "same" only when this copy synced there before: when the database was moved to this folder
+ * from elsewhere, the changes in between are missing here, and this copy must start from a
+ * snapshot like a new device. A protected folder does not say which database it holds; that comes
+ * out when connecting.
  */
 export async function folderState(db: Db, store: SyncStore): Promise<"empty" | "same" | "other"> {
   const g = await readGroup(store);
   if (!g) return "empty";
-  const { groupId } = await getSyncMeta(db);
-  return groupId && (g.group === SEALED_GROUP || g.group === groupId) ? "same" : "other";
+  const { groupId, replicaId } = await getSyncMeta(db);
+  if (!groupId || (g.group !== SEALED_GROUP && g.group !== groupId)) return "other";
+  return (await store.list("replicas")).includes(replicaId) ? "same" : "other";
 }
 
 async function realGroup(store: SyncStore, info: GroupInfo): Promise<string> {
