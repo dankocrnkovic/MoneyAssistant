@@ -67,11 +67,14 @@ Gmail is connected on a computer. Its bills reach your phone through sync.
 
 Each device works on its own copy of the database, also offline, and only the changes travel through a folder in your own cloud. There is no server in between.
 
-- **Computers** use a folder on disk that your cloud program syncs: `Apps/Money Assistant` in your personal OneDrive, or another folder, for example in Google Drive. **The Android app** signs in to OneDrive and uses the same `Apps/Money Assistant` folder.
+- **OneDrive.** Sign in to the same personal Microsoft account on every device, computer or phone. The app uses the folder `Apps/Money Assistant` there, so there is nothing to choose, and the OneDrive program is not needed.
+- **Another folder.** Computers can instead use a folder on disk that another program syncs, for example Google Drive, Dropbox or a NAS (*Advanced* in the same place). A phone cannot use such a folder.
 - Saved bills and receipt photos sync too. A computer downloads all of them, a phone only the ones you open.
 - If you change the same item on two devices, the newer change wins, and Settings shows how many were not applied.
 
-To start, choose *Settings → Sync with other devices → Turn on in OneDrive* on the computer that has your data. On a second computer choose *New database from OneDrive…* in the same place, and on a phone *Database from the computer through OneDrive* on the first screen. Keep the database itself outside the sync folder.
+To start, open *Settings → Sync with other devices* on the computer that has your data, choose *Sign in to OneDrive* and then *Turn on sync*. On a second computer choose *Database from another device through OneDrive* on the first screen, or *New database from OneDrive* in Settings. On a phone choose *Database from the computer through OneDrive* on the first screen.
+
+If a computer already syncs `Apps/Money Assistant` through the OneDrive program, it keeps working. *Connect directly to OneDrive* in Settings changes it over; the other devices do not have to change at the same time.
 
 ### Password protection
 
@@ -127,7 +130,7 @@ The Android app has the same screens in a phone layout. Money import, connecting
 ## Privacy
 
 - Your data is stored on your own device, in a SQLite file and a `bills/` folder next to it. It is not uploaded unless you turn on a feature that does so.
-- **Sync** (optional) copies the database and the saved bills to the cloud folder you choose. Without a password, anyone with access to that folder can read them.
+- **Sync** (optional) copies the database and the saved bills to your OneDrive, or to another folder you choose. Without a password, anyone with access to that folder can read them.
 - **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in the system's secure store. Bill PDFs are saved in a `bills/` folder next to your database and, if sync is on, in your sync folder.
 - **Photos of bills and receipts** are read on your device, with the barcode reader in the app and the system's OCR. On Android the OCR is Google's ML Kit, which reads the photo on the phone but sends Google technical data about its use. Bill photos you add, and smaller copies of receipt photos, are saved in the same `bills/` folder.
 - **Password** (optional): encrypts all of this, and the keys stay in the system's secure store. A lost password cannot be recovered.
@@ -220,7 +223,7 @@ pnpm --filter money tauri android build --apk --debug --target aarch64    # a de
 - **Release key.** Android installs an update only if it is signed with the same key as the installed app, so the release keystore must never change. Keep it and its password outside the repository, with a backup. GitHub Actions gets it from secrets (see `.github/workflows/release.yml`); a local release build reads `gen/android/keystore.properties` (`storeFile`, `keyAlias`, `password`; git-ignored).
 - **Debug and release builds** have different signatures. Changing from one to the other means uninstalling the app, which **deletes the database on the phone**.
 - **Test native plugins on a release APK too.** R8 removes classes that ML Kit creates by reflection, unless `proguard-rules.pro` keeps them; a debug APK does not show this.
-- **OneDrive sign-in** uses an app registered in Microsoft Entra for personal accounts, with the delegated permissions `Files.ReadWrite` and `offline_access`. The registration lists the package `hr.money.app` and the signature hash of each signing key. The same hash is in `res/raw/msal_config.json` (debug and release) and `msalSignatureHash` in `app/build.gradle.kts`. A new signing key must be added in all these places.
+- **OneDrive sign-in** uses an app registered in Microsoft Entra for personal accounts, with the delegated permissions `Files.ReadWrite` and `offline_access`. Computers use the same registration, which has `http://localhost` under *Mobile and desktop applications*; its id is also in `src/microsoft.rs`. For Android the registration lists the package `hr.money.app` and the signature hash of each signing key. The same hash is in `res/raw/msal_config.json` (debug and release) and `msalSignatureHash` in `app/build.gradle.kts`. A new signing key must be added in all these places.
 
 ## Development
 

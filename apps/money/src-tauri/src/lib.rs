@@ -17,9 +17,13 @@ mod gmail;
 mod links;
 #[cfg(desktop)]
 mod mny;
+// Sign-in in the system browser: for Gmail, and to Microsoft for OneDrive (MSAL on Android).
+#[cfg(desktop)]
+mod microsoft;
+#[cfg(desktop)]
+mod oauth;
 mod ocr;
-// The sync folder in OneDrive through Microsoft Graph (Android; the desktop uses the folder on disk).
-#[cfg(any(target_os = "android", test))]
+// The sync folder in OneDrive through Microsoft Graph.
 mod onedrive;
 mod prefs;
 mod quotes;
@@ -86,30 +90,21 @@ pub fn run() {
             sync::sync_temp_path,
             sync::sync_device_name,
             sync::sync_default_folder,
-            sync::sync_make_folder,
             #[cfg(target_os = "android")]
             apk_update::apk_update_check,
             #[cfg(target_os = "android")]
             apk_update::apk_update_install,
             #[cfg(target_os = "android")]
             ocr::receipt_ocr_data,
-            #[cfg(target_os = "android")]
             onedrive::onedrive_list,
-            #[cfg(target_os = "android")]
             onedrive::onedrive_read_text,
-            #[cfg(target_os = "android")]
             onedrive::onedrive_write_text,
-            #[cfg(target_os = "android")]
             onedrive::onedrive_remove,
-            #[cfg(target_os = "android")]
             onedrive::onedrive_put_file,
-            #[cfg(target_os = "android")]
             onedrive::onedrive_get_file,
-            #[cfg(target_os = "android")]
             onedrive::onedrive_account,
-            #[cfg(target_os = "android")]
             onedrive::onedrive_sign_in,
-            #[cfg(target_os = "android")]
+            onedrive::onedrive_cancel_sign_in,
             onedrive::onedrive_sign_out,
         ])
         .build(tauri::generate_context!())

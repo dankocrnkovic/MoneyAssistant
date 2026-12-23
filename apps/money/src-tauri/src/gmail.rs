@@ -9,14 +9,13 @@
 
 use crate::bills::{db_folder, safe_file_name, year_of, ScannedPdf, BILLS_DIR};
 use crate::files::FileKeys;
+use crate::oauth::{Loopback, Request, Texts};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -28,7 +27,7 @@ const API: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
 const SCOPE: &str = "https://www.googleapis.com/auth/gmail.readonly";
 const KEYRING_SERVICE: &str = "hr.money.app";
 const KEYRING_USER: &str = "gmail";
-const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
+const TEXTS: Texts = Texts { provider: "Google", done: "Gmail je povezan s aplikacijom Money. Možeš zatvoriti ovu karticu." };
 /// Messages per scan; a first scan of a long-used label stops here (`truncated`).
 const MAX_MESSAGES: usize = 200;
 
@@ -171,12 +170,6 @@ fn api_url(path: &str, query: &[(&str, &str)]) -> Result<reqwest::Url, String> {
 
 // ---------- sign-in ----------
 
-fn random_b64(bytes: usize) -> Result<String, String> {
-    let mut buf = vec![0u8; bytes];
-    getrandom::fill(&mut buf).map_err(|e| e.to_string())?;
-    Ok(URL_SAFE_NO_PAD.encode(buf))
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GmailStatus {
@@ -216,20 +209,17 @@ pub async fn gmail_connect(client_id: String, client_secret: String) -> Result<G
     if client_id.is_empty() || client_secret.is_empty() {
         return Err("Upiši Client ID i Client secret.".into());
     }
-    let verifier = random_b64(32)?;
-    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-    let state = random_b64(16)?;
-
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-    let redirect = format!("http://127.0.0.1:{}", listener.local_addr().map_err(|e| e.to_string())?.port());
+    let request = Request::new()?;
+    let back = Loopback::new()?;
+    let redirect = format!("http://127.0.0.1:{}", back.port());
     let auth = reqwest::Url::parse_with_params(AUTH_URL, &[
         ("client_id", client_id.as_str()),
         ("redirect_uri", redirect.as_str()),
         ("response_type", "code"),
         ("scope", SCOPE),
-        ("code_challenge", challenge.as_str()),
+        ("code_challenge", request.challenge.as_str()),
         ("code_challenge_method", "S256"),
-        ("state", state.as_str()),
+        ("state", request.state.as_str()),
         ("access_type", "offline"),
         // Always ask, so Google always returns a refresh token.
         ("prompt", "consent"),
@@ -237,7 +227,8 @@ pub async fn gmail_connect(client_id: String, client_secret: String) -> Result<G
     .map_err(|e| e.to_string())?;
     open::that_detached(auth.as_str()).map_err(|e| format!("Preglednik se ne može otvoriti: {e}"))?;
 
-    let code = tauri::async_runtime::spawn_blocking(move || wait_for_code(listener, &state))
+    let verifier = request.verifier.clone();
+    let code = tauri::async_runtime::spawn_blocking(move || back.wait_for_code(&request.state, &TEXTS, || false))
         .await
         .map_err(|e| e.to_string())??;
 
@@ -259,71 +250,6 @@ pub async fn gmail_connect(client_id: String, client_secret: String) -> Result<G
     stored.email = api_get(&api_url("/profile", &[])?).await?["emailAddress"].as_str().map(str::to_string);
     save(&stored)?;
     Ok(GmailStatus::of(Some(&stored)))
-}
-
-/// Waits for Google's redirect to the loopback port and returns the authorization code.
-fn wait_for_code(listener: TcpListener, state: &str) -> Result<String, String> {
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let deadline = Instant::now() + SIGN_IN_TIMEOUT;
-    loop {
-        match listener.accept() {
-            Ok((mut stream, _)) => {
-                let Some(params) = read_redirect(&mut stream) else {
-                    // Not the redirect (e.g. /favicon.ico): answer and keep waiting.
-                    respond(&mut stream, "404 Not Found", "");
-                    continue;
-                };
-                let get = |k: &str| params.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
-                if let Some(err) = get("error") {
-                    respond(&mut stream, "200 OK", "Prijava je otkazana. Možeš zatvoriti ovu karticu.");
-                    return Err(if err == "access_denied" { "Prijava je otkazana.".into() } else { format!("Google je odbio prijavu ({err}).") });
-                }
-                if get("state").as_deref() != Some(state) {
-                    respond(&mut stream, "400 Bad Request", "Neispravan odgovor prijave.");
-                    return Err("Neispravan odgovor prijave.".into());
-                }
-                let Some(code) = get("code") else {
-                    respond(&mut stream, "400 Bad Request", "Neispravan odgovor prijave.");
-                    return Err("Neispravan odgovor prijave.".into());
-                };
-                respond(&mut stream, "200 OK", "Gmail je povezan s aplikacijom Money. Možeš zatvoriti ovu karticu.");
-                return Ok(code);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                if Instant::now() > deadline {
-                    return Err("Prijava nije dovršena u 5 minuta.".into());
-                }
-                std::thread::sleep(Duration::from_millis(200));
-            }
-            Err(e) => return Err(e.to_string()),
-        }
-    }
-}
-
-/// Query parameters of the request on the loopback port, when it carries code, state or error.
-fn read_redirect(stream: &mut TcpStream) -> Option<Vec<(String, String)>> {
-    stream.set_nonblocking(false).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    let mut buf = [0u8; 8192];
-    let n = stream.read(&mut buf).ok()?;
-    let request = String::from_utf8_lossy(&buf[..n]);
-    let target = request.lines().next()?.split_whitespace().nth(1)?;
-    let url = reqwest::Url::parse(&format!("http://127.0.0.1{target}")).ok()?;
-    let params: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
-    params.iter().any(|(k, _)| k == "code" || k == "error" || k == "state").then_some(params)
-}
-
-fn respond(stream: &mut TcpStream, status: &str, message: &str) {
-    let body = format!(
-        "<!doctype html><html lang=\"hr\"><meta charset=\"utf-8\"><title>Money Assistant</title>\
-         <body style=\"font-family:system-ui,sans-serif;padding:3rem\"><p>{message}</p></body></html>"
-    );
-    let _ = write!(
-        stream,
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    let _ = stream.flush();
 }
 
 /// Whether Gmail is connected (from the credential store; no network).

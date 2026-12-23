@@ -1,5 +1,5 @@
-//! The sync folder on disk: a folder inside OneDrive or Google
-//! Drive that their desktop clients keep in step with the cloud. The sync logic is in
+//! The sync folder on disk, for a computer that does not reach OneDrive directly (onedrive.rs): a
+//! folder that another program keeps in step with a cloud or a server. The sync logic is in
 //! packages/db/src/sync.ts; these commands only list, read and write its files.
 //!
 //! Paths are relative to the folder and checked, so nothing outside it can be touched. Files are
@@ -118,9 +118,9 @@ pub fn sync_temp_path(app: tauri::AppHandle, name: String) -> Result<String, Str
     path.into_os_string().into_string().map_err(|_| "Neispravan put.".into())
 }
 
-/// The usual sync folder on this computer: `Apps/Money Assistant` in the personal OneDrive, the
-/// folder the Android app reaches through Microsoft Graph (onedrive.rs). None when OneDrive is
-/// not set up here; the folder itself is made when sync is turned on.
+/// `Apps/Money Assistant` in the personal OneDrive on this computer's disk: the folder that
+/// onedrive.rs reaches directly. A database that syncs through it can change over. None when the
+/// OneDrive program is not set up here.
 #[tauri::command]
 pub fn sync_default_folder() -> Option<String> {
     let mut roots: Vec<PathBuf> = ["OneDriveConsumer", "OneDrive"]
@@ -135,16 +135,6 @@ pub fn sync_default_folder() -> Option<String> {
         .into_iter()
         .find(|r| r.is_dir())
         .map(|r| r.join("Apps").join("Money Assistant").to_string_lossy().into_owned())
-}
-
-/// Makes the sync folder (sync_default_folder) when it does not exist yet.
-#[tauri::command]
-pub fn sync_make_folder(dir: String) -> Result<(), String> {
-    let path = Path::new(&dir);
-    if !path.is_absolute() {
-        return Err("Mapa za sinkronizaciju mora biti puni put.".into());
-    }
-    fs::create_dir_all(path).map_err(|e| e.to_string())
 }
 
 /// The computer's name, shown to other devices in the sync folder; on Android the phone's model.

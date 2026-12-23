@@ -213,8 +213,8 @@ export async function getSyncStatus(db: Db): Promise<SyncStatus> {
 // The shared folder
 
 /**
- * The shared folder: a plain folder on disk (synced by OneDrive or Google Drive) on the desktop,
- * the cloud API on a phone. Paths use "/" and are relative to the folder.
+ * The shared folder: OneDrive reached directly, or on a computer also a plain folder on disk that
+ * another program syncs. Paths use "/" and are relative to the folder.
  */
 export interface SyncStore {
   /** Names of the files and folders in `dir` ("" for the top); empty when it does not exist. */
@@ -369,6 +369,18 @@ async function readGroup(store: SyncStore): Promise<GroupInfo | null> {
 export async function folderProtection(store: SyncStore): Promise<SyncProtection | null> {
   const g = await readGroup(store);
   return g?.group === SEALED_GROUP ? { syncKey: g.key!, syncSalt: g.salt! } : null;
+}
+
+/**
+ * What a folder holds, before this database syncs with it: nothing yet, this database, or another
+ * one. A protected folder does not say which database it holds; one that already synced finds out
+ * when it connects (or asks for the password).
+ */
+export async function folderState(db: Db, store: SyncStore): Promise<"empty" | "same" | "other"> {
+  const g = await readGroup(store);
+  if (!g) return "empty";
+  const { groupId } = await getSyncMeta(db);
+  return groupId && (g.group === SEALED_GROUP || g.group === groupId) ? "same" : "other";
 }
 
 async function realGroup(store: SyncStore, info: GroupInfo): Promise<string> {
