@@ -26,8 +26,8 @@ export const bills: Record<string, string> = {
   "Dodaj oznaku": "Add label",
   "Upiši naziv oznake.": "Enter a label name.",
   "Ta oznaka je već na popisu.": "That label is already in the list.",
-  "Aplikacija samo čita mailove s ovim oznakama i njihove PDF račune; ništa ne šalje i ne mijenja u Gmailu. Upute za Google projekt i oznake su u README.md, odjeljak „Računi iz Gmaila”.":
-    "The app only reads mails with these labels and their PDF bills; it sends nothing and changes nothing in Gmail. How to set up the Google project and labels: README.md, section \"Računi iz Gmaila\".",
+  "Aplikacija samo čita mailove s ovim oznakama i njihove PDF račune; ništa ne šalje i ne mijenja u Gmailu. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.":
+    "The app only reads mails with these labels and their PDF bills; it sends nothing and changes nothing in Gmail. Step-by-step instructions are on GitHub: README.md, section \"Guides\".",
   "Prijava se briše s ovog računala i opoziva kod Googlea. Već preuzeti računi ostaju.":
     "The sign-in is removed from this computer and revoked at Google. Bills already downloaded stay.",
 

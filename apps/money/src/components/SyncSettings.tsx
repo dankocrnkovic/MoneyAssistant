@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { clearSyncConflicts, getSyncStatus, listDevices, type Db, type ReplicaInfo, type SyncStatus } from "@money/db";
-import { t, tError, textLocale } from "../i18n/index.ts";
+import { t, tc, tError, textLocale } from "../i18n/index.ts";
 import { onAndroid, pickFolder, pickNewDbFile, protectionOf } from "../db.ts";
 import { acceptRemoval, keepHere, takeFolderPassword } from "../protection.ts";
 import { AskPassword } from "./PasswordDialogs.tsx";
@@ -192,7 +192,7 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
           </div>
           {(filesBusy || files) && (
             <div className="settings-row">
-              <span className="settings-label">{t("Računi")}</span>
+              <span className="settings-label">{tc("gmail", "Računi")}</span>
               <span>
                 {filesBusy ? t("Šaljem i preuzimam datoteke računa…")
                   : files!.failed > 0 ? <span className="amt neg">{t("Nije preneseno datoteka: {n}. Pokušat će se ponovno.", { n: files!.failed })}</span>
