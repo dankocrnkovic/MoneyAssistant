@@ -188,6 +188,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
             </div>
           </div>
           <p className="muted small-note">
+            {t("Pri zatvaranju se kopija radi samo ako je bilo izmjena od zadnje; inače se ni stare ne brišu.")}{" "}
             {t("Kopija je cijela baza u jednoj datoteci (naziv-datum-vrijeme.db). Otvara se kao i svaka baza: Otvori drugu bazu…")}{" "}
             {t("Ako baza ima lozinku, imaju je i kopije. Spremljeni računi (mapa bills uz bazu) nisu u kopiji.")}
           </p>

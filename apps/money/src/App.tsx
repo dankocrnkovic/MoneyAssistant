@@ -14,7 +14,7 @@ import { MnyImport } from "./components/MnyImport.tsx";
 import { FileViewerHost } from "./components/FileViewer.tsx";
 import { AskPassword, PasswordForm } from "./components/PasswordDialogs.tsx";
 import { convertBills } from "./files.ts";
-import { backupDatabase, loadSettings, rememberDb } from "./settings.ts";
+import { backupIfChanged, loadSettings, rememberDb } from "./settings.ts";
 import { joinOneDrive, onSyncStatus, startAutoSync, syncFolder, syncNow } from "./sync.ts";
 import { starterCategories } from "./starter.ts";
 import { scanOnStartup } from "./bills/scan.ts";
@@ -177,7 +177,7 @@ export default function App() {
           await Promise.race([syncNow(db, dbPath), new Promise((r) => setTimeout(r, 5000))]).catch(() => {});
         }
         const s = loadSettings();
-        if (s.backupOnClose && s.backupDir) await backupDatabase(db, dbPath, s.backupDir, s.backupKeep);
+        if (s.backupOnClose && s.backupDir) await backupIfChanged(db, dbPath, s.backupDir, s.backupKeep);
       })).then((u) => {
         if (cancelled) u?.();
         else unlisten = u;

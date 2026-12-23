@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Db } from "@money/db";
-import { inTauri } from "./db.ts";
+import { changeMark, type Db } from "@money/db";
+import { inTauri, protectionOf } from "./db.ts";
 import { savePrefs } from "./prefs.ts";
 
 /**
@@ -54,6 +54,8 @@ export interface BackupResult {
   path: string | null;
   error: string | null;
   pruned: number;
+  /** What the database held then (contentMark); missing in results of older versions. */
+  mark?: string | null;
 }
 
 const LAST_KEY = "money.lastBackup";
@@ -69,6 +71,33 @@ export function lastBackup(): BackupResult | null {
 /** File name of a database without folder and extension ("money" for C:\…\money.db). */
 export const dbBaseName = (path: string) => (path.split(/[\\/]/).pop() ?? "money").replace(/\.(db|sqlite)$/i, "");
 
+/** The database's content and its password: a copy from before a password change is not enough. */
+async function contentMark(db: Db, dbPath: string): Promise<string | null> {
+  try {
+    return `${await changeMark(db)}:${protectionOf(dbPath)?.syncKey ?? ""}`;
+  } catch (e) {
+    console.warn("Changes since the last backup not known", e);
+    return null;
+  }
+}
+
+/**
+ * The backup when the app closes: only if something changed since the last one, so that copies
+ * of the same content do not push out older, different ones. When in doubt, a copy is made.
+ */
+export async function backupIfChanged(db: Db, dbPath: string, dir: string, keep: number): Promise<BackupResult | null> {
+  const last = lastBackup();
+  if (last?.path && last.mark && last.path.startsWith(backupPrefix(dbPath, dir)) && last.mark === await contentMark(db, dbPath)
+    && await invoke<boolean>("backup_exists", { path: last.path }).catch(() => false)) return null;
+  return backupDatabase(db, dbPath, dir, keep);
+}
+
+/** Path of a database's backups in `dir`, up to the time in their name. */
+function backupPrefix(dbPath: string, dir: string): string {
+  const sep = dir.includes("\\") ? "\\" : "/";
+  return `${dir.replace(/[\\/]+$/, "")}${sep}${dbBaseName(dbPath)}-`;
+}
+
 /**
  * Copies the open database into `dir` as <name>-YYYYMMDD-HHMMSS.db (SQLite VACUUM INTO: a
  * consistent copy even while the app is running) and removes the oldest copies beyond `keep`.
@@ -77,10 +106,11 @@ export async function backupDatabase(db: Db, dbPath: string, dir: string, keep: 
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-  const sep = dir.includes("\\") ? "\\" : "/";
   const prefix = `${dbBaseName(dbPath)}-`;
-  const target = `${dir.replace(/[\\/]+$/, "")}${sep}${prefix}${stamp}.db`;
+  const target = `${backupPrefix(dbPath, dir)}${stamp}.db`;
   const result: BackupResult = { at: d.toISOString(), path: target, error: null, pruned: 0 };
+  // Before the copy: a change made while copying then counts as new.
+  result.mark = await contentMark(db, dbPath);
   try {
     await db.execute(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
     if (inTauri) result.pruned = await invoke<number>("prune_backups", { dir, prefix, keep });
