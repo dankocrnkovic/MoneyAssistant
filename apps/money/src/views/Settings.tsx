@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Db } from "@money/db";
 import { getLang, LANGUAGES, setLang, t, tError, textLocale } from "../i18n/index.ts";
-import { inTauri, onAndroid, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
+import { dbLabel, inTauri, onAndroid, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
 import { Modal } from "../components/Modal.tsx";
 import { MnyImport } from "../components/MnyImport.tsx";
 import { GmailSettings } from "../components/GmailSettings.tsx";
@@ -110,7 +110,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           <h2>{t("Baza podataka")}</h2>
           <div className="settings-row">
             <span className="settings-label">{t("Otvorena baza")}</span>
-            <code className="path-box" title={dbPath}>{dbPath}</code>
+            <code className="path-box" title={dbPath}>{dbLabel(dbPath)}</code>
           </div>
           {inTauri ? (
             <>
@@ -128,7 +128,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
                   <span className="settings-label">{t("Nedavno otvarane")}</span>
                   <div className="recent-list">
                     {recent.map((p) => (
-                      <button key={p} className="link recent-db" title={p} onClick={() => onSwitchDb(p)}>{p}</button>
+                      <button key={p} className="link recent-db" title={p} onClick={() => onSwitchDb(p)}>{dbLabel(p)}</button>
                     ))}
                   </div>
                 </div>

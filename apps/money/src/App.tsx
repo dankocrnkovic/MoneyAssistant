@@ -5,7 +5,7 @@ import {
   type AccountSummary, type Db, type RecurringDraft,
 } from "@money/db";
 import { Amount, formatDate } from "./format.tsx";
-import { androidDbPath, DbLockedError, openDb, unlockDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri, onAndroid } from "./db.ts";
+import { androidDbPath, dbLabel, DbLockedError, openDb, unlockDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri, onAndroid } from "./db.ts";
 import { Settings } from "./views/Settings.tsx";
 import { AccountDialog } from "./components/AccountDialog.tsx";
 import { AccountSettingsDialog } from "./components/AccountSettingsDialog.tsx";
@@ -467,7 +467,7 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
         {recent.length > 0 && inTauri && !importing && (
           <div className="welcome-recent">
             <span className="muted">{t("Nedavno otvarane")}</span>
-            {recent.map((p) => <button key={p} className="link recent-db" title={p} onClick={() => onOpen(p)}>{p}</button>)}
+            {recent.map((p) => <button key={p} className="link recent-db" title={p} onClick={() => onOpen(p)}>{dbLabel(p)}</button>)}
           </div>
         )}
         {pickError && <p className="error">{pickError}</p>}
