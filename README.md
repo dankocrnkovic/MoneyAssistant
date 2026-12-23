@@ -26,7 +26,7 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 - Amount fields work as a calculator (`12,50+7,30`, `3*19,99`), and date fields have a calendar.
 - The running balance, search by payee, category or memo, and the bill behind a payment one click away (PDF or photo).
 - *Transactions* in the menu opens your default account, and the account name at the top switches to another one. If only one account is open, it is the default.
-- The gear next to an account changes its name and type, makes it the default, and closes or reopens it. The choice of default account syncs to your other devices.
+- The gear above an account's balance (on a phone, in the list of accounts) changes its name and type, makes it the default, and closes or reopens it. The choice of default account syncs to your other devices.
 - Closed accounts stay in their own list, and can be deleted after a confirmation that says what goes with them. Transfers to other accounts stay there as ordinary transactions, so their balances do not change.
 
 ### Add an expense from a receipt photo
