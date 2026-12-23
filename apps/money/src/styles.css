@@ -1117,3 +1117,13 @@ button.home-list-row:hover { background: var(--row-hover); }
   .pf-cols.line > :nth-child(7) { grid-area: share; font-size: 12.5px; color: var(--muted); }
   .pf-cols.line > :nth-child(8) { grid-area: actions; }
 }
+
+/* ---------- iPhone and iPad: the page goes under the status bar (Android keeps it inside, MainActivity.kt) ---------- */
+html.ios .shell { box-sizing: border-box; padding-top: env(safe-area-inset-top); }
+html.ios .modal-backdrop { box-sizing: border-box; padding-top: env(safe-area-inset-top); }
+@media (min-width: 701px) {
+  html.ios .toast { top: calc(74px + env(safe-area-inset-top)); }
+}
+@media (max-width: 700px) {
+  html.ios .modal-backdrop.full .modal { height: calc(100dvh - env(safe-area-inset-top)); }
+}

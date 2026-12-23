@@ -26,6 +26,12 @@ function ofLog(text) {
 const others = [];
 for (const name of readdirSync(dir).sort()) {
   const file = join(dir, name);
+  // The short logs of the simulator script: their ends.
+  if (/^(run-|.*\.err\.log$)/.test(name)) {
+    const end = plain(readFileSync(file, "utf8")).trim().split("\n").slice(-6).join("\n");
+    if (end) others.push(`${name}:\n${end}`);
+    continue;
+  }
   if (!/\.(json|md|log)$/.test(name)) {
     others.push(name.endsWith(".txt") ? `${name}: ${readFileSync(file, "utf8").trim()}` : `${name}: ${statSync(file).size} bytes`);
     continue;

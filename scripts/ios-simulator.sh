@@ -42,11 +42,12 @@ node -e '
 SIMCTL_CHILD_MONEY_SELFTEST="$script" xcrun simctl launch --terminate-running-process \
   --stdout="$PWD/$out/$part.log" --stderr="$PWD/$out/$part.err.log" "$device" $id
 last=
-for _ in $(seq 1 240); do
+for _ in $(seq 1 360); do
   now=$(cat "$data/selftest-shot.txt" 2> /dev/null || true)
   if [ -n "$now" ] && [ "$now" != "$last" ]; then
     sleep 1
     xcrun simctl io "$device" screenshot "$out/$part-$now.png"
+    printf '%s' "$now" > "$data/selftest-taken.txt"
     last=$now
   fi
   [ -f "$data/selftest-$part.json" ] && break
