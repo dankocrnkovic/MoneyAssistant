@@ -240,6 +240,7 @@ pnpm --filter money dev         # UI only, in the browser, on data/money.db thro
 pnpm --filter money dev:test    # the same on data/money-test.db, for experiments
 pnpm demo:db                    # a demo database with made-up data, data/demo.db
 pnpm --filter money dev:demo    # the UI on the demo database, http://localhost:1440 (AI answers are made up)
+pnpm icons                      # the app icon for all systems, drawn in scripts/icons.mjs
 pnpm screenshots                # the README screenshots from the demo (needs dev:demo running)
 pnpm test                       # tests (Vitest)
 pnpm typecheck
