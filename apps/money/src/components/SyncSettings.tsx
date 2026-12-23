@@ -51,6 +51,8 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
   /** The clouds to choose from, and the account of the one in use. */
   const [clouds, setClouds] = useState<Cloud[]>([]);
   const cloud = cloudOf(dir);
+  /** The one it could move to. */
+  const otherCloud = cloud && clouds.find((c) => c !== cloud);
   const [account, setAccount] = useState<string | null>(null);
   /** Sync is off: the clouds this device is signed in to. */
   const [signedIn, setSignedIn] = useState<Cloud[]>([]);
@@ -303,6 +305,11 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
           : t("Svaki uređaj ima svoju bazu, a kroz tvoj oblak putuju samo promjene. Na svim uređajima koristi isti oblak i isti račun. Podaci ne idu nikamo drugdje.")}{" "}
         {t("Tim putem idu i spremljeni računi (PDF-ovi i fotografije), pa se otvaraju na svim uređajima.")}
       </p>
+      {otherCloud && (
+        <p className="muted small-note">
+          {t("Dostupan je i {cloud}, ali koristi se samo jedan oblak. Za prelazak prvo sinkroniziraj sve uređaje. Zatim se na računalu odjavi, prijavi u {cloud} i uključi sinkronizaciju. Nakon toga se na mobitelu i ostalim uređajima odjavi, prijavi u {cloud} i preuzmi novu bazu.", { cloud: CLOUDS[otherCloud].name })}
+        </p>
+      )}
       {asking && (
         <AskPassword title={t("Lozinka baze")} onClose={() => setAsking(null)} confirmLabel={asking.join ? t("Preuzmi bazu") : t("Potvrdi")}
           busyLabel={asking.join ? t("Preuzimam…") : t("Šifriram…")}

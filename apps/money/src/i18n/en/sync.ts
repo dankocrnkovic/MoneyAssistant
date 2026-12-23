@@ -58,6 +58,8 @@ export const sync: Record<string, string> = {
   "Odjavi se": "Sign out",
   "Koristi se samo jedan oblak. Za ovaj se prvo odjavi iz {cloud}a.": "Only one cloud is used at a time. For this one, first sign out of {cloud}.",
   "Nova baza iz {cloud}a": "New database from {cloud}",
+  "Dostupan je i {cloud}, ali koristi se samo jedan oblak. Za prelazak prvo sinkroniziraj sve uređaje. Zatim se na računalu odjavi, prijavi u {cloud} i uključi sinkronizaciju. Nakon toga se na mobitelu i ostalim uređajima odjavi, prijavi u {cloud} i preuzmi novu bazu.":
+    "{cloud} is available too, but only one cloud is used at a time. To move, first sync all devices. Then, on a computer, sign out, sign in to {cloud} and turn on sync. After that, on your phone and other devices, sign out, sign in to {cloud} and download a new database.",
   "Provjeravam što je na računu…": "Checking what the account has…",
   "Ova je baza već na ovom računu.": "This database is already in this account.",
   "Na ovom je računu baza s drugog uređaja. Preuzmi je kao novu bazu; ova ostaje kakva jest.":
