@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
-  adoptSnapshot, exportChanges, folderProtection, listSnapshots, migrate, runSync, SyncError, type Db, type ImportResult, type SyncErrorCode,
+  adoptSnapshot, exportChanges, folderProtection, getSyncMeta, getSyncStatus, listSnapshots, migrate, runSync, SyncError, type Db, type ImportResult, type SyncErrorCode,
 } from "@money/db";
 import { syncAiKeys } from "./ai.ts";
-import { androidDbPath, inTauri, onDbWrite, openDb, protectionOf } from "./db.ts";
+import { androidDbPath, inTauri, onAndroid, onDbWrite, openDb, protectionOf } from "./db.ts";
 import { convertAfterImport, syncFiles, type FilesRun, type FileStore } from "./files.ts";
 import { savePrefs } from "./prefs.ts";
 import { unlockFolder } from "./protection.ts";
@@ -242,42 +242,100 @@ export async function databaseFromSnapshot(dir: string, target: string, password
   return target;
 }
 
-// Changes made in the app are sent a little after the last one, not after every keystroke.
-const WRITE_DELAY_MS = 20_000;
+// Changes made in the app are sent a little after the last one, so that a few in a row go together.
+const WRITE_DELAY_MS = 5_000;
+// How often the open app looks for new files from the others. A folder on disk costs nothing; on
+// the phone every look is a request to OneDrive.
+const LOOK_EVERY_MS = onAndroid ? 60_000 : 10_000;
+
+/** The names of the other devices' change files, to see whether something new came. */
+async function othersFiles(db: Db, dir: string): Promise<string> {
+  const store = storeFor(dir);
+  const { replicaId } = await getSyncMeta(db);
+  const names: string[] = [];
+  for (const r of await store.list("replicas")) {
+    if (r === replicaId) continue;
+    // info.json changes with every run of theirs, also when they send nothing.
+    for (const f of await store.list(`replicas/${r}`)) if (!f.startsWith("info.json")) names.push(`${r}/${f}`);
+  }
+  return names.sort().join("\n");
+}
 
 /**
- * Keeps the open database in sync while the app runs: at once, every few minutes, when the
- * window comes back to the front and after changes. `onImported` reloads the screens.
+ * Keeps the open database in sync while the app runs: at once, every few minutes, when new files
+ * come from another device, when the window comes back to the front, after changes, and when the
+ * phone's app goes to the background. `onImported` reloads the screens, after any run that brought
+ * changes (also one started in Settings).
  */
 export function startAutoSync(db: Db, dbPath: string, onImported: () => void): () => void {
   if (!inTauri) return () => {};
-  const tick = () => {
-    void syncNow(db, dbPath)?.then((r) => {
-      if (r.imported && r.imported.packages > 0) onImported();
-    });
-  };
+  const tick = () => void syncNow(db, dbPath);
+  let ended = false;
   let writeTimer: ReturnType<typeof setTimeout> | undefined;
-  // Writes of the sync itself (and other writes) reschedule; a run ends with nothing new to send.
-  onDbWrite(() => {
-    if (isSyncing(dbPath)) return;
+  const sendSoon = () => {
+    if (ended) return;
     clearTimeout(writeTimer);
-    writeTimer = setTimeout(tick, WRITE_DELAY_MS);
+    writeTimer = setTimeout(() => {
+      writeTimer = undefined;
+      tick();
+    }, WRITE_DELAY_MS);
+  };
+  // During a run the sync itself writes too; what the user changed meanwhile is looked up after it.
+  onDbWrite(() => {
+    if (!isSyncing(dbPath)) sendSoon();
   });
-  tick();
+  let handled = lastRuns.get(dbPath);
+  const offStatus = onSyncStatus(() => {
+    const r = lastRuns.get(dbPath);
+    if (!r || r === handled) return;
+    handled = r;
+    if (r.imported && r.imported.packages > 0) onImported();
+    if (!r.error) void getSyncStatus(db).then((m) => { if (m.pending > 0) sendSoon(); }, () => undefined);
+  });
+
+  let seen: string | null = null;
+  let looking = false;
+  const look = async () => {
+    const dir = syncFolder(dbPath);
+    if (!dir || looking || isSyncing(dbPath) || (onAndroid && document.visibilityState !== "visible")) return;
+    looking = true;
+    try {
+      const now = await othersFiles(db, dir);
+      if (!ended && seen !== null && now !== seen) tick();
+      seen = now;
+    } catch {
+      // Offline, or signed out: the regular runs report it.
+    } finally {
+      looking = false;
+    }
+  };
+  // The first look comes before the first run, so what arrives during that run is noticed.
+  void look().then(() => { if (!ended) tick(); });
+  const lookTimer = setInterval(() => void look(), LOOK_EVERY_MS);
   const timer = setInterval(tick, 5 * 60 * 1000);
+
   const onFocus = () => {
     const last = lastRuns.get(dbPath);
     if (!last || Date.now() - Date.parse(last.at) > 30_000) tick();
   };
-  // The phone: the app comes back from the background (no window focus there).
+  // The phone: the app comes back from the background (no window focus there), or goes to it,
+  // where the system may soon stop it: what waits is sent now.
   const onVisible = () => {
     if (document.visibilityState === "visible") onFocus();
+    else if (writeTimer !== undefined) {
+      clearTimeout(writeTimer);
+      writeTimer = undefined;
+      tick();
+    }
   };
   window.addEventListener("focus", onFocus);
   document.addEventListener("visibilitychange", onVisible);
   return () => {
+    ended = true;
     onDbWrite(null);
+    offStatus();
     clearTimeout(writeTimer);
+    clearInterval(lookTimer);
     clearInterval(timer);
     window.removeEventListener("focus", onFocus);
     document.removeEventListener("visibilitychange", onVisible);
