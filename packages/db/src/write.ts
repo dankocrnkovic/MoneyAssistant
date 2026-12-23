@@ -6,6 +6,8 @@ export interface SplitInput {
   categoryId: string | null;
   amount: Cents;
   memo: string | null;
+  /** The line's own payee, only when it differs from the transaction's (possible after an import from Money). */
+  payeeId?: string;
 }
 
 /** Everything the register editor needs to create or update a transaction. */
@@ -144,7 +146,7 @@ export async function saveTransaction(db: Db, t: TransactionInput): Promise<stri
     stmts.push({
       sql: `INSERT INTO txn_split (id, transaction_id, line_no, amount, category_id, payee_id, memo)
             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      params: [newId(), id, i, l.amount, l.categoryId, payeeId, l.memo?.trim() || null],
+      params: [newId(), id, i, l.amount, l.categoryId, l.payeeId ?? payeeId, l.memo?.trim() || null],
     }));
 
   if (rec) {
@@ -219,12 +221,15 @@ export async function getTransaction(db: Db, id: string): Promise<TransactionInp
     [id],
   );
   if (!t) return null;
-  const splits = await db.select<{ category_id: string | null; amount: number; memo: string | null }>(
-    "SELECT category_id, amount, memo FROM txn_split WHERE transaction_id = ? ORDER BY line_no", [id]);
+  const splits = await db.select<{ category_id: string | null; amount: number; memo: string | null; payee_id: string | null }>(
+    "SELECT category_id, amount, memo, payee_id FROM txn_split WHERE transaction_id = ? ORDER BY line_no", [id]);
   return {
     id: t.id, accountId: t.account_id, date: t.date, amount: t.amount, payeeId: t.payee_id, payeeName: t.payee,
     categoryId: t.category_id, transferAccountId: t.transfer_account_id, memo: t.memo, number: t.number,
-    splits: splits.map((s) => ({ categoryId: s.category_id, amount: s.amount, memo: s.memo })),
+    splits: splits.map((s) => ({
+      categoryId: s.category_id, amount: s.amount, memo: s.memo,
+      ...(s.payee_id && s.payee_id !== t.payee_id ? { payeeId: s.payee_id } : {}),
+    })),
   };
 }
 

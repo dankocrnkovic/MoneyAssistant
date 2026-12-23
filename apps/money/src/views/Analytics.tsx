@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { addMonths, formatMoney, todayIso } from "@money/core";
+import { addDays, addMonths, formatMoney, todayIso } from "@money/core";
 import {
   analyticsBreakdown,
   analyticsRange,
@@ -42,7 +42,10 @@ const axis = (v: number) => axisFmt.format(v / 100);
 interface Range {
   from: string;
   to: string;
-  months: string[];
+  /** What one bar of the chart is. */
+  unit: "day" | "month";
+  /** The days or months of the range (none for all time). */
+  periods: string[];
   label: string;
 }
 
@@ -50,20 +53,48 @@ function monthsFrom(start: string, n: number): string[] {
   return Array.from({ length: n }, (_, i) => addMonths(`${start}-01`, i).slice(0, 7));
 }
 
-type Mode = "year" | "last12" | "all";
+function dayRange(from: string, to: string, label: string): Range {
+  const periods: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) periods.push(d);
+  return { from, to, unit: "day", periods, label };
+}
 
-/** The chosen period and the one it is compared with ("all" has none). */
-function buildRanges(mode: Mode, year: number, today: string): { cur: Range; prev: Range | null } {
-  if (mode === "all") return { cur: { from: "1900-01-01", to: "2999-12-31", months: [], label: t("Sve vrijeme") }, prev: null };
+/** A whole month ("YYYY-MM") by its days. */
+const monthRange = (m: string) => dayRange(`${m}-01`, addDays(addMonths(`${m}-01`, 1), -1), monthLabel(m));
+
+/** "YYYY-MM-DD" or "YYYY-MM" as shown to the user. */
+const periodLabel = (p: string) => (p.length === 10 ? formatDate(p) : monthLabel(p));
+
+type Mode = "last30" | "last12" | "year" | "all";
+
+/**
+ * The chosen period and the one it is compared with ("all" has none): the 30 days or 12 months
+ * before, the year before, or the same month (1-12) of the year before.
+ */
+function buildRanges(mode: Mode, year: number, month: number | null, today: string): { cur: Range; prev: Range | null } {
+  if (mode === "all") {
+    return { cur: { from: "1900-01-01", to: "2999-12-31", unit: "month", periods: [], label: t("Sve vrijeme") }, prev: null };
+  }
+  if (mode === "last30") {
+    const mk = (to: string) => {
+      const from = addDays(to, -29);
+      return dayRange(from, to, `${formatDate(from)} – ${formatDate(to)}`);
+    };
+    return { cur: mk(today), prev: mk(addDays(today, -30)) };
+  }
+  if (mode === "year" && month !== null) {
+    const mk = (y: number) => monthRange(`${y}-${String(month).padStart(2, "0")}`);
+    return { cur: mk(year), prev: mk(year - 1) };
+  }
   if (mode === "year") {
-    const mk = (y: number): Range => ({ from: `${y}-01-01`, to: `${y}-12-31`, months: monthsFrom(`${y}-01`, 12), label: String(y) });
+    const mk = (y: number): Range => ({ from: `${y}-01-01`, to: `${y}-12-31`, unit: "month", periods: monthsFrom(`${y}-01`, 12), label: String(y) });
     return { cur: mk(year), prev: mk(year - 1) };
   }
   const end = today.slice(0, 7);
   const start = addMonths(`${end}-01`, -11).slice(0, 7);
   const mk = (s: string): Range => {
     const months = monthsFrom(s, 12);
-    return { from: `${months[0]}-01`, to: `${months[11]}-31`, months, label: `${monthLabel(months[0])} – ${monthLabel(months[11])}` };
+    return { from: `${months[0]}-01`, to: `${months[11]}-31`, unit: "month", periods: months, label: `${monthLabel(months[0])} – ${monthLabel(months[11])}` };
   };
   return { cur: mk(start), prev: mk(addMonths(`${start}-01`, -12).slice(0, 7)) };
 }
@@ -80,15 +111,18 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
   const [kind, setKind] = useState<AnalyticsKind>("expense");
   const [mode, setMode] = useState<Mode>("last12");
   const [year, setYear] = useState(Number(today.slice(0, 4)));
+  /** One month (1-12) of the chosen year; null = the whole year. */
+  const [yearMonth, setYearMonth] = useState<number | null>(null);
   const [trail, setTrail] = useState<AnalyticsSelection[]>(initialSelection ? [initialSelection] : []);
-  const [month, setMonth] = useState<string | null>(null);
+  /** The bar clicked in the chart (a month or a day): only its transactions are listed. */
+  const [picked, setPicked] = useState<string | null>(null);
   const [payeeSearch, setPayeeSearch] = useState("");
   const [showAllPayees, setShowAllPayees] = useState(false);
   const [showTable, setShowTable] = useState(false);
 
   const sel = trail.at(-1) ?? null;
   const lang = getLang();
-  const { cur, prev } = useMemo(() => buildRanges(mode, year, today), [mode, year, today, lang]);
+  const { cur, prev } = useMemo(() => buildRanges(mode, year, yearMonth, today), [mode, year, yearMonth, today, lang]);
   const base = (r: { from: string; to: string }): AnalyticsFilter => ({
     kind, from: r.from, to: r.to,
     categoryId: sel?.type === "category" ? sel.id : null,
@@ -96,11 +130,11 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
   });
   const fCur = base(cur);
   const fPrev = prev ? base(prev) : null;
-  const key = [db, version, kind, cur.from, sel?.id];
+  const key = [db, version, kind, cur.from, cur.to, sel?.id];
 
   const { data: range } = useAsync(() => analyticsRange(db), [db, version]);
-  const { data: curSeries } = useAsync(() => analyticsSeries(db, fCur, "month"), key);
-  const { data: prevSeries } = useAsync(async () => (fPrev ? analyticsSeries(db, fPrev, "month") : []), key);
+  const { data: curSeries } = useAsync(() => analyticsSeries(db, fCur, cur.unit), key);
+  const { data: prevSeries } = useAsync(async () => (fPrev ? analyticsSeries(db, fPrev, cur.unit) : []), key);
   const { data: yearly } = useAsync(() => analyticsSeries(db, { ...fCur, from: "1900-01-01", to: "2999-12-31" }, "year"), key);
 
   // Primary breakdown: categories (top-level or subcategories of the selected one) or payees.
@@ -108,20 +142,24 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
     tab === "categories" ? (sel && (sel.type === "payee" || sel.depth === 2) ? null : "category") : sel ? null : "payee";
   // Secondary breakdown for a selection: payees of a category, categories of a payee.
   const secondaryBy: "category" | "payee" | null = sel ? (sel.type === "category" ? "payee" : "category") : null;
-  const { data: primary } = useAsync(async () => (primaryBy ? analyticsBreakdown(db, fCur, primaryBy) : []), [...key, primaryBy]);
+  const { data: primary } = useAsync(async () => (primaryBy ? analyticsBreakdown(db, fCur, primaryBy, cur.unit) : []), [...key, primaryBy]);
   const { data: primaryPrev } = useAsync(async () => (primaryBy && fPrev ? analyticsBreakdown(db, fPrev, primaryBy) : []), [...key, primaryBy]);
-  const { data: secondary } = useAsync(async () => (secondaryBy ? analyticsBreakdown(db, fCur, secondaryBy) : []), [...key, secondaryBy]);
+  const { data: secondary } = useAsync(async () => (secondaryBy ? analyticsBreakdown(db, fCur, secondaryBy, cur.unit) : []), [...key, secondaryBy]);
   const { data: secondaryPrev } = useAsync(async () => (secondaryBy && fPrev ? analyticsBreakdown(db, fPrev, secondaryBy) : []), [...key, secondaryBy]);
-  const txnRange = month ? { from: `${month}-01`, to: `${month}-31` } : cur;
-  const showTxns = !!sel || !!month;
+  const txnRange = !picked ? cur : cur.unit === "day" ? { from: picked, to: picked } : { from: `${picked}-01`, to: `${picked}-31` };
+  const showTxns = !!sel || !!picked;
   const { data: txns } = useAsync(async () => (showTxns ? analyticsTransactions(db, base(txnRange), 300) : []),
-    [...key, month, showTxns]);
+    [...key, picked, showTxns]);
 
   const all = mode === "all";
-  const valueOf = (series: typeof curSeries, m: string) => series?.find((p) => p.period === m)?.value ?? 0;
-  const curValues = cur.months.map((m) => valueOf(curSeries, m));
-  const prevValues = prev ? prev.months.map((m) => valueOf(prevSeries, m)) : [];
-  const total = all ? (curSeries ?? []).reduce((s, p) => s + p.value, 0) : curValues.reduce((s, v) => s + v, 0);
+  const daily = cur.unit === "day";
+  const valueOf = (series: typeof curSeries, p: string | undefined) => series?.find((x) => x.period === p)?.value ?? 0;
+  // Bars side by side: February of a leap year has one more day than the one it is compared with.
+  const bars = Array.from({ length: Math.max(cur.periods.length, prev?.periods.length ?? 0) }, (_, i) => i);
+  const curValues = bars.map((i) => valueOf(curSeries, cur.periods[i]));
+  const prevValues = bars.map((i) => valueOf(prevSeries, prev?.periods[i]));
+  const barLabel = (r: Range, i: number) => (r.periods[i] ? periodLabel(r.periods[i]) : "—");
+  const total = (curSeries ?? []).reduce((s, p) => s + p.value, 0);
   const prevTotal = prevValues.reduce((s, v) => s + v, 0);
   const count = curSeries?.reduce((s, p) => s + p.count, 0) ?? 0;
   // All time: from the first month with data under the current filter up to this month.
@@ -129,15 +167,18 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
   const firstDataYear = Number(firstMonth.slice(0, 4));
   const thisYear = Number(today.slice(0, 4));
   const spanMonths = (thisYear - firstDataYear) * 12 + Number(today.slice(5, 7)) - Number(firstMonth.slice(5, 7)) + 1;
-  const elapsed = all ? Math.max(1, spanMonths) : mode === "year" && year === thisYear ? Number(today.slice(5, 7)) : 12;
+  // Days or months of the period up to today, for the average.
+  const elapsed = all ? Math.max(1, spanMonths)
+    : daily ? cur.periods.filter((d) => d <= today).length || cur.periods.length
+      : mode === "year" && year === thisYear ? Number(today.slice(5, 7)) : 12;
   const peak = curValues.reduce((best, v, i) => (v > best.v ? { v, i } : best), { v: 0, i: -1 });
   const peakYear = (yearly ?? []).reduce<{ v: number; year: string | null }>(
     (best, p) => (p.value > best.v ? { v: p.value, year: p.period } : best), { v: 0, year: null });
   const spanYears = Array.from({ length: Math.max(1, thisYear - firstDataYear + 1) }, (_, i) => String(firstDataYear + i));
-  // Sparkline points: months of the period, or years for all time.
+  // Sparkline points: days or months of the period, or years for all time.
   const trend = (r: BreakdownRow) => all
-    ? spanYears.map((y) => Object.entries(r.months).reduce((s, [m, v]) => (m.startsWith(y) ? s + v : s), 0))
-    : cur.months.map((m) => r.months[m] ?? 0);
+    ? spanYears.map((y) => Object.entries(r.periods).reduce((s, [m, v]) => (m.startsWith(y) ? s + v : s), 0))
+    : cur.periods.map((p) => r.periods[p] ?? 0);
 
   const years: number[] = [];
   const firstYear = Number(range?.first?.slice(0, 4) ?? today.slice(0, 4));
@@ -145,12 +186,19 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
 
   const select = (s: AnalyticsSelection) => {
     setTrail((t) => [...t, s]);
-    setMonth(null);
+    setPicked(null);
   };
   const switchTab = (t: AnalyticsTab) => {
     setTab(t);
     setTrail([]);
-    setMonth(null);
+    setPicked(null);
+  };
+  /** Another period; a year starts whole. */
+  const show = (m: Mode, y = year) => {
+    setMode(m);
+    setYear(y);
+    setYearMonth(null);
+    setPicked(null);
   };
 
   const kindWord = kind === "expense" ? t("Rashodi") : t("Prihodi");
@@ -225,7 +273,7 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
         <div>
           <h1>{t("Analiza")}</h1>
           <div className="crumbs">
-            <button className="link" onClick={() => { setTrail([]); setMonth(null); }}>
+            <button className="link" onClick={() => { setTrail([]); setPicked(null); }}>
               {tab === "categories" ? t("Sve kategorije") : t("Svi primatelji")}
             </button>
             {trail.map((s, i) => (
@@ -248,14 +296,23 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
           <button className={kind === "income" ? "on" : ""} onClick={() => { setKind("income"); setTrail([]); }}>{t("Prihodi")}</button>
         </div>
         <div className="seg">
-          <button className={mode === "last12" ? "on" : ""} onClick={() => { setMode("last12"); setMonth(null); }}>{t("Zadnjih 12 mj.")}</button>
-          <button className={mode === "year" ? "on" : ""} onClick={() => { setMode("year"); setMonth(null); }}>{t("Godina")}</button>
-          <button className={mode === "all" ? "on" : ""} onClick={() => { setMode("all"); setMonth(null); }}>{t("Sve vrijeme")}</button>
+          <button className={mode === "last30" ? "on" : ""} onClick={() => show("last30")}>{t("Zadnjih 30 dana")}</button>
+          <button className={mode === "last12" ? "on" : ""} onClick={() => show("last12")}>{t("Zadnjih 12 mj.")}</button>
+          <button className={mode === "year" ? "on" : ""} onClick={() => show("year")}>{t("Godina")}</button>
+          <button className={mode === "all" ? "on" : ""} onClick={() => show("all")}>{t("Sve vrijeme")}</button>
         </div>
         {mode === "year" && (
-          <select className="cell select" value={year} onChange={(e) => { setYear(Number(e.target.value)); setMonth(null); }}>
-            {years.map((y) => <option key={y} value={y}>{lang === "hr" ? `${y}.` : y}</option>)}
-          </select>
+          <>
+            <select className="cell select" aria-label={t("Godina")} value={year}
+              onChange={(e) => { setYear(Number(e.target.value)); setPicked(null); }}>
+              {years.map((y) => <option key={y} value={y}>{lang === "hr" ? `${y}.` : y}</option>)}
+            </select>
+            <select className="cell select" aria-label={t("Mjesec")} value={yearMonth ?? ""}
+              onChange={(e) => { setYearMonth(Number(e.target.value) || null); setPicked(null); }}>
+              <option value="">{t("Cijela godina")}</option>
+              {monthsFrom(`${year}-01`, 12).map((m, i) => <option key={m} value={i + 1}>{monthLabel(m)}</option>)}
+            </select>
+          </>
         )}
         {prev && <span className="muted period-label">{t("uspoređeno s: {period}", { period: prev.label })}</span>}
       </div>
@@ -266,18 +323,18 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
             <span className="muted delta">{all
               ? (curSeries?.length ? t("od {year}.", { year: firstDataYear }) : "")
               : t("{change} u odnosu na {amount}", { change: pct(total, prevTotal) ?? "—", amount: euro(prevTotal) })}</span></div>
-          <div className="stat"><span className="label">{t("Mjesečni prosjek")}</span><span className="value">{euro(Math.round(total / elapsed))}</span>
+          <div className="stat"><span className="label">{daily ? t("Dnevni prosjek") : t("Mjesečni prosjek")}</span><span className="value">{euro(Math.round(total / elapsed))}</span>
             <span className="muted delta">{all
               ? t("{amount} godišnje", { amount: euro(Math.round((total / elapsed) * 12)) })
-              : t("prethodno {amount}", { amount: euro(Math.round(prevTotal / 12)) })}</span></div>
+              : t("prethodno {amount}", { amount: euro(Math.round(prevTotal / (prev?.periods.length || 1))) })}</span></div>
           {all ? (
             <div className="stat"><span className="label">{t("Najveća godina")}</span>
               <span className="value">{peakYear.year ? euro(peakYear.v) : "—"}</span>
               <span className="muted delta">{peakYear.year ? (lang === "hr" ? `${peakYear.year}.` : peakYear.year) : ""}</span></div>
           ) : (
-            <div className="stat"><span className="label">{t("Najveći mjesec")}</span>
+            <div className="stat"><span className="label">{daily ? t("Najveći dan") : t("Najveći mjesec")}</span>
               <span className="value">{peak.i >= 0 ? euro(peak.v) : "—"}</span>
-              <span className="muted delta">{peak.i >= 0 ? monthLabel(cur.months[peak.i]) : ""}</span></div>
+              <span className="muted delta">{peak.i >= 0 ? periodLabel(cur.periods[peak.i]) : ""}</span></div>
           )}
           <div className="stat"><span className="label">{t("Broj transakcija")}</span><span className="value">{count.toLocaleString("hr-HR")}</span>
             <span className="muted delta">{sel ? sel.name : tab === "categories" ? t("sve kategorije") : t("svi primatelji")}</span></div>
@@ -286,23 +343,23 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
         {!all && total === 0 && prevTotal === 0 && (yearly?.length ?? 0) > 0 && (
           <div className="banner">
             <span>{t("U razdoblju {period} nema podataka. Zadnji podaci su iz {year}.", { period: cur.label, year: yearly!.at(-1)!.period })}</span>
-            <button className="btn primary" onClick={() => { setMode("year"); setYear(Number(yearly!.at(-1)!.period)); setMonth(null); }}>
+            <button className="btn primary" onClick={() => show("year", Number(yearly!.at(-1)!.period))}>
               {t("Prikaži {year}.", { year: yearly!.at(-1)!.period })}
             </button>
           </div>
         )}
         {prev && <div className="card">
           <div className="card-head">
-            <h2>{t("Po mjesecima")}{sel ? ` · ${sel.name}` : ""}</h2>
-            <span className="muted small-note">{t("Klik na mjesec prikazuje njegove transakcije.")}</span>
+            <h2>{daily ? t("Po danima") : t("Po mjesecima")}{sel ? ` · ${sel.name}` : ""}</h2>
+            <span className="muted small-note">{daily ? t("Klik na dan prikazuje njegove transakcije.") : t("Klik na mjesec prikazuje njegove transakcije.")}</span>
             <button className="link" onClick={() => setShowTable((s) => !s)}>{showTable ? t("Graf") : t("Tablica")}</button>
           </div>
           {showTable ? (
             <div className="month-table">
-              <div className="mt-row grid-head"><span>{t("Mjesec")}</span><span className="num">{cur.label}</span><span className="num">{prev.label}</span><span className="num">{t("Promjena")}</span></div>
-              {cur.months.map((m, i) => (
-                <div key={m} className="mt-row line">
-                  <span>{monthLabel(m)}</span>
+              <div className="mt-row grid-head"><span>{daily ? t("Datum") : t("Mjesec")}</span><span className="num">{cur.label}</span><span className="num">{prev.label}</span><span className="num">{t("Promjena")}</span></div>
+              {bars.map((i) => (
+                <div key={i} className="mt-row line">
+                  <span>{barLabel(cur, i)}</span>
                   <span className="num">{euro(curValues[i])}</span>
                   <span className="num muted">{euro(prevValues[i])}</span>
                   <span className="num muted">{pct(curValues[i], prevValues[i]) ?? "—"}</span>
@@ -311,16 +368,19 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
             </div>
           ) : (
             <BarChart
-              ariaLabel={t("{kind} po mjesecima", { kind: kindWord })}
-              categories={cur.months.map((m) => monthShort(Number(m.slice(5)) - 1))}
-              categoryTitles={cur.months.map((m, i) => t("{month} (usporedno: {prev})", { month: monthLabel(m), prev: monthLabel(prev.months[i]) }))}
+              ariaLabel={daily ? t("{kind} po danima", { kind: kindWord }) : t("{kind} po mjesecima", { kind: kindWord })}
+              categories={bars.map((i) => {
+                const p = cur.periods[i] ?? prev.periods[i];
+                return daily ? `${Number(p.slice(8))}.${Number(p.slice(5, 7))}.` : monthShort(Number(p.slice(5)) - 1);
+              })}
+              categoryTitles={bars.map((i) => t("{month} (usporedno: {prev})", { month: barLabel(cur, i), prev: barLabel(prev, i) }))}
               series={[
                 { name: cur.label, color: "var(--series-1)", values: curValues },
                 { name: prev.label, color: "var(--series-2)", values: prevValues },
               ]}
               format={euro}
               formatAxis={axis}
-              onSelect={(i) => setMonth(cur.months[i] === month ? null : cur.months[i])}
+              onSelect={(i) => setPicked(cur.periods[i] === picked ? null : cur.periods[i] ?? null)}
             />
           )}
         </div>}
@@ -335,7 +395,7 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
             series={[{ name: kindWord, color: "var(--series-1)", values: (yearly ?? []).map((p) => p.value) }]}
             format={euro}
             formatAxis={axis}
-            onSelect={(i) => { const y = Number(yearly![i].period); setMode("year"); setYear(y); setMonth(null); }}
+            onSelect={(i) => show("year", Number(yearly![i].period))}
           />
         </div>
 
@@ -347,8 +407,8 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
         {showTxns && (
           <div className="card">
             <div className="card-head">
-              <h2>{t("Transakcije")}{month ? ` · ${monthLabel(month)}` : ` · ${cur.label}`}</h2>
-              {month && <button className="link" onClick={() => setMonth(null)}>{t("Cijelo razdoblje")}</button>}
+              <h2>{t("Transakcije")}{` · ${picked ? periodLabel(picked) : cur.label}`}</h2>
+              {picked && <button className="link" onClick={() => setPicked(null)}>{t("Cijelo razdoblje")}</button>}
             </div>
             <div className="tx-cols grid-head"><span>{t("Datum")}</span><span>{t("Primatelj")}</span><span>{t("Kategorija")}</span><span>{t("Bilješka")}</span><span>{t("Račun")}</span><span className="num">{t("Iznos")}</span></div>
             {(txns ?? []).map((t, i) => (

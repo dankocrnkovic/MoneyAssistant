@@ -36,11 +36,13 @@ interface Props {
   accounts: AccountSummary[];
   version: number;
   onChanged: () => void;
+  /** Another account picked in the header. */
+  onSelectAccount: (id: string) => void;
   /** Opens the portfolio, where buying, selling and savings entries are edited. */
   onOpenPortfolio?: () => void;
 }
 
-export function Register({ db, account, accounts, version, onChanged, onOpenPortfolio }: Props) {
+export function Register({ db, account, accounts, version, onChanged, onSelectAccount, onOpenPortfolio }: Props) {
   const { data: rows, error } = useAsync(() => getRegister(db, account.id), [db, account.id, version]);
   const { data: payees } = useAsync(() => listPayees(db), [db, version]);
   const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
@@ -52,15 +54,11 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
     ...[bills?.get(id)?.filePath ?? []].flat(), ...(photos?.get(id) ?? []).map((a) => a.filePath)];
   const [filter, setFilter] = useState("");
   const [addingExpense, setAddingExpense] = useState(false);
-  /**
-   * On a phone: a new transaction in a full-screen form, for income, transfers and the rest
-   * "Dodaj trošak" does not cover (the desktop has the last row).
-   */
-  const [adding, setAdding] = useState(false);
   const narrow = useNarrow();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: string; initial: TransactionInput } | null>(null);
+  /** The transaction being edited: in its row (the row's Edit button), else in a window. */
+  const [editing, setEditing] = useState<{ id: string; initial: TransactionInput; inRow: boolean } | null>(null);
   const [newKey, setNewKey] = useState(0);
   const [defaultDate, setDefaultDate] = useState<IsoDate>(todayIso());
   const [confirmDelete, setConfirmDelete] = useState<RegisterRow | null>(null);
@@ -106,19 +104,18 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
   }, [rows, keys, scrollTarget, narrow]);
 
   const [notice, setNotice] = useState<string | null>(null);
-  const startEdit = useCallback(async (id: string) => {
+  const startEdit = useCallback(async (id: string, inRow = false) => {
     if (rows?.find((r) => r.id === id)?.isPortfolio) {
       setNotice(t("Ova transakcija pripada portfelju (kupnja, prodaja ili štednja) pa se uređuje na ekranu Portfelj."));
       return;
     }
     setNotice(null);
     const initial = await getTransaction(db, id);
-    if (initial) setEditing({ id, initial });
+    if (initial) setEditing({ id, initial, inRow });
   }, [db, rows]);
 
   const afterSave = (id: string, date: IsoDate, isNew: boolean) => {
     setEditing(null);
-    setAdding(false);
     setSelected(id);
     if (isNew) {
       setDefaultDate(date);
@@ -129,6 +126,11 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
     }
     onChanged();
     if (!isNew) gridRef.current?.focus();
+  };
+
+  const closeWindow = () => {
+    setEditing(null);
+    gridRef.current?.focus();
   };
 
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -163,24 +165,28 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
     <section className="view register">
       <header className="view-header register-header">
         <div className="register-title">
-          <h1>{account.name}</h1>
+          <h1>
+            <select className="register-account" aria-label={t("Račun")} value={account.id} onChange={(e) => onSelectAccount(e.target.value)}>
+              {accounts.filter((a) => !a.closed).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {accounts.some((a) => a.closed) && (
+                <optgroup label={t("Zatvoreni računi")}>
+                  {accounts.filter((a) => a.closed).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </optgroup>
+              )}
+            </select>
+          </h1>
           <div className="sub">
             {/* Number with thousands separators, noun from tn() (English plural: "transakcija#pl"). */}
             {account.transactionCount.toLocaleString("hr-HR")}{" "}
             {tn(account.transactionCount, "transakcija", "transakcije", "transakcija").replace(/^\d+ /, "")} · {account.currency}
             {account.closed && ` · ${t("zatvoren")}`}
-            <span className="hint-keys">{t("Dvoklik ili Enter za uređivanje · Del za brisanje · zadnji red za novu transakciju")}</span>
+            <span className="hint-keys">{t("Dvoklik ili Enter otvara transakciju · Del za brisanje · zadnji red za novu transakciju")}</span>
           </div>
         </div>
         <div className="register-tools">
           {!account.closed && (
             <button className="btn home-add" onClick={() => setAddingExpense(true)} title={t("Novi trošak, upisan ili s fotografije računa")}>
               <Icon name="plus" size={15} /> {t("Dodaj trošak")}
-            </button>
-          )}
-          {narrow && !account.closed && (
-            <button className="btn register-new" onClick={() => setAdding(true)} title={t("Nova transakcija")}>
-              <Icon name="plus" size={15} /> {t("Nova transakcija")}
             </button>
           )}
           <input
@@ -255,7 +261,7 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
               );
             }
             const r = visible[vi.index];
-            const isEditing = editing?.id === r.id;
+            const isEditing = editing?.id === r.id && editing.inRow;
             return (
               <div
                 key={vi.key}
@@ -288,7 +294,7 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
                   />
                 ) : (
                   <RegisterLine row={r} expanded={expanded.has(r.id)} onToggle={() => toggle(r.id)} showBalance={!filter}
-                    onEdit={() => { setSelected(r.id); void startEdit(r.id); }} files={filesOf(r.id)} />
+                    onEdit={() => { setSelected(r.id); void startEdit(r.id, true); }} files={filesOf(r.id)} />
                 )}
               </div>
             );
@@ -296,16 +302,15 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
         </div>
       </div>
       )}
-      {/* On a phone the round button adds an expense, typed or from a receipt photo, to this account. */}
+      {/* On a phone the round button adds a transaction, typed or from a receipt photo, to this account. */}
       {narrow && !account.closed && (
-        <button className="fab" onClick={() => setAddingExpense(true)} title={t("Dodaj trošak")} aria-label={t("Dodaj trošak")}>
+        <button className="fab" onClick={() => setAddingExpense(true)} title={t("Nova transakcija")} aria-label={t("Nova transakcija")}>
           <Icon name="plus" size={26} />
         </button>
       )}
-      {narrow && ready && (editing || adding) && (
-        <Modal title={editing ? t("Uređivanje transakcije") : t("Nova transakcija")}
-          onClose={() => { setEditing(null); setAdding(false); }}>
-          {editing && filesOf(editing.id).length > 0 && (
+      {ready && editing && (narrow || !editing.inRow) && (
+        <Modal title={t("Uređivanje transakcije")} onClose={closeWindow} width={640}>
+          {filesOf(editing.id).length > 0 && (
             <div className="files-row">
               {filesOf(editing.id).map((path) => (
                 <button key={path} className="btn" onClick={() => viewFile(path)}>
@@ -315,22 +320,23 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
             </div>
           )}
           <TransactionEditor
-            key={editing?.id ?? `new-${newKey}`}
+            key={editing.id}
             db={db}
             layout="form"
             accountId={account.id}
             accounts={accounts}
             payees={payees}
             categories={categories}
-            initial={editing?.initial ?? null}
-            defaultDate={editing?.initial.date ?? defaultDate}
-            onDelete={editing ? () => {
+            initial={editing.initial}
+            defaultDate={editing.initial.date}
+            autoFocus={!narrow}
+            onDelete={() => {
               const r = rows?.find((x) => x.id === editing.id);
               setEditing(null);
               if (r) setConfirmDelete(r);
-            } : undefined}
-            onSaved={(id, date) => afterSave(id, date, !editing)}
-            onCancel={() => { setEditing(null); setAdding(false); }}
+            }}
+            onSaved={(id, date) => afterSave(id, date, false)}
+            onCancel={closeWindow}
           />
         </Modal>
       )}
@@ -370,7 +376,7 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
         />
       )}
       {addingExpense && (
-        <AddExpenseDialog db={db} accounts={accounts} defaultAccountId={account.id} onClose={() => setAddingExpense(false)}
+        <AddExpenseDialog db={db} accounts={accounts} defaultAccountId={account.id} anyKind={narrow} onClose={() => setAddingExpense(false)}
           onSaved={() => { setAddingExpense(false); onChanged(); }} />
       )}
     </section>
@@ -461,8 +467,8 @@ function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, files }
               </button>
             );
           })}
-          <span className="row-edit">
-            <button className="mini" title={t("Uredi (Enter ili dvoklik)")} onClick={(e) => { e.stopPropagation(); onEdit(); }}>{t("Uredi")}</button>
+          <span className="row-edit" onDoubleClick={(e) => e.stopPropagation()}>
+            <button className="mini" title={t("Uredi u retku")} onClick={(e) => { e.stopPropagation(); onEdit(); }}>{t("Uredi")}</button>
           </span>
         </span>
       </div>

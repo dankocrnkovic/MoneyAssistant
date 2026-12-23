@@ -52,11 +52,19 @@ describe("analytics", () => {
   it("breaks down by top-level category, by subcategory and by payee", async () => {
     const top = await analyticsBreakdown(db, year2026, "category");
     expect(top.map((r) => [r.name, r.value])).toEqual([["Automobile", 9500], ["Food", 3000]]);
-    expect(top[0].months).toEqual({ "2026-01": 6000, "2026-02": 3500 });
+    expect(top[0].periods).toEqual({ "2026-01": 6000, "2026-02": 3500 });
     const sub = await analyticsBreakdown(db, { ...year2026, categoryId: "auto" }, "category");
     expect(sub.map((r) => [r.name, r.value])).toEqual([["Gasoline", 8500], ["Automobile (izravno)", 1000]]);
     const payees = await analyticsBreakdown(db, year2026, "payee");
     expect(payees.map((r) => [r.name, r.value])).toEqual([["INA", 7500], ["Konzum", 4000], ["Servis", 1000]]);
+  });
+
+  it("gives values per day for a short period", async () => {
+    const feb = { kind: "expense" as const, from: "2026-02-01", to: "2026-02-28" };
+    expect((await analyticsSeries(db, feb, "day")).map((p) => [p.period, p.value])).toEqual([
+      ["2026-02-03", 3000], ["2026-02-10", -500], ["2026-02-15", 4000]]);
+    const [auto] = await analyticsBreakdown(db, feb, "category", "day");
+    expect(auto).toMatchObject({ value: 3500, periods: { "2026-02-03": 3000, "2026-02-10": -500, "2026-02-15": 1000 } });
   });
 
   it("lists the lines behind a filter, newest first", async () => {
