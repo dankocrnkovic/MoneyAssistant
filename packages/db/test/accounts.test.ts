@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
-import { accountDeletionInfo, deleteAccount, listAccounts, migrate, saveTransaction, type TransactionInput } from "../src/index.ts";
+import {
+  accountDeletionInfo, activeRecurringCount, createAccount, deleteAccount, getSetting, listAccounts, migrate, saveTransaction,
+  setAccountClosed, setDefaultAccount, updateAccount, type TransactionInput,
+} from "../src/index.ts";
 
 let db: NodeDb;
 
@@ -48,5 +51,66 @@ describe("deleteAccount", () => {
 
   it("refuses an open account", async () => {
     await expect(deleteAccount(db, "A")).rejects.toThrow("zatvoreni");
+  });
+});
+
+const defaults = async () => (await listAccounts(db)).filter((a) => a.isDefault).map((a) => a.id);
+
+describe("default account", () => {
+  const add = (name: string) => createAccount(db, { name, type: "bank", currency: "EUR", openingBalance: 0 });
+
+  it("is the only open account without choosing", async () => {
+    expect(await defaults()).toEqual(["A"]);
+    await setAccountClosed(db, "A", true);
+    expect(await defaults()).toEqual([]);
+  });
+
+  it("is the first open account, or the favourite from Money, until one is chosen", async () => {
+    const b = await add("Drugi");
+    const c = await add("Treći");
+    expect(await defaults()).toEqual(["A"]);
+    await db.execute("UPDATE account SET favorite = 1 WHERE id = ?", [c]);
+    expect(await defaults()).toEqual([c]);
+    await setDefaultAccount(db, b);
+    expect(await defaults()).toEqual([b]);
+  });
+
+  it("falls back while the chosen account is closed and returns when it is opened again", async () => {
+    const b = await add("Drugi");
+    await setDefaultAccount(db, b);
+    await setAccountClosed(db, b, true);
+    expect(await defaults()).toEqual(["A"]);
+    await expect(setDefaultAccount(db, b)).rejects.toThrow("zadani");
+    await setAccountClosed(db, b, false);
+    expect(await defaults()).toEqual([b]);
+  });
+
+  it("forgets the choice when the account is deleted", async () => {
+    const b = await add("Drugi");
+    await setDefaultAccount(db, b);
+    await setAccountClosed(db, b, true);
+    await deleteAccount(db, b);
+    expect(await defaults()).toEqual(["A"]);
+    expect(await getSetting(db, "defaultAccount")).toBeNull();
+  });
+});
+
+describe("account settings", () => {
+  it("changes the name and type, and refuses an empty or taken name", async () => {
+    await updateAccount(db, "A", { name: " Glavni ", type: "cash" });
+    expect((await listAccounts(db)).find((a) => a.id === "A")).toMatchObject({ name: "Glavni", type: "cash", balance: 10000 });
+    await updateAccount(db, "A", { name: "GLAVNI", type: "cash" }); // its own name in another case
+    await expect(updateAccount(db, "A", { name: " ", type: "cash" })).rejects.toThrow("Upiši naziv");
+    await expect(updateAccount(db, "A", { name: "stara KARTICA", type: "cash" })).rejects.toThrow("već postoji");
+  });
+
+  it("closes an account and opens it again with everything in it", async () => {
+    await saveTransaction(db, txn({ accountId: "A" }));
+    await db.execute("INSERT INTO recurring (id, account_id, amount, frequency, anchor_date) VALUES ('R','A',-1000,'monthly','2020-01-01')");
+    expect(await activeRecurringCount(db, "A")).toBe(1);
+    await setAccountClosed(db, "A", true);
+    expect((await listAccounts(db)).find((a) => a.id === "A")).toMatchObject({ closed: true, balance: 7500 });
+    await setAccountClosed(db, "A", false);
+    expect((await listAccounts(db)).find((a) => a.id === "A")).toMatchObject({ closed: false, balance: 7500, transactionCount: 1 });
   });
 });

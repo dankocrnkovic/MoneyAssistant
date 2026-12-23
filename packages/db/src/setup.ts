@@ -1,5 +1,7 @@
 import type { Cents } from "@money/core";
 import type { Db, Statement } from "./driver.ts";
+import { setSetting } from "./portfolio.ts";
+import { DEFAULT_ACCOUNT_KEY } from "./queries.ts";
 import { newId } from "./write.ts";
 
 export type AccountType = "bank" | "savings" | "credit" | "cash";
@@ -11,18 +13,51 @@ export interface AccountInput {
   openingBalance: Cents;
 }
 
-export async function createAccount(db: Db, a: AccountInput): Promise<string> {
-  const name = a.name.trim();
+/** The name to store; throws when it is empty or another account has it. */
+async function checkAccountName(db: Db, input: string, id: string | null): Promise<string> {
+  const name = input.trim();
   if (!name) throw new Error("Upiši naziv računa.");
-  if (!Number.isSafeInteger(a.openingBalance)) throw new Error("Neispravan početni saldo.");
-  const [dup] = await db.select("SELECT id FROM account WHERE lower(name) = lower(?)", [name]);
+  const [dup] = await db.select("SELECT id FROM account WHERE lower(name) = lower(?) AND id IS NOT ?", [name, id]);
   if (dup) throw new Error("Račun s tim nazivom već postoji.");
+  return name;
+}
+
+export async function createAccount(db: Db, a: AccountInput): Promise<string> {
+  const name = await checkAccountName(db, a.name, null);
+  if (!Number.isSafeInteger(a.openingBalance)) throw new Error("Neispravan početni saldo.");
   const id = newId();
   await db.execute(
     `INSERT INTO account (id, name, type, currency, opening_balance, sort_order)
      VALUES (?, ?, ?, ?, ?, (SELECT coalesce(max(sort_order), 0) + 1 FROM account))`,
     [id, name, a.type, a.currency.trim().toUpperCase() || "EUR", a.openingBalance]);
   return id;
+}
+
+/** Changes an account's name and type (any type already stored may stay, e.g. "other" from Money). */
+export async function updateAccount(db: Db, id: string, a: { name: string; type: string }): Promise<void> {
+  const name = await checkAccountName(db, a.name, id);
+  if (!(await db.select("SELECT 1 FROM account WHERE id = ?", [id])).length) throw new Error("Račun ne postoji.");
+  await db.execute("UPDATE account SET name = ?, type = ? WHERE id = ?", [name, a.type, id]);
+}
+
+/** Closes an account, or opens a closed one again. Its transactions and recurring items stay. */
+export async function setAccountClosed(db: Db, id: string, closed: boolean): Promise<void> {
+  await db.execute("UPDATE account SET closed = ? WHERE id = ?", [closed ? 1 : 0, id]);
+}
+
+/** Chooses the default account, on every synced device (see defaultAccountId). */
+export async function setDefaultAccount(db: Db, id: string): Promise<void> {
+  const [a] = await db.select<{ closed: number }>("SELECT closed FROM account WHERE id = ?", [id]);
+  if (!a) throw new Error("Račun ne postoji.");
+  if (a.closed) throw new Error("Zatvoreni račun ne može biti zadani.");
+  await setSetting(db, DEFAULT_ACCOUNT_KEY, id);
+}
+
+/** Recurring items still to come in an account (as source or target), for the confirmation of closing it. */
+export async function activeRecurringCount(db: Db, accountId: string): Promise<number> {
+  const [{ n }] = await db.select<{ n: number }>(
+    "SELECT count(*) AS n FROM recurring WHERE finished = 0 AND (account_id = ? OR transfer_account_id = ?)", [accountId, accountId]);
+  return n;
 }
 
 export interface StarterCategory {
@@ -122,6 +157,7 @@ export async function deleteAccount(db: Db, id: string): Promise<void> {
   if (tables.has("bill_rule")) stmts.push({ sql: `DELETE FROM bill_rule WHERE recurring_id IN (${myRecurring})`, params: [id] });
   stmts.push(
     { sql: "DELETE FROM recurring WHERE account_id = ?", params: [id] },
+    { sql: "DELETE FROM setting WHERE key = ? AND value = ?", params: [DEFAULT_ACCOUNT_KEY, id] },
     { sql: "DELETE FROM account WHERE id = ?", params: [id] },
   );
   await db.batch(stmts);

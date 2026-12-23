@@ -30,7 +30,7 @@ export const shell: Record<string, string> = {
   "Novi računi s maila: {n}": "New bills from mail: {n}",
   "Povezano s ponavljajućim stavkama: {n}": "Linked to recurring items: {n}",
   "Pregledaj račune": "Review bills",
-  "Računi koji čekaju: {n}": "Bills waiting: {n}",
+  "Nepovezani ili još nepregledani računi: {n}": "Bills not linked or not seen yet: {n}",
   // start screen
   "Otvaram {path}…": "Opening {path}…",
   "Otvaranje baze traje predugo. Zatvori i ponovno pokreni aplikaciju.": "Opening the database is taking too long. Close the app and start it again.",
@@ -87,6 +87,25 @@ export const shell: Record<string, string> = {
   "Vrsta": "Type",
   "Početni saldo": "Opening balance",
   "Neispravan početni saldo.": "Invalid opening balance.",
+  "Drugo": "Other",
+  // account settings
+  "Postavke računa": "Account settings",
+  "Postavke računa {name}": "Settings of account {name}",
+  "Zadani račun": "Default account",
+  "zadani": "default",
+  "Jedini otvoreni račun uvijek je zadani.": "The only open account is always the default.",
+  "Za promjenu označi drugi račun kao zadani.": "To change it, mark another account as the default.",
+  "Otvara se u izborniku Transakcije, na svim tvojim uređajima.": "Opens from Transactions in the menu, on all your devices.",
+  "Zatvori račun": "Close account",
+  "Ponovno otvori": "Reopen",
+  "Zatvaranje računa": "Close account",
+  "Zatvoriti račun {name}? Prelazi među zatvorene račune, a transakcije ostaju. Možeš ga ponovno otvoriti u njegovim postavkama.":
+    "Close the account {name}? It moves to the closed accounts and its transactions stay. You can reopen it in its settings.",
+  "Saldo {amount} više se ne broji u ukupno stanje.": "Its balance of {amount} no longer counts in the total.",
+  "{n} ponavljajuća stavka ovog računa ostaje aktivna.": "{n} recurring item of this account stays active.",
+  "{n} ponavljajućih stavki ovog računa ostaje aktivno.": "{n} recurring items of this account stay active.",
+  "Nema otvorenog računa. Dodaj novi ili ponovno otvori zatvoreni u njegovim postavkama.":
+    "No account is open. Add a new one, or reopen a closed one in its settings.",
   // settings
   "Odaberi mapu za kopije.": "Choose a folder for backups.",
   "Vrijede za ovo računalo, ne spremaju se u bazu.": "These apply to this computer and are not stored in the database.",

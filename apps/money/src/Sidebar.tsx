@@ -9,6 +9,8 @@ import { usePrivateMode } from "./privacy.ts";
 export type View =
   | { kind: "home" }
   | { kind: "account"; id: string }
+  /** The same screen from the menu item "Transakcije": the default account, or the one picked there. */
+  | { kind: "transactions"; id?: string }
   | { kind: "upcoming" }
   | { kind: "bills" }
   | { kind: "cashflow" }
@@ -26,13 +28,15 @@ interface Props {
   accounts: AccountSummary[];
   /** Current value of the portfolio, shown on its menu item. */
   portfolioValue?: number | null;
-  /** Bills from mail waiting to be linked or paid, shown on "Pristigli računi" (0 = nothing shown). */
+  /** Bills from mail not linked or not seen yet, shown on "Pristigli računi" (0 = nothing shown). */
   billsToHandle?: number;
   view: View;
   onSelect: (v: View) => void;
   dbPath: string;
   /** Opens the dialog for a new account. */
   onAddAccount?: () => void;
+  /** Opens the settings of an account (name, type, default, closing). */
+  onAccountSettings: (account: AccountSummary) => void;
   /** Asks to delete a closed account. */
   onDeleteAccount?: (account: AccountSummary) => void;
 }
@@ -41,6 +45,7 @@ type NavKind = Exclude<View["kind"], "account" | "portfolio" | "settings" | "acc
 /** Menu items, labels translated when drawn. */
 const nav = (): { kind: NavKind; label: string; icon: IconName }[] => [
   { kind: "home", label: t("Početna"), icon: "home" },
+  { kind: "transactions", label: t("Transakcije"), icon: "transactions" },
   { kind: "upcoming", label: t("Nadolazeće"), icon: "upcoming" },
   { kind: "bills", label: t("Pristigli računi"), icon: "bills" },
   { kind: "cashflow", label: t("Tijek novca"), icon: "cashflow" },
@@ -81,7 +86,7 @@ function useCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
-export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onSelect, dbPath, onAddAccount, onDeleteAccount }: Props) {
+export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onSelect, dbPath, onAddAccount, onAccountSettings, onDeleteAccount }: Props) {
   const [showClosed, setShowClosed] = useState(false);
   const [collapsed, toggle] = useCollapsed();
   const open = accounts.filter((a) => !a.closed);
@@ -94,16 +99,31 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
   const money = (c: number) => (hidden ? "•••" : formatMoney(c, "EUR"));
 
   const item = (a: AccountSummary) => (
-    <button
-      key={a.id}
-      className={"nav-item account" + (isActive({ kind: "account", id: a.id }) ? " active" : "")}
-      onClick={() => onSelect({ kind: "account", id: a.id })}
-      title={collapsed ? `${a.name}: ${money(a.balance)}` : undefined}
-    >
-      <Icon name="account" />
-      <span className="name">{a.name}</span>
-      <Amount cents={a.balance} sensitive />
-    </button>
+    <div key={a.id} className="side-account">
+      <button
+        className={"nav-item account" + (isActive({ kind: "account", id: a.id }) ? " active" : "")}
+        onClick={() => onSelect({ kind: "account", id: a.id })}
+        title={collapsed ? `${a.name}: ${money(a.balance)}` : undefined}
+      >
+        <Icon name="account" />
+        <span className="name">{a.name}{a.isDefault && open.length > 1 && <span className="default-mark" title={t("Zadani račun")}> ★</span>}</span>
+        <Amount cents={a.balance} sensitive />
+      </button>
+      {!collapsed && (
+        <span className="side-tools">
+          {a.closed && onDeleteAccount && (
+            <button className="side-tool side-del" onClick={() => onDeleteAccount(a)}
+              title={t("Obriši račun {name}", { name: a.name })} aria-label={t("Obriši račun {name}", { name: a.name })}>
+              <Icon name="trash" size={14} />
+            </button>
+          )}
+          <button className="side-tool" onClick={() => onAccountSettings(a)}
+            title={t("Postavke računa {name}", { name: a.name })} aria-label={t("Postavke računa {name}", { name: a.name })}>
+            <Icon name="settings" size={14} />
+          </button>
+        </span>
+      )}
+    </div>
   );
 
   return (
@@ -122,7 +142,7 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
             title={collapsed ? n.label : undefined}>
             <Icon name={n.icon} />
             <span className="name">{n.label}</span>
-            {n.kind === "bills" && billsToHandle > 0 && <span className="nav-count" title={t("Računi koji čekaju: {n}", { n: billsToHandle })}>{billsToHandle}</span>}
+            {n.kind === "bills" && billsToHandle > 0 && <span className="nav-count" title={t("Nepovezani ili još nepregledani računi: {n}", { n: billsToHandle })}>{billsToHandle}</span>}
           </button>
         ))}
       </nav>
@@ -155,17 +175,7 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
           </button>
           {showClosed && (
             <nav>
-              {closed.map((a) => (
-                <div key={a.id} className="closed-account">
-                  {item(a)}
-                  {onDeleteAccount && !collapsed && (
-                    <button className="side-del" onClick={() => onDeleteAccount(a)}
-                      title={t("Obriši račun {name}", { name: a.name })} aria-label={t("Obriši račun {name}", { name: a.name })}>
-                      <Icon name="trash" size={14} />
-                    </button>
-                  )}
-                </div>
-              ))}
+              {closed.map(item)}
             </nav>
           )}
         </>

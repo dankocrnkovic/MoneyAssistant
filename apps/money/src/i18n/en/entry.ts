@@ -29,8 +29,9 @@ export const entry: Record<string, string> = {
   "transakcija": "transaction",
   "transakcija#pl": "transactions",
   "zatvoren": "closed",
-  "Dvoklik ili Enter za uređivanje · Del za brisanje · zadnji red za novu transakciju":
-    "Double-click or Enter to edit · Del to delete · last row for a new transaction",
+  "Dvoklik ili Enter otvara transakciju · Del za brisanje · zadnji red za novu transakciju":
+    "Double-click or Enter opens a transaction · Del to delete · last row for a new one",
+  "Zatvoreni računi": "Closed accounts",
   "Traži primatelja, kategoriju, bilješku…": "Search payee, category, memo…",
   "Nova transakcija": "New transaction",
   "Uređivanje transakcije": "Edit transaction",
@@ -46,7 +47,7 @@ export const entry: Record<string, string> = {
     "This is a transfer, so the matching transaction in account {account} will be deleted too.",
   "Split": "Split",
   "Split ({n})": "Split ({n})",
-  "Uredi (Enter ili dvoklik)": "Edit (Enter or double-click)",
+  "Uredi u retku": "Edit in the row",
 
   // Transaction editor
   "Upiši iznos isplate ili uplate.": "Enter a payment or deposit amount.",

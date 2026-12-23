@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
 import {
-  adoptSnapshot, connectReplica, deleteTransaction, enterAutoEntries, exportChanges, getSyncMeta, getSyncStatus,
-  getTransaction, importChanges, listSnapshots, migrate, recurringInstanceId, saveRecurring, saveTransaction,
-  SyncError, writeSnapshot, type SyncStore, type TransactionInput,
+  adoptSnapshot, connectReplica, countBillsToHandle, deleteTransaction, enterAutoEntries, exportChanges, getSyncMeta, getSyncStatus,
+  getInboxBill, getTransaction, importChanges, linkBill, listAccounts, listSnapshots, markBillsSeen, migrate, recurringInstanceId, saveRecurring, saveTransaction,
+  setDefaultAccount, SyncError, writeSnapshot, type SyncStore, type TransactionInput,
 } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "money-sync-"));
@@ -145,6 +145,31 @@ describe("sync", () => {
     // Applying does not count as a local change, so nothing is sent back.
     expect((await getSyncStatus(a)).pending).toBe(0);
     expect(await importChanges(a, store)).toMatchObject({ packages: 0 });
+  });
+
+  it("brings the default account and seen bills over, and seeing a bill never undoes a link made elsewhere", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    await a.batch([
+      { sql: "INSERT INTO recurring (id, account_id, amount, frequency, anchor_date) VALUES ('R','A',-1000,'monthly','2026-12-01')" },
+      { sql: "INSERT INTO inbox_bill (id, received_at, extracted_by) VALUES ('B1','2026-12-01','manual')" },
+    ]);
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    await sync(b, store);
+
+    await setDefaultAccount(a, "G");
+    await linkBill(a, "B1", "R");
+    await later(b, Date.now() + 60_000);
+    await markBillsSeen(b, ["B1"]); // later than the link, and before the phone knows of it
+    await sync(a, store);
+    await sync(b, store);
+    await sync(a, store);
+    for (const db of [a, b]) {
+      expect((await getInboxBill(db, "B1"))?.status).toBe("linked");
+      expect(await countBillsToHandle(db)).toBe(0);
+      expect((await listAccounts(db)).filter((x) => x.isDefault).map((x) => x.id)).toEqual(["G"]);
+    }
   });
 
   it("keeps the newer edit of a split transaction whole, never a mix of lines", async () => {
