@@ -128,8 +128,9 @@ input { font: inherit; }
 .register-title { grid-area: title; min-width: 0; }
 .register-tools { grid-area: tools; display: flex; align-items: center; gap: 16px; }
 .register-balance { grid-area: balance; }
-/* The account's settings, right after its name. */
-.register-name { display: flex; align-items: center; gap: 4px; margin: -3px 0 -3px -6px; }
+/* The name and the account's settings. The margin takes back the picker's border and padding (7px) and
+   the 4px the browser adds inside a select, so the name lines up with the text below it. */
+.register-name { display: flex; align-items: center; gap: 4px; margin: -3px 0 -3px -11px; }
 .register-name h1 { min-width: 0; }
 .register-settings {
   display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; padding: 0;
