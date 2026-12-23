@@ -96,7 +96,8 @@ export const shell: Record<string, string> = {
   "zadani": "default",
   "Jedini otvoreni račun uvijek je zadani.": "The only open account is always the default.",
   "Za promjenu označi drugi račun kao zadani.": "To change it, mark another account as the default.",
-  "Otvara se u izborniku Transakcije, na svim tvojim uređajima.": "Opens from Transactions in the menu, on all your devices.",
+  "Nudi se prvi za novi trošak i otvara se u Transakcijama na mobitelu. Vrijedi na svim tvojim uređajima.":
+    "Offered first for a new expense and opened under Transactions on a phone. Applies on all your devices.",
   "Zatvori račun": "Close account",
   "Ponovno otvori": "Reopen",
   "Zatvaranje računa": "Close account",

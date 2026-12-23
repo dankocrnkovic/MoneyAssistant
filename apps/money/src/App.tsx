@@ -218,7 +218,9 @@ export default function App() {
   return (
     <div className="shell">
       {!narrow && (
-        <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} view={view} onSelect={setView} dbPath={dbPath}
+        <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} onSelect={setView} dbPath={dbPath}
+          // A phone-sized window made larger: "Transakcije" is not in this menu, its account is.
+          view={view.kind === "transactions" && account ? { kind: "account", id: account.id } : view}
           onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
       )}
       <main className="main">
