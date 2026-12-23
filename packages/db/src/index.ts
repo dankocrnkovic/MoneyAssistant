@@ -15,3 +15,4 @@ export * from "./instances.ts";
 export * from "./receipts.ts";
 export * from "./files.ts";
 export * from "./sync.ts";
+export * from "./changeMark.ts";
