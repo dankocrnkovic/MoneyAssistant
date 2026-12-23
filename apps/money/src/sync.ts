@@ -2,14 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   adoptSnapshot, exportChanges, folderProtection, listSnapshots, migrate, runSync, SyncError, type Db, type ImportResult, type SyncErrorCode,
 } from "@money/db";
+import { syncAiKeys } from "./ai.ts";
 import { androidDbPath, inTauri, onDbWrite, openDb, protectionOf } from "./db.ts";
 import { convertAfterImport, syncFiles, type FilesRun, type FileStore } from "./files.ts";
 import { savePrefs } from "./prefs.ts";
 import { unlockFolder } from "./protection.ts";
 
 /**
- * Sync of the open database through a folder in OneDrive or Google Drive (docs/07-android.md,
- * chapter 3). The logic is in @money/db (sync.ts); here: which folder, when, and the status.
+ * Sync of the open database through a folder in OneDrive or Google Drive. The logic is in
+ * @money/db (sync.ts); here: which folder, when, and the status.
  * The desktop reaches the folder on disk; the Android app reaches the same folder in OneDrive
  * through Microsoft Graph (src-tauri/src/onedrive.rs), saved as the folder ONEDRIVE.
  */
@@ -195,6 +196,7 @@ export function syncNow(db: Db, dbPath: string): Promise<SyncRun> | null {
       result.exported = r.exported;
       result.imported = r.imported;
       if (r.imported.packages && (await convertAfterImport(db, dbPath))) result.exported += await exportChanges(db, store, r.key);
+      await syncAiKeys(store, protectionOf(dbPath)?.syncKey ?? null).catch((e) => console.warn("AI keys not synced", e));
       const complete = !r.imported.behind.length && !r.imported.newerSchema && !r.imported.failed;
       filesNow(db, dbPath, store, complete);
     } catch (e) {

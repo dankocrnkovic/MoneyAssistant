@@ -1,4 +1,4 @@
-/** Password protection and saved bill files (docs/09-zastita-lozinkom.md). */
+/** Password protection and saved bill files. */
 export const protection: Record<string, string> = {
   "Sinkronizacija je zaustavljena": "Sync has stopped",
   "Lozinka je promijenjena na drugom uređaju.": "The password was changed on another device.",
@@ -90,6 +90,14 @@ export const protection: Record<string, string> = {
   "Potvrdi": "Confirm",
   "Ako baza ima lozinku, imaju je i kopije. Spremljeni računi (mapa bills uz bazu) nisu u kopiji.":
     "If the database has a password, so do the backups. Saved bills (the bills folder next to the database) are not in the backup.",
+  "Ključ je obrisan. S ostalih uređaja briše se kad se sinkroniziraju. Da više nigdje ne vrijedi, opozovi ga i kod pružatelja.":
+    "The key was deleted. It is deleted from your other devices when they sync. To make it invalid everywhere, revoke it at the provider too.",
+  "Ključ se, šifriran, sinkronizira na tvoje ostale uređaje; na svakom posebno uključuješ slanje fotografija.":
+    "The key syncs, encrypted, to your other devices; you turn on sending photos on each of them separately.",
+  "Ključ ostaje na ovom uređaju. Na ostale se sinkronizira samo kad je baza zaštićena lozinkom.":
+    "The key stays on this device. It syncs to the others only when the database is protected by a password.",
+  "API ključ briše se sa svih tvojih sinkroniziranih uređaja, a AI obrada računa se isključuje.":
+    "The API key is deleted from all your synced devices, and AI receipt reading is turned off.",
   // Errors from @money/db and src-tauri (vault.rs, crypt.rs, files.rs)
   "Datoteka group.json u mapi za sinkronizaciju ne može se pročitati.": "The file group.json in the sync folder cannot be read.",
   "Mapa za sinkronizaciju još nije cijela preuzeta. Pokušaj ponovno za koju minutu.":
