@@ -50,8 +50,8 @@ export const protection: Record<string, string> = {
   "Dosadašnje kopije baze ostaju bez lozinke. Obriši ih sam ako ih ne želiš.":
     "Existing copies of the database stay without a password. Delete them yourself if you do not want them.",
   "Ponovno šifriraj i sve spremljene račune": "Also encrypt all saved bills again",
-  "Potrebno je samo ako je netko drugi saznao staru lozinku i ima kopiju baze. Računi se tada ponovno šalju u OneDrive. Starije sigurnosne kopije i dalje se otvaraju starom lozinkom.":
-    "Needed only if someone else learned the old password and has a copy of the database. The bills are then sent to OneDrive again. Older backups still open with the old password.",
+  "Potrebno je samo ako je netko drugi saznao staru lozinku i ima kopiju baze. Računi se tada ponovno šalju u mapu za sinkronizaciju. Starije sigurnosne kopije i dalje se otvaraju starom lozinkom.":
+    "Needed only if someone else learned the old password and has a copy of the database. The bills are then sent to the sync folder again. Older backups still open with the old password.",
   "Lozinka je spremljena na sigurno mjesto. Izgubljena se ne može vratiti, a bez nje nema otvaranja na novom uređaju ni iz kopije.":
     "The password is stored in a safe place. A lost one cannot be recovered, and without it nothing opens on a new device or from a backup.",
   "Šifriram…": "Encrypting…",

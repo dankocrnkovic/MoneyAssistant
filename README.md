@@ -72,11 +72,15 @@ Gmail is connected on a computer. Its bills reach your phone through sync.
 Each device works on its own copy of the database, also offline, and only the changes travel through a folder in your own cloud. There is no server in between.
 
 - **OneDrive.** Sign in to the same personal Microsoft account on every device, computer or phone. The app uses the folder `Apps/Money Assistant` there, so there is nothing to choose, and the OneDrive program is not needed.
-- **Another folder.** Computers can instead use a folder on disk that another program syncs, for example Google Drive, Dropbox or a NAS (*Advanced* in the same place). A phone cannot use such a folder.
+- **Google Drive.** Sign in to the same Google account on every device. The app makes a folder `Money Assistant` there. It can only see files it made itself, not the rest of your Drive, so don't add, move or rename files in that folder.
+- **Another folder.** Computers can instead use a folder on disk that another program syncs, for example Dropbox or a NAS (*Advanced* in the same place). A phone cannot use such a folder. The `Money Assistant` folder of the Google Drive program cannot be used this way: sign in instead.
+- All devices must use the same cloud and the same account. A device is signed in to one cloud at a time.
 - Saved bills and receipt photos sync too. A computer downloads all of them, a phone only the ones you open.
 - If you change the same item on two devices, the newer change wins, and Settings shows how many were not applied.
 
-To start, open *Settings → Sync with other devices* on the computer that has your data, choose *Sign in to OneDrive* and then *Turn on sync*. On a second computer choose *Database from another device through OneDrive* on the first screen, or *New database from OneDrive* in Settings. On a phone choose *Database from the computer through OneDrive* on the first screen.
+To start, open *Settings → Sync with other devices* on the computer that has your data, choose *Sign in to OneDrive* or *Sign in to Google Drive* and then *Turn on sync*. On a second computer choose *Database from another device through…* your cloud on the first screen, or *New database from…* in Settings. On a phone choose *Database from the computer through…* on the first screen.
+
+To move to the other cloud, let all devices finish syncing, then on one computer turn sync off, sign out, sign in to the new cloud and turn sync on there. The other devices must then download a new database from there; what they had not sent before is not carried over.
 
 If a computer already syncs `Apps/Money Assistant` through the OneDrive program, it keeps working. *Connect directly to OneDrive* in Settings changes it over; the other devices do not have to change at the same time.
 
@@ -134,7 +138,7 @@ The Android app has the same screens in a phone layout. Money import, connecting
 ## Privacy
 
 - Your data is stored on your own device, in a SQLite file and a `bills/` folder next to it. It is not uploaded unless you turn on a feature that does so.
-- **Sync** (optional) copies the database and the saved bills to your OneDrive, or to another folder you choose. Without a password, anyone with access to that folder can read them.
+- **Sync** (optional) copies the database and the saved bills to your OneDrive or Google Drive, or to another folder you choose. Without a password, anyone with access to that folder can read them.
 - **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in the system's secure store. Bill PDFs are saved in a `bills/` folder next to your database and, if sync is on, in your sync folder.
 - **Photos of bills and receipts** are read on your device, with the barcode reader in the app and the system's OCR. On Android the OCR is Google's ML Kit, which reads the photo on the phone but sends Google technical data about its use. Bill photos you add, and smaller copies of receipt photos, are saved in the same `bills/` folder.
 - **Password** (optional): encrypts all of this, and the keys stay in the system's secure store. A lost password cannot be recovered.
@@ -178,7 +182,7 @@ The Windows build is required. If the macOS or Android build fails, the draft is
 
 **Updates.** The app's updater (Tauri) reads `latest.json` from the latest *published* release and installs only an update signed with the update key. On Android the app reads the same file and hands the APK to the system installer, which checks the APK's own signature (see *Build for Android*). The public half of the update key is `plugins.updater.pubkey` in `tauri.conf.json`. The private key is `%USERPROFILE%\.tauri\money-assistant.key` (no password) and must never be committed. Add its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; the release workflow fails without it. Keep a copy of the key somewhere safe: without it, installed apps cannot be updated anymore. A local `pnpm app:installer` uses the same key file if it exists and otherwise builds without update files.
 
-For the Gmail client to be built in, add the repository secret `GOOGLE_CLIENT_JSON` (*Settings → Secrets and variables → Actions*) with the contents of `google-client.json`. Without it, users enter their own Client ID and secret in Settings.
+For the Gmail client to be built in, add the repository secret `GOOGLE_CLIENT_JSON` (*Settings → Secrets and variables → Actions*) with the contents of `google-client.json`. Without it, users enter their own Client ID and secret in Settings. In the same way, `GOOGLE_DRIVE_CLIENT_JSON` holds the contents of `google-drive-client.json` for sync through Google Drive; without it, the apps for computers do not offer Google Drive.
 
 ### Code signing
 
@@ -228,6 +232,7 @@ pnpm --filter money tauri android build --apk --debug --target aarch64    # a de
 - **Debug and release builds** have different signatures. Changing from one to the other means uninstalling the app, which **deletes the database on the phone**.
 - **Test native plugins on a release APK too.** R8 removes classes that ML Kit creates by reflection, unless `proguard-rules.pro` keeps them; a debug APK does not show this.
 - **OneDrive sign-in** uses an app registered in Microsoft Entra for personal accounts, with the delegated permissions `Files.ReadWrite` and `offline_access`. Computers use the same registration, which has `http://localhost` under *Mobile and desktop applications*; its id is also in `src/microsoft.rs`. For Android the registration lists the package `hr.money.app` and the signature hash of each signing key. The same hash is in `res/raw/msal_config.json` (debug and release) and `msalSignatureHash` in `app/build.gradle.kts`. A new signing key must be added in all these places.
+- **Google Drive sign-in** goes through Google Play services, which recognize the app by its package and signing key. Each signing key needs its own Android client in Google Cloud (see *Google Drive setup*); nothing is written in the code.
 
 ## Development
 
@@ -290,12 +295,12 @@ pnpm run import-mny             # money_raw.sqlite -> data/money.db, then checks
 
 ## Gmail setup
 
-Reading bills from Gmail needs a Google Cloud project that represents the app. **One person creates it once**: whoever builds the app. Everyone else signs in to their own Gmail with the same client. It is free.
+Reading bills from Gmail needs a Google Cloud project that represents the app. Sync through Google Drive uses a separate one (see *Google Drive setup*). **One person creates it once**: whoever builds the app. Everyone else signs in to their own Gmail with the same client. It is free.
 
-1. **Project.** In the [Google Cloud Console](https://console.cloud.google.com/projectcreate), create a project, for example "Money Assistant".
+1. **Project.** In the [Google Cloud Console](https://console.cloud.google.com/projectcreate), create a project, for example "Money Assistant mail invoices".
 2. **Gmail API.** Enable the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
 3. **Consent screen** ([Google Auth Platform](https://console.cloud.google.com/auth/overview)):
-   - **Branding:** set the app name to "Money Assistant" and add your e-mail address. For publishing you also need these pages from the repository (`xxx` is the GitHub account it is on):
+   - **Branding:** set the app name to "Money Assistant mail invoices" and add your e-mail address. For publishing you also need these pages from the repository (`xxx` is the GitHub account it is on):
      - home page: `https://github.com/xxx/MoneyAssistant`;
      - privacy policy: `https://github.com/xxx/MoneyAssistant/blob/main/PRIVACY.md`;
      - terms: `https://github.com/xxx/MoneyAssistant/blob/main/TERMS.md`;
@@ -305,11 +310,22 @@ Reading bills from Gmail needs a Google Cloud project that represents the app. *
    - **Audience:** External.
    - **Data access:** add the scope `https://www.googleapis.com/auth/gmail.readonly`.
 4. **Client.** Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client and download its JSON. Save it as `apps/money/src-tauri/google-client.json`; `build.rs` builds it into the app. The file is git-ignored and must never be committed. Without it, the Client ID and secret can be entered in Settings.
-5. **Publish.** Under Audience, click **Publish app** so the status is **In production**. In Testing, the sign-in expires every 7 days. Verification is not needed for personal use with up to 100 users. Instead, Google shows "Google hasn't verified this app" once at sign-in, and you continue with *Advanced → Go to Money Assistant (unsafe)*.
+5. **Publish.** Under Audience, click **Publish app** so the status is **In production**. In Testing, the sign-in expires every 7 days. Verification is not needed for personal use with up to 100 users. Instead, Google shows "Google hasn't verified this app" once at sign-in, and you continue with *Advanced → Go to Money Assistant mail invoices (unsafe)*.
 6. **Gmail label.** Create a label for bills, for example *Bills*. Then add a Gmail filter for each biller that applies the label, and also apply it to existing conversations.
 7. **In the app:** go to *Settings → Bills from Gmail → Connect Gmail…*, then add your bill labels.
 
 You can revoke access in the app (*Disconnect Gmail*) or in your [Google account](https://myaccount.google.com/connections).
+
+## Google Drive setup
+
+Sync through Google Drive needs its own Google Cloud project. It must not be the Gmail one: *Disconnect Gmail* withdraws the user's consent for the whole project, which would also sign every device out of sync. Again, whoever builds the app creates it once.
+
+1. **Project.** [Create a project](https://console.cloud.google.com/projectcreate), for example "Money Assistant sync", and enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in it.
+2. **Consent screen**, as for Gmail: external, with the scope `https://www.googleapis.com/auth/drive.file`. It covers only files the app made and is not a sensitive scope. Click **Publish app**, otherwise the sign-in expires every 7 days.
+3. **Desktop client.** Create a **Desktop app** client and save its JSON as `apps/money/src-tauri/google-drive-client.json` (git-ignored, never commit it). `build.rs` builds it into the app. Without the file, the app for computers does not offer Google Drive.
+4. **Android clients.** Create one **Android** client for each signing key, with the package `hr.money.app` and the key's SHA-1 (`keytool -list -v -keystore <file>`): one for the release key and one for the debug key of each developer. They need no file.
+
+All these clients must be in the same project, because Google shows an app's files only to clients of the project that made them.
 
 ## License
 

@@ -1,22 +1,23 @@
 fn main() {
-    gmail_client();
+    google_client("google-client.json", "MONEY_GMAIL");
+    google_client("google-drive-client.json", "MONEY_DRIVE");
     tauri_build::build()
 }
 
-/// Builds the app's Google OAuth client (Gmail for bills, src/gmail.rs) into the binary when
-/// `google-client.json` is present: the file Google Cloud Console downloads for a "Desktop app"
-/// client. The file is not in git (.gitignore); without it the user enters a client in Settings.
-/// For installed apps Google does not treat the client secret as a secret.
-fn gmail_client() {
-    const FILE: &str = "google-client.json";
-    println!("cargo:rerun-if-changed={FILE}");
-    let Ok(json) = std::fs::read_to_string(FILE) else { return };
+/// Builds one of the app's Google OAuth clients into the binary when its file is present: the file
+/// Google Cloud Console downloads for a "Desktop app" client. One is for bills from Gmail
+/// (src/gmail.rs; without it the user enters a client in Settings), the other for the sync folder
+/// in Google Drive (src/google.rs; without it Google Drive is not offered). The files are not in
+/// git (.gitignore). For installed apps Google does not treat the client secret as a secret.
+fn google_client(file: &str, name: &str) {
+    println!("cargo:rerun-if-changed={file}");
+    let Ok(json) = std::fs::read_to_string(file) else { return };
     let (Some(id), Some(secret)) = (json_string(&json, "client_id"), json_string(&json, "client_secret")) else {
-        println!("cargo:warning={FILE}: client_id or client_secret not found");
+        println!("cargo:warning={file}: client_id or client_secret not found");
         return;
     };
-    println!("cargo:rustc-env=MONEY_GMAIL_CLIENT_ID={id}");
-    println!("cargo:rustc-env=MONEY_GMAIL_CLIENT_SECRET={secret}");
+    println!("cargo:rustc-env={name}_CLIENT_ID={id}");
+    println!("cargo:rustc-env={name}_CLIENT_SECRET={secret}");
 }
 
 /// The string value of `"key": "value"` in a small JSON file (no escapes in OAuth client values).

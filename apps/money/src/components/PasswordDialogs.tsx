@@ -3,7 +3,7 @@ import { getSyncMeta, listDevices, type Db } from "@money/db";
 import { inTauri, onAndroid, protectionOf } from "../db.ts";
 import { MIN_PASSWORD, newPassword, removePassword, setPassword } from "../protection.ts";
 import { loadSettings } from "../settings.ts";
-import { storeFor, syncFolder } from "../sync.ts";
+import { cloudOf, storeFor, syncFolder } from "../sync.ts";
 import { t, tError } from "../i18n/index.ts";
 import { Modal } from "./Modal.tsx";
 
@@ -141,7 +141,7 @@ export function SetPasswordDialog({ db, dbPath, onDone, onClose }: { db: Db; dbP
         {synced && (
           <p className="muted small-note">
             {t("Ostali povezani uređaji jednom će tražiti ovu lozinku.")}
-            {!changing && <>{" "}{t("OneDrive neko vrijeme čuva obrisane čitljive datoteke: poslije isprazni koš na onedrive.com.")}</>}
+            {!changing && cloudOf(syncFolder(dbPath)) !== "gdrive" && <>{" "}{t("OneDrive neko vrijeme čuva obrisane čitljive datoteke: poslije isprazni koš na onedrive.com.")}</>}
           </p>
         )}
         {!changing && (
@@ -157,7 +157,7 @@ export function SetPasswordDialog({ db, dbPath, onDone, onClose }: { db: Db; dbP
               <input type="checkbox" checked={reseal} onChange={(e) => setReseal(e.target.checked)} /> {t("Ponovno šifriraj i sve spremljene račune")}
             </label>
             <p className="muted small-note">
-              {t("Potrebno je samo ako je netko drugi saznao staru lozinku i ima kopiju baze. Računi se tada ponovno šalju u OneDrive. Starije sigurnosne kopije i dalje se otvaraju starom lozinkom.")}
+              {t("Potrebno je samo ako je netko drugi saznao staru lozinku i ima kopiju baze. Računi se tada ponovno šalju u mapu za sinkronizaciju. Starije sigurnosne kopije i dalje se otvaraju starom lozinkom.")}
             </p>
           </>
         )}

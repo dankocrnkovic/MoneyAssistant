@@ -1,5 +1,5 @@
-//! The sync folder on disk, for a computer that does not reach OneDrive directly (onedrive.rs): a
-//! folder that another program keeps in step with a cloud or a server. The sync logic is in
+//! The sync folder on disk, for a computer that does not reach a cloud directly (onedrive.rs,
+//! gdrive.rs): a folder that another program keeps in step with a cloud or a server. The sync logic is in
 //! packages/db/src/sync.ts; these commands only list, read and write its files.
 //!
 //! Paths are relative to the folder and checked, so nothing outside it can be touched. Files are
@@ -91,7 +91,12 @@ pub fn sync_put_file(dir: String, rel: String, local: String, keep: bool) -> Res
 #[tauri::command]
 pub fn sync_get_file(dir: String, rel: String, local: String) -> Result<(), String> {
     let bytes = fs::read(resolve(&dir, &rel)?).map_err(|e| e.to_string())?;
-    write_atomic(Path::new(&local), &bytes)
+    save_download(&local, &bytes)
+}
+
+/// Saves a file from the sync folder to a local path, whole or not at all.
+pub fn save_download(local: &str, bytes: &[u8]) -> Result<(), String> {
+    write_atomic(Path::new(local), bytes)
 }
 
 /// A path in the system's temp folder for a snapshot; the file does not exist yet. On Android

@@ -8,7 +8,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <!-- No copies of the app's data in Google's backup or moved to a new phone: the database is
-         synced through the user's OneDrive, and its key never leaves the phone. -->
+         synced through the user's OneDrive or Google Drive, and its key never leaves the phone. -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

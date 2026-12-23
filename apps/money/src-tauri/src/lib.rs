@@ -1,3 +1,6 @@
+// The account of the sync folder's cloud on a computer: sign-in in the browser, tokens.
+#[cfg(desktop)]
+mod account;
 // Receipt photos read by an AI provider with the user's own key.
 mod ai;
 // Updates of the Android app from GitHub Releases (the Tauri updater is desktop only).
@@ -9,17 +12,23 @@ mod bills;
 // Password protection of the database, sync and bills.
 mod crypt;
 mod files;
+// The sync folder in Google Drive.
+mod gdrive;
 // Desktop only: Gmail sign-in (loopback redirect, OS credential store),
 // the .mny import (Java + mdbtools) and opening pages in the system browser.
 #[cfg(desktop)]
 mod gmail;
+// Sign-in to Google for Google Drive (Google Play services on Android).
+#[cfg(desktop)]
+mod google;
 #[cfg(desktop)]
 mod links;
 #[cfg(desktop)]
 mod mny;
-// Sign-in in the system browser: for Gmail, and to Microsoft for OneDrive (MSAL on Android).
+// Sign-in to Microsoft for OneDrive (MSAL on Android).
 #[cfg(desktop)]
 mod microsoft;
+// Sign-in in the system browser, for all of these.
 #[cfg(desktop)]
 mod oauth;
 mod ocr;
@@ -42,7 +51,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(ocr::mlkit::init()).plugin(secrets::init());
+    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(gdrive::init()).plugin(ocr::mlkit::init()).plugin(secrets::init());
     builder
         .invoke_handler(tauri::generate_handler![
             vault::db_open, vault::db_unlock, vault::db_check_password, vault::db_protect, vault::db_unprotect,
@@ -106,6 +115,17 @@ pub fn run() {
             onedrive::onedrive_sign_in,
             onedrive::onedrive_cancel_sign_in,
             onedrive::onedrive_sign_out,
+            gdrive::gdrive_list,
+            gdrive::gdrive_read_text,
+            gdrive::gdrive_write_text,
+            gdrive::gdrive_remove,
+            gdrive::gdrive_put_file,
+            gdrive::gdrive_get_file,
+            gdrive::gdrive_available,
+            gdrive::gdrive_account,
+            gdrive::gdrive_sign_in,
+            gdrive::gdrive_cancel_sign_in,
+            gdrive::gdrive_sign_out,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

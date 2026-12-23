@@ -141,7 +141,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
 
         {inTauri && <ProtectionSettings db={db} dbPath={dbPath} />}
 
-        {/* Directly with OneDrive; a computer can use a folder on disk instead. */}
+        {/* Directly with a cloud; a computer can use a folder on disk instead. */}
         {inTauri && <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} />}
 
         {!onAndroid && <div className="card">

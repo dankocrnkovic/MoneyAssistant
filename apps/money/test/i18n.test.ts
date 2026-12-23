@@ -58,6 +58,8 @@ describe("English translations", () => {
     expect(tx("Bills (izravno)")).toBe("Bills (direct)");
     expect(tx("prosjek 6 mj.")).toBe("6-month average");
     expect(tx("Bills : Electricity")).toBe("Bills : Electricity");
+    expect(tError("OneDrive nije dostupan: timeout")).toBe("OneDrive is not reachable: timeout");
+    expect(tError("Prijava u Google nije uspjela: 10: ")).toBe("Google sign-in failed: 10: ");
   });
 
   it("keep placeholders", () => {

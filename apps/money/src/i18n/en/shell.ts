@@ -42,10 +42,9 @@ export const shell: Record<string, string> = {
   "Počinje s osnovnim kategorijama; račune dodaješ sam": "Starts with basic categories; you add the accounts",
   "Nova baza na ovom uređaju": "New database on this device",
   "U mapi aplikacije, s osnovnim kategorijama, bez veze s računalom": "In the app's folder, with basic categories, not linked to the computer",
-  "Baza s računala preko OneDrivea": "Database from the computer through OneDrive",
-  "Baza s drugog uređaja preko OneDrivea": "Database from another device through OneDrive",
-  "Prijava u Microsoft, zatim kopija baze; dalje se promjene sinkroniziraju": "Sign in to Microsoft, then a copy of the database; changes keep syncing from then on",
-  "Prijava u Microsoft, zatim kopija baze iz mape Apps/Money Assistant; dalje se promjene sinkroniziraju": "Sign in to Microsoft, then a copy of the database from the folder Apps/Money Assistant; after that changes sync",
+  "Baza s računala preko {cloud}a": "Database from the computer through {cloud}",
+  "Baza s drugog uređaja preko {cloud}a": "Database from another device through {cloud}",
+  "Prijava u {provider}, zatim kopija baze; dalje se promjene sinkroniziraju": "Sign in to {provider}, then a copy of the database; changes keep syncing from then on",
   "Prenosi račune, transakcije, ponavljajuće stavke, budžet i investicije u novu bazu":
     "Brings accounts, transactions, recurring items, budget and investments into a new database",
   "Uvoz iz Microsoft Money…": "Import from Microsoft Money…",

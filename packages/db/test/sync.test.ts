@@ -138,6 +138,18 @@ describe("sync", () => {
     expect(await folderState(await firstDevice(setup()), store)).toBe("other");
     // Turned off and on again in a folder that was emptied meanwhile.
     expect(await folderState(a, setup())).toBe("empty");
+    // The other device moved the database to a new folder: this one has not been there.
+    const b = await joinFromSnapshot(store, "dev-phone");
+    expect(await folderState(b, store)).toBe("same");
+    const moved = setup();
+    await connectReplica(a, moved, { id: "dev-desktop", name: "Desktop" });
+    expect(await folderState(a, moved)).toBe("same");
+    expect(await folderState(b, moved)).toBe("other");
+    // The app's folder in Google Drive, seen on disk.
+    const drive = setup();
+    await drive.writeText("group.json", JSON.stringify({ group: "google-drive", created: "" }));
+    await expect(folderState(a, drive)).rejects.toMatchObject({ code: "drive-folder" });
+    await expect(connectReplica(a, drive, { id: "dev-desktop", name: "Desktop" })).rejects.toMatchObject({ code: "drive-folder" });
     // A protected folder does not say whose it is: the password decides when connecting.
     await store.writeText("group.json", JSON.stringify({ group: "encrypted", format: 2, key: "k", salt: "s", created: "" }));
     expect(await folderState(a, store)).toBe("same");

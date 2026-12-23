@@ -231,13 +231,7 @@ pub async fn onedrive_put_file(app: AppHandle, rel: String, local: String, keep:
 #[tauri::command]
 pub async fn onedrive_get_file(app: AppHandle, rel: String, local: String) -> Result<(), String> {
     let bytes = Graph::new(&app)?.get(&rel).await?.ok_or("Datoteka u OneDriveu ne postoji.")?;
-    let local = std::path::Path::new(&local);
-    if let Some(dir) = local.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let tmp = local.with_extension("download");
-    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, local).map_err(|e| e.to_string())
+    crate::sync::save_download(&local, &bytes)
 }
 
 /// The signed-in account (e-mail), or None.
