@@ -155,6 +155,9 @@ export async function androidDbPath(name = "money.db"): Promise<string> {
   return join(await appDataDir(), name);
 }
 
+/** A database in lists: on Android only its file name, since the folder is always the app's own. */
+export const dbLabel = (path: string) => (onAndroid ? path.split(/[\\/]/).pop()! : path);
+
 /** Asks for a folder (e.g. for backups). */
 export async function pickFolder(): Promise<string | null> {
   if (!inTauri) return null;
