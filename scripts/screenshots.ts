@@ -28,6 +28,8 @@ try {
     localStorage.setItem("money.settings", JSON.stringify(s)); location.reload();`).catch(() => {});
   await sleep(2500);
 
+  // The first picture after the size is set can come out tiled: it is thrown away.
+  await send("Page.captureScreenshot", { format: "png" });
   await shot("home");
   await click(".nav-item", "Checking");
   await shot("register");
