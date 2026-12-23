@@ -64,7 +64,7 @@ jobs:
           runtime=$(xcrun simctl list runtimes -j | node -e 'const r = JSON.parse(require("node:fs").readFileSync(0)).runtimes.filter((r) => r.platform === "iOS" && r.isAvailable); console.log(r.at(-1).identifier)')
           pick() { xcrun simctl list devicetypes -j | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0)).devicetypes.filter((d) => new RegExp(process.argv[1]).test(d.name)); console.log(d.at(-1).identifier)' "$1"; }
           echo "IPAD=$(xcrun simctl create 'Test iPad' "$(pick '^iPad Air 11')" "$runtime")" >> "$GITHUB_ENV"
-          echo "IPHONE=$(xcrun simctl create 'Test iPhone' "$(pick '^iPhone \d+$')" "$runtime")" >> "$GITHUB_ENV"
+          echo "IPHONE=$(xcrun simctl create 'Test iPhone' "$(pick '^iPhone 17$')" "$runtime")" >> "$GITHUB_ENV"
 
       - name: Xcode project
         run: |
