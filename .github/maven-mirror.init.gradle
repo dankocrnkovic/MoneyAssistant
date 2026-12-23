@@ -1,0 +1,23 @@
+// For builds on GitHub Actions (release.yml copies it to ~/.gradle/init.d): Maven Central often
+// answers "429 Too Many Requests" there, because many builds share the runners' addresses. Google's
+// copy of Maven Central is asked first; the build's own repositories stay behind it.
+def mirror = { repositories ->
+    repositories.maven {
+        name = 'MavenCentralMirror'
+        url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    }
+}
+
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        mirror(delegate)
+        gradlePluginPortal()
+        google()
+        mavenCentral()
+    }
+}
+
+allprojects {
+    mirror(buildscript.repositories)
+    mirror(repositories)
+}

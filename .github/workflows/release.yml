@@ -167,7 +167,9 @@ jobs:
 
   macos:
     needs: version
-    runs-on: macos-latest
+    # An Intel Mac builds the app for Apple silicon: GitHub has too few Apple silicon runners, and
+    # jobs waiting for one are cancelled after 15 minutes ("not acquired by Runner").
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -182,22 +184,37 @@ jobs:
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/money/src-tauri
 
+      # Two JDKs of the same version: one for Apple silicon, whose modules go into the app, and one
+      # that runs here (the last one set up is JAVA_HOME).
+      - uses: actions/setup-java@v4
+        id: jdk-arm
+        with:
+          distribution: temurin
+          java-version: 21
+          architecture: aarch64
+          check-latest: true
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
+          check-latest: true
 
       - name: Install
         run: pnpm install --frozen-lockfile
 
       - name: Java runtime for .mny import
         shell: pwsh
-        run: ./tools/mny-export/build-bundle.ps1
+        env:
+          ARM_JDK: ${{ steps.jdk-arm.outputs.path }}
+        run: ./tools/mny-export/build-bundle.ps1 -Jmods "$env:ARM_JDK/jmods"
 
       - name: Gmail client
         env:
@@ -226,13 +243,22 @@ jobs:
       - name: Build app and .dmg
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: pnpm --filter money tauri build --bundles app,dmg
+        run: pnpm --filter money tauri build --target aarch64-apple-darwin --bundles app,dmg
 
       - name: Release files
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          bundle=apps/money/src-tauri/target/release/bundle
+          bundle=apps/money/src-tauri/target/aarch64-apple-darwin/release/bundle
+          app="$bundle/macos/Money Assistant.app"
+          # This Mac cannot run what it built, so at least check that all of it is for Apple silicon.
+          java="$app/Contents/Resources/mny-export/runtime"
+          for file in "$app"/Contents/MacOS/* "$java/bin/java" "$java/lib/server/libjvm.dylib"; do
+            if [ "$(lipo -archs "$file")" != arm64 ]; then
+              echo "::error::Not built for Apple silicon: $file"; exit 1
+            fi
+          done
+          codesign --verify "$app"
           dmg=$(ls "$bundle"/dmg/*.dmg | head -n 1)
           update="$bundle/macos/Money Assistant.app.tar.gz"
           if [ ! -f "$dmg" ] || [ ! -f "$update" ] || [ ! -f "$update.sig" ]; then
@@ -313,8 +339,17 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # Gradle's downloads sometimes fail for a while (Maven Central's limit on requests): a mirror
+      # first, then more tries. What was already compiled and downloaded is not done again.
       - name: Build APK
-        run: pnpm --filter money tauri android build --apk --target aarch64
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/maven-mirror.init.gradle ~/.gradle/init.d/
+          for try in 1 2 3; do
+            pnpm --filter money tauri android build --apk --target aarch64 && exit 0
+            if [ "$try" -lt 3 ]; then echo "::warning::Build APK failed (try $try of 3)"; sleep 90; fi
+          done
+          exit 1
 
       # The APK is also signed with the update key, like the desktop updates, so its entry in
       # latest.json has the same form; Android itself checks the APK signature on install.
