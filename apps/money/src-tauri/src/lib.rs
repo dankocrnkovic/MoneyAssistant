@@ -1,4 +1,4 @@
-// Receipt photos read by an AI provider with the user's own key (docs/10-ai-api.md).
+// Receipt photos read by an AI provider with the user's own key.
 mod ai;
 // Updates of the Android app from GitHub Releases (the Tauri updater is desktop only).
 #[cfg(any(target_os = "android", test))]
@@ -6,10 +6,10 @@ mod apk_update;
 mod backup;
 mod batch;
 mod bills;
-// Password protection of the database, sync and bills (docs/09-zastita-lozinkom.md).
+// Password protection of the database, sync and bills.
 mod crypt;
 mod files;
-// Desktop only (docs/07-android.md): Gmail sign-in (loopback redirect, OS credential store),
+// Desktop only: Gmail sign-in (loopback redirect, OS credential store),
 // the .mny import (Java + mdbtools) and opening pages in the system browser.
 #[cfg(desktop)]
 mod gmail;
@@ -74,6 +74,7 @@ pub fn run() {
             ai::ai_providers,
             ai::ai_key_save,
             ai::ai_key_delete,
+            ai::ai_key_sync,
             ai::ai_key_check,
             ai::ai_ask,
             sync::sync_list,

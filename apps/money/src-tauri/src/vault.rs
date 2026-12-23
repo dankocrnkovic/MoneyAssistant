@@ -1,4 +1,4 @@
-//! The encrypted database (docs/09-zastita-lozinkom.md): opening it, setting, changing and
+//! The encrypted database: opening it, setting, changing and
 //! removing the password. The key is worked out from the password once and kept in the system's
 //! secret store (src/secrets.rs) under the file's salt, so on this device the app opens by itself
 //! and a copy of the file anywhere else asks for the password. The web view never sees a key.
@@ -318,7 +318,7 @@ pub fn unseal_text(app: &AppHandle, rel: &str, bytes: Vec<u8>, key: Option<&str>
     String::from_utf8(plain).map(Some).map_err(|e| e.to_string())
 }
 
-const NO_SYNC_KEY: &str = "Na ovom uređaju nema ključa mape za sinkronizaciju. Upiši lozinku ponovno.";
+pub const NO_SYNC_KEY: &str = "Na ovom uređaju nema ključa mape za sinkronizaciju. Upiši lozinku ponovno.";
 
 fn store_sync_key(app: &AppHandle, key: &Key) -> Result<String, String> {
     let id = crypt::key_id(key);

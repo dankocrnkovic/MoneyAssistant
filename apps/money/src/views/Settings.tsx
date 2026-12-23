@@ -9,6 +9,7 @@ import { UpdateSettings } from "../components/UpdateSettings.tsx";
 import { ProtectionSettings } from "../components/ProtectionSettings.tsx";
 import { SyncSettings } from "../components/SyncSettings.tsx";
 import { AiSettings } from "../components/AiSettings.tsx";
+import { syncNow } from "../sync.ts";
 import { AboutSettings } from "../components/AboutSettings.tsx";
 import { setPrivateMode } from "../privacy.ts";
 import { isMac } from "../platform.ts";
@@ -113,7 +114,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           </div>
           {inTauri ? (
             <>
-              {/* Android: one database in the app's folder; no file picker paths (docs/07-android.md). */}
+              {/* Android: one database in the app's folder; no file picker paths. */}
               {!onAndroid && <div className="settings-row">
                 <span className="settings-label" />
                 <div className="form-inline">
@@ -192,10 +193,10 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           </p>
         </div>}
 
-        {/* Desktop only (docs/07-android.md): Gmail sign-in. */}
+        {/* Desktop only: Gmail sign-in. */}
         {!onAndroid && <GmailSettings db={db} dbPath={dbPath} />}
 
-        <AiSettings />
+        <AiSettings dbPath={dbPath} onKeyChanged={() => void syncNow(db, dbPath)} />
 
         <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
           onCheckOnStart={(on) => update({ checkUpdates: on })} />

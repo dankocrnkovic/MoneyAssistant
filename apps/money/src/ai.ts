@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AiReceiptQuestion } from "@money/core";
+import type { SyncStore } from "@money/db";
 import { inTauri } from "./db.ts";
 import { t } from "./i18n/index.ts";
+import { saveSettings } from "./settings.ts";
 
 /**
- * The AI provider for receipt photos (docs/10-ai-api.md). Rust holds the API key and makes the
+ * The AI provider for receipt photos. Rust holds the API key and makes the
  * calls (src-tauri/src/ai.rs): the key goes there once, when the user saves it, and there is no
  * command to read it back. In the browser (development) a made-up provider answers (dev/fakeAi.ts).
  */
@@ -40,6 +42,28 @@ async function call<T>(command: string, args: Record<string, unknown> = {}): Pro
 export const aiProviders = () => call<AiProvider[]>("ai_providers");
 export const aiKeySave = (provider: string, key: string) => call<void>("ai_key_save", { provider, key });
 export const aiKeyDelete = (provider: string) => call<void>("ai_key_delete", { provider });
+
+/**
+ * Brings the providers' keys in step with the sync folder, only while a password protects it
+ * (`folderKey` is the id of its key). Rust seals and opens them; here passes only the sealed text.
+ * Without a password a sealed key left there is removed, and each device keeps its own.
+ */
+export async function syncAiKeys(store: SyncStore, folderKey: string | null): Promise<void> {
+  const DIR = "keys";
+  if (!folderKey) {
+    for (const f of await store.list(DIR)) if (/^ai-[a-z0-9]+$/.test(f)) await store.remove(`${DIR}/${f}`);
+    return;
+  }
+  for (const { id } of await aiProviders()) {
+    const path = `${DIR}/ai-${id}`;
+    const r = await call<{ write: string | null; changed: boolean; hasKey: boolean }>(
+      "ai_key_sync", { provider: id, folderKey, sealed: await store.readText(path) });
+    if (r.write) await store.writeText(path, r.write);
+    // Deleted on another device: receipts are read here without AI again.
+    if (r.changed && !r.hasKey) saveSettings({ aiReceipts: false });
+  }
+}
+
 /** Asks the provider a short question without the user's data; throws an AiFailure when it does not work. */
 export const aiKeyCheck = (provider: string) => call<void>("ai_key_check", { provider });
 /** The answer to a question about a photo (JPEG, base64): JSON text that follows the question's schema. */

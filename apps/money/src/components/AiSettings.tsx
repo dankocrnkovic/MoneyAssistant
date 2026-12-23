@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { aiAvailable, aiErrorText, aiKeyCheck, aiKeyDelete, aiKeySave, aiProviders, type AiProvider } from "../ai.ts";
 import { loadSettings, saveSettings } from "../settings.ts";
+import { protectionOf } from "../db.ts";
+import { onSyncStatus, syncFolder } from "../sync.ts";
 import { Modal, ConfirmDialog } from "./Modal.tsx";
 
 /**
  * Settings card for reading receipt photos with an AI provider and the user's own API key
- * (docs/10-ai-api.md). Off at first; turning it on first says what is sent and to whom.
+ *. Off at first; turning it on first says what is sent and to whom.
  */
-export function AiSettings() {
+export function AiSettings({ dbPath, onKeyChanged }: { dbPath: string; onKeyChanged: () => void }) {
   const [settings, setSettings] = useState(loadSettings);
   const [providers, setProviders] = useState<AiProvider[] | null>(null);
   const [key, setKey] = useState("");
@@ -19,9 +21,17 @@ export function AiSettings() {
 
   const load = async () => setProviders(await aiProviders());
   useEffect(() => {
-    if (aiAvailable) load().catch((e: unknown) => setMessage({ text: aiErrorText(e), ok: false }));
+    if (!aiAvailable) return;
+    load().catch((e: unknown) => setMessage({ text: aiErrorText(e), ok: false }));
+    // A key can come from another device, or be deleted there.
+    return onSyncStatus(() => {
+      setSettings(loadSettings());
+      load().catch(() => undefined);
+    });
   }, []);
   if (!aiAvailable) return null;
+  /** The key goes to the other devices only while a password protects the sync folder. */
+  const shared = syncFolder(dbPath) !== null && protectionOf(dbPath) !== null;
 
   const provider = providers?.find((p) => p.id === settings.aiProvider) ?? providers?.[0] ?? null;
   const update = (patch: Parameters<typeof saveSettings>[0]) => setSettings(saveSettings(patch));
@@ -50,6 +60,7 @@ export function AiSettings() {
       setKey("");
       setReplacing(false);
       await load();
+      onKeyChanged();
       return null;
     });
     if (saved) await check(id);
@@ -59,7 +70,10 @@ export function AiSettings() {
     await aiKeyDelete(id);
     update({ aiReceipts: false });
     await load();
-    return t("Ključ je obrisan s ovog uređaja. Da više nigdje ne vrijedi, opozovi ga i kod pružatelja.");
+    onKeyChanged();
+    return shared
+      ? t("Ključ je obrisan. S ostalih uređaja briše se kad se sinkroniziraju. Da više nigdje ne vrijedi, opozovi ga i kod pružatelja.")
+      : t("Ključ je obrisan s ovog uređaja. Da više nigdje ne vrijedi, opozovi ga i kod pružatelja.");
   });
 
   const entering = provider && (!provider.hasKey || replacing);
@@ -115,6 +129,10 @@ export function AiSettings() {
         {t("Neobavezno. Kad je uključeno, AI čita stavke s fotografije računa, bira kategorije i po potrebi dijeli trošak. Kad je isključeno, račun se čita samo na ovom uređaju.")}
         {" "}
         {t("Trebaš vlastiti API ključ s kreditom (OpenAI: platform.openai.com/api-keys); obradu plaćaš pružatelju, oko 0,001 USD po računu. ChatGPT pretplata ne uključuje API. Provjera ključa šalje samo kratak probni upit.")}
+        {" "}
+        {shared
+          ? t("Ključ se, šifriran, sinkronizira na tvoje ostale uređaje; na svakom posebno uključuješ slanje fotografija.")
+          : t("Ključ ostaje na ovom uređaju. Na ostale se sinkronizira samo kad je baza zaštićena lozinkom.")}
       </p>
       {dialog === "consent" && provider && (
         <Modal title={t("Slanje računa: {name}", { name: provider.name })} onClose={() => setDialog(null)} width={520} fullScreen={false}>
@@ -136,7 +154,8 @@ export function AiSettings() {
       )}
       {dialog === "delete" && provider && (
         <ConfirmDialog title={t("Obriši ključ")} confirmLabel={t("Obriši")}
-          message={t("API ključ briše se s ovog uređaja, a AI obrada računa se isključuje.")}
+          message={shared ? t("API ključ briše se sa svih tvojih sinkroniziranih uređaja, a AI obrada računa se isključuje.")
+            : t("API ključ briše se s ovog uređaja, a AI obrada računa se isključuje.")}
           onCancel={() => setDialog(null)} onConfirm={() => void remove(provider.id)} />
       )}
     </div>

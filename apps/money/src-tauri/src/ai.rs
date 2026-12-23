@@ -1,4 +1,4 @@
-//! Receipt photos read by an AI provider with the user's own API key (docs/10-ai-api.md). Off
+//! Receipt photos read by an AI provider with the user's own API key. Off
 //! until the user turns it on in Settings. What is asked (instructions, schema, category names)
 //! comes from the web view (packages/core/src/aiReceipt.ts); this side adds the key, wraps the
 //! question in the provider's format and sends it to that provider only.
@@ -6,12 +6,16 @@
 //! The key is written by the web view once and never read back: it stays in the system's store
 //! (src/secrets.rs). Errors carry a kind and a code, never the provider's message, which may
 //! repeat a part of the key. Nothing here is logged.
+//!
+//! With a password on the database the key also goes to the user's other devices, through the
+//! sync folder. It is sealed here, so the web view carries only an unreadable text.
 
-use crate::secrets;
+use crate::{crypt, secrets, vault};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
 use tauri::AppHandle;
+use zeroize::Zeroizing;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -247,12 +251,144 @@ pub async fn ai_providers(app: AppHandle) -> Result<Vec<ProviderInfo>, AiError> 
 #[tauri::command]
 pub async fn ai_key_save(app: AppHandle, provider: String, key: String) -> Result<(), AiError> {
     let p = self::provider(&provider)?;
-    secrets::set(&app, &secret_name(p), tidy_key(&key)?).map_err(|e| AiError::with(Kind::Store, e))
+    let at = next_time(&app, p)?;
+    store_record(&app, p, &KeyRecord { at, key: Some(tidy_key(&key)?.to_string()) })
 }
 
 #[tauri::command]
 pub async fn ai_key_delete(app: AppHandle, provider: String) -> Result<(), AiError> {
-    secrets::delete(&app, &secret_name(self::provider(&provider)?)).map_err(|e| AiError::with(Kind::Store, e))
+    let p = self::provider(&provider)?;
+    let at = next_time(&app, p)?;
+    store_record(&app, p, &KeyRecord { at, key: None })
+}
+
+// ---------- the key on the user's other devices ----------
+
+/// The last thing the user did with a provider's key, on any device: saved it, or (None) deleted
+/// it. The newest one holds everywhere.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+struct KeyRecord {
+    /// Milliseconds since 1970; 0 for a key from before this was noted.
+    at: i64,
+    key: Option<String>,
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+fn time_name(p: &dyn Provider) -> String {
+    format!("{}-time", secret_name(p))
+}
+
+fn store_failed(e: String) -> AiError {
+    AiError::with(Kind::Store, e)
+}
+
+fn local_record(app: &AppHandle, p: &dyn Provider) -> Result<Option<KeyRecord>, AiError> {
+    let key = secrets::get(app, &secret_name(p)).map_err(store_failed)?;
+    let at = secrets::get(app, &time_name(p)).map_err(store_failed)?.and_then(|s| s.parse().ok());
+    Ok(if key.is_none() && at.is_none() { None } else { Some(KeyRecord { at: at.unwrap_or(0), key }) })
+}
+
+fn store_record(app: &AppHandle, p: &dyn Provider, r: &KeyRecord) -> Result<(), AiError> {
+    match &r.key {
+        Some(key) => secrets::set(app, &secret_name(p), key),
+        None => secrets::delete(app, &secret_name(p)),
+    }
+    .and_then(|_| secrets::set(app, &time_name(p), &r.at.to_string()))
+    .map_err(store_failed)
+}
+
+/// Now, but after what is already known, should the clocks of two devices differ.
+fn next_time(app: &AppHandle, p: &dyn Provider) -> Result<i64, AiError> {
+    Ok(now_ms().max(local_record(app, p)?.map_or(0, |r| r.at + 1)))
+}
+
+#[derive(Debug, PartialEq)]
+enum Merge {
+    Same,
+    /// This device's record goes to the folder.
+    Send,
+    /// The folder's record comes to this device.
+    Take,
+}
+
+fn merge(local: Option<&KeyRecord>, folder: Option<&KeyRecord>) -> Merge {
+    match (local, folder) {
+        (None, None) => Merge::Same,
+        (Some(_), None) => Merge::Send,
+        (None, Some(_)) => Merge::Take,
+        (Some(l), Some(f)) if l == f => Merge::Same,
+        // At the same moment: the same choice on every device.
+        (Some(l), Some(f)) => if (l.at, &l.key) > (f.at, &f.key) { Merge::Send } else { Merge::Take },
+    }
+}
+
+/// What the record is sealed for. No file of the sync folder can have such a name, so the
+/// commands that read those files for the web view cannot open it.
+fn seal_context(p: &dyn Provider) -> String {
+    format!("ai key: {}", p.id())
+}
+
+fn seal_record(p: &dyn Provider, key: &crypt::Key, r: &KeyRecord) -> Result<String, String> {
+    use base64::Engine;
+    let plain = Zeroizing::new(serde_json::to_vec(r).map_err(|e| e.to_string())?);
+    Ok(base64::engine::general_purpose::STANDARD.encode(crypt::seal(key, &seal_context(p), &plain)?))
+}
+
+/// None for a record that is damaged, or sealed with an earlier password: it is then written anew.
+fn open_record(p: &dyn Provider, key: &crypt::Key, sealed: &str) -> Option<KeyRecord> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(sealed.trim()).ok()?;
+    let plain = Zeroizing::new(crypt::open(key, &seal_context(p), &bytes).ok()?);
+    let r: KeyRecord = serde_json::from_slice(&plain).ok()?;
+    match &r.key {
+        Some(k) if tidy_key(k).ok() != Some(k.as_str()) => None,
+        _ => Some(r),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeySync {
+    /// The text to write to the folder, if this device knows something newer.
+    write: Option<String>,
+    /// This device took a key, or its deletion, from the folder.
+    changed: bool,
+    has_key: bool,
+}
+
+/// Compares this device's key with the sealed one from a protected sync folder (`sealed`) and
+/// keeps the newer. `folder_key` is the id of the folder's key: without a password there is none,
+/// and then this is not called.
+#[tauri::command]
+pub async fn ai_key_sync(app: AppHandle, provider: String, folder_key: String, sealed: Option<String>) -> Result<KeySync, AiError> {
+    let p = self::provider(&provider)?;
+    let seal_key = vault::sync_key(&app, &folder_key).map_err(store_failed)?.ok_or_else(|| store_failed(vault::NO_SYNC_KEY.into()))?;
+    let folder = sealed.as_deref().and_then(|s| open_record(p, &seal_key, s));
+    let mut local = local_record(&app, p)?;
+    let step = merge(local.as_ref(), folder.as_ref());
+    let mut write = None;
+    match step {
+        Merge::Same => {}
+        Merge::Take => {
+            local = folder;
+            if let Some(r) = &local {
+                store_record(&app, p, r)?;
+            }
+        }
+        Merge::Send => {
+            if let Some(r) = &mut local {
+                if r.at == 0 {
+                    r.at = now_ms();
+                    store_record(&app, p, r)?;
+                }
+                write = Some(seal_record(p, &seal_key, r).map_err(store_failed)?);
+            }
+        }
+    }
+    Ok(KeySync { write, changed: step == Merge::Take, has_key: local.is_some_and(|r| r.key.is_some()) })
 }
 
 /// Asks the provider one short question without any of the user's data; Ok when it answers.
@@ -360,6 +496,40 @@ mod tests {
         assert!(tidy_key("").is_err());
         assert!(tidy_key("sk-short").is_err());
         assert!(tidy_key("sk-test with spaces inside it").is_err());
+    }
+
+    #[test]
+    fn the_newest_key_or_deletion_holds() {
+        let r = |at, key: Option<&str>| KeyRecord { at, key: key.map(str::to_string) };
+        assert_eq!(merge(None, None), Merge::Same);
+        assert_eq!(merge(Some(&r(5, Some("a"))), None), Merge::Send);
+        assert_eq!(merge(None, Some(&r(5, Some("a")))), Merge::Take);
+        assert_eq!(merge(Some(&r(5, Some("a"))), Some(&r(5, Some("a")))), Merge::Same);
+        assert_eq!(merge(Some(&r(6, Some("b"))), Some(&r(5, Some("a")))), Merge::Send);
+        assert_eq!(merge(Some(&r(5, Some("a"))), Some(&r(6, None))), Merge::Take);
+        assert_eq!(merge(Some(&r(7, None)), Some(&r(6, Some("a")))), Merge::Send);
+        // A key from before the time was noted gives way.
+        assert_eq!(merge(Some(&r(0, Some("z"))), Some(&r(6, Some("a")))), Merge::Take);
+        // Two at once: both devices end with the same one.
+        assert_eq!(merge(Some(&r(5, Some("a"))), Some(&r(5, Some("b")))), Merge::Take);
+        assert_eq!(merge(Some(&r(5, Some("b"))), Some(&r(5, Some("a")))), Merge::Send);
+    }
+
+    #[test]
+    fn a_sealed_key_opens_only_with_the_folders_key() {
+        let (key, other) = (crypt::random_key().unwrap(), crypt::random_key().unwrap());
+        let r = KeyRecord { at: 5, key: Some(KEY.into()) };
+        let sealed = seal_record(&OpenAi, &key, &r).unwrap();
+        assert!(!sealed.contains(KEY));
+        assert!(open_record(&OpenAi, &key, &sealed) == Some(r));
+        assert!(open_record(&OpenAi, &other, &sealed).is_none());
+        assert!(open_record(&OpenAi, &key, "damaged").is_none());
+        let bad = seal_record(&OpenAi, &key, &KeyRecord { at: 5, key: Some("not a key".into()) }).unwrap();
+        assert!(open_record(&OpenAi, &key, &bad).is_none());
+        // The web view's own commands seal and open files by their path, which this never is.
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD.decode(&sealed).unwrap();
+        assert!(crypt::open(&key, "keys/ai-openai", &bytes).is_err());
     }
 
     #[test]
