@@ -236,7 +236,7 @@ export default function App() {
     <div className="shell">
       {!narrow && (
         <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} view={view} onSelect={setView} dbPath={dbPath}
-          onAddAccount={() => setAddingAccount(true)} onAccountSettings={setSettingsFor} onDeleteAccount={setDeletingAccount} />
+          onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
       )}
       <main className="main">
         {view.kind === "accounts" && (
@@ -246,7 +246,7 @@ export default function App() {
         {view.kind === "more" && <MoreMenu billsToHandle={billsToHandle} dbPath={dbPath} onSelect={setView} />}
         {account && (view.kind === "account" || view.kind === "transactions") && (
           <Register db={db} account={account} accounts={accounts} version={version} onChanged={onChanged}
-            onSelectAccount={(id) => setView({ kind: view.kind, id })} onOpenPortfolio={() => setView({ kind: "portfolio" })} />
+            onSelectAccount={(id) => setView({ kind: view.kind, id })} onAccountSettings={setSettingsFor} onOpenPortfolio={() => setView({ kind: "portfolio" })} />
         )}
         {view.kind === "transactions" && !account && (
           <section className="view">

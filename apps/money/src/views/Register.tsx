@@ -38,11 +38,13 @@ interface Props {
   onChanged: () => void;
   /** Another account picked in the header. */
   onSelectAccount: (id: string) => void;
+  /** Opens the settings of this account (name, type, default, closing). On a phone they open from the list of accounts. */
+  onAccountSettings: (account: AccountSummary) => void;
   /** Opens the portfolio, where buying, selling and savings entries are edited. */
   onOpenPortfolio?: () => void;
 }
 
-export function Register({ db, account, accounts, version, onChanged, onSelectAccount, onOpenPortfolio }: Props) {
+export function Register({ db, account, accounts, version, onChanged, onSelectAccount, onAccountSettings, onOpenPortfolio }: Props) {
   const { data: rows, error } = useAsync(() => getRegister(db, account.id), [db, account.id, version]);
   const { data: payees } = useAsync(() => listPayees(db), [db, version]);
   const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
@@ -197,6 +199,12 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
           />
         </div>
         <div className="balance-box register-balance">
+          {!narrow && (
+            <button className="register-settings" onClick={() => onAccountSettings(account)}
+              title={t("Postavke računa {name}", { name: account.name })} aria-label={t("Postavke računa {name}", { name: account.name })}>
+              <Icon name="settings" size={17} />
+            </button>
+          )}
           <span className="label">{t("Saldo")}</span>
           <Amount cents={account.balance} currency={account.currency} sensitive />
         </div>

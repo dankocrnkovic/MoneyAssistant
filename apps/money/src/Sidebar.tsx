@@ -35,8 +35,6 @@ interface Props {
   dbPath: string;
   /** Opens the dialog for a new account. */
   onAddAccount?: () => void;
-  /** Opens the settings of an account (name, type, default, closing). */
-  onAccountSettings: (account: AccountSummary) => void;
   /** Asks to delete a closed account. */
   onDeleteAccount?: (account: AccountSummary) => void;
 }
@@ -86,7 +84,7 @@ function useCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
-export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onSelect, dbPath, onAddAccount, onAccountSettings, onDeleteAccount }: Props) {
+export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onSelect, dbPath, onAddAccount, onDeleteAccount }: Props) {
   const [showClosed, setShowClosed] = useState(false);
   const [collapsed, toggle] = useCollapsed();
   const open = accounts.filter((a) => !a.closed);
@@ -109,19 +107,11 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
         <span className="name">{a.name}{a.isDefault && open.length > 1 && <span className="default-mark" title={t("Zadani račun")}> ★</span>}</span>
         <Amount cents={a.balance} sensitive />
       </button>
-      {!collapsed && (
-        <span className="side-tools">
-          {a.closed && onDeleteAccount && (
-            <button className="side-tool side-del" onClick={() => onDeleteAccount(a)}
-              title={t("Obriši račun {name}", { name: a.name })} aria-label={t("Obriši račun {name}", { name: a.name })}>
-              <Icon name="trash" size={14} />
-            </button>
-          )}
-          <button className="side-tool" onClick={() => onAccountSettings(a)}
-            title={t("Postavke računa {name}", { name: a.name })} aria-label={t("Postavke računa {name}", { name: a.name })}>
-            <Icon name="settings" size={14} />
-          </button>
-        </span>
+      {a.closed && onDeleteAccount && !collapsed && (
+        <button className="side-del" onClick={() => onDeleteAccount(a)}
+          title={t("Obriši račun {name}", { name: a.name })} aria-label={t("Obriši račun {name}", { name: a.name })}>
+          <Icon name="trash" size={14} />
+        </button>
       )}
     </div>
   );

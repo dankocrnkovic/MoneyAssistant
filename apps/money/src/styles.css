@@ -128,6 +128,12 @@ input { font: inherit; }
 .register-title { grid-area: title; min-width: 0; }
 .register-tools { grid-area: tools; display: flex; align-items: center; gap: 16px; }
 .register-balance { grid-area: balance; }
+/* The account's settings, above its balance at the right edge. */
+.register-settings {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -8px -5px 0 0; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--muted);
+}
+.register-settings:hover, .register-settings:focus-visible { background: var(--accent-soft); color: var(--accent); }
 /* The account picker is the screen's title. */
 .register-account {
   max-width: 100%; margin: -3px 0 -3px -6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 6px;
@@ -708,18 +714,14 @@ button.home-list-row:hover { background: var(--row-hover); }
   border: 0; border-radius: 4px; background: transparent; color: var(--side-muted);
 }
 .side-add:hover { background: var(--side-active); color: #fff; }
-/* Accounts: a gear at the edge, after the balance; closed ones also have a delete button. */
+/* Closed accounts: a delete button takes the place of the balance under the mouse. */
 .side-account { position: relative; display: flex; flex-direction: column; }
-.sidebar:not(.collapsed) .side-account .nav-item { padding-right: 30px; }
-.side-tools { position: absolute; right: -8px; top: 0; bottom: 0; display: flex; align-items: center; }
-.side-tool {
-  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px; padding: 0;
-  border: 0; border-radius: 4px; background: transparent; color: var(--side-muted);
+.side-del {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: none;
+  align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0;
+  border: 0; border-radius: 4px; background: var(--side-active); color: var(--side-muted);
 }
-.side-tool:hover, .side-tool:focus-visible { background: var(--side-active); color: #fff; }
-/* The delete button covers the end of the balance, so it shows only under the mouse. */
-.side-del { display: none; background: var(--side-active); }
-.side-account:hover .side-del, .side-account:focus-within .side-del { display: inline-flex; }
+.side-account:hover .side-del, .side-del:focus-visible { display: inline-flex; }
 .side-del:hover { color: #ff8f86; }
 .default-mark { color: var(--side-muted); font-size: 11px; }
 .account-default { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; }
