@@ -34,16 +34,21 @@ function folderStore(dir: string): SyncStore {
         return [];
       }
     },
-    readText: async (p) => {
+    // Sealing is the app's (src-tauri/src/crypt.rs); here a mark with the key and the place, in hex.
+    readText: async (p, key) => {
+      let text: string;
       try {
-        return readFileSync(at(p), "utf8");
+        text = readFileSync(at(p), "utf8");
       } catch {
         return null;
       }
+      if (!key) return text;
+      const mark = `sealed ${key} ${p}\n`;
+      return text.startsWith(mark) ? Buffer.from(text.slice(mark.length), "hex").toString("utf8") : null;
     },
-    writeText: async (p, text) => {
+    writeText: async (p, text, key) => {
       mkdirSync(dirname(at(p)), { recursive: true });
-      writeFileSync(`${at(p)}.tmp`, text);
+      writeFileSync(`${at(p)}.tmp`, key ? `sealed ${key} ${p}\n${Buffer.from(text, "utf8").toString("hex")}` : text);
       renameSync(`${at(p)}.tmp`, at(p));
     },
     remove: async (p) => rmSync(at(p), { force: true }),
@@ -71,7 +76,7 @@ async function firstDevice(store: SyncStore) {
     { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('food','EXP','Hrana','expense')" },
     { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('home','EXP','Kućanstvo','expense')" },
   ]);
-  expect(await connectReplica(db, store, { id: "dev-desktop", name: "Desktop" })).toBe(true);
+  expect(await connectReplica(db, store, { id: "dev-desktop", name: "Desktop" })).toEqual({ snapshot: true, key: "", imported: null });
   await writeSnapshot(db, store, temp("snap.db"));
   return db;
 }
@@ -84,7 +89,7 @@ async function joinFromSnapshot(store: SyncStore, deviceId: string) {
   const db = open(path);
   await migrate(db);
   await adoptSnapshot(db, deviceId);
-  expect(await connectReplica(db, store, { id: deviceId, name: deviceId })).toBe(false);
+  expect(await connectReplica(db, store, { id: deviceId, name: deviceId })).toEqual({ snapshot: false, key: "", imported: null });
   return db;
 }
 

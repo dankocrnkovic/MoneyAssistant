@@ -14,6 +14,11 @@ import type { Db, SqlValue, Statement } from "./driver.ts";
  * - A transaction with its split lines (and a recurring item with its lines) travels and is
  *   applied as one unit, so two edits of the same split never mix lines.
  * - A new device starts from a snapshot (VACUUM INTO) and then reads only what came after it.
+ * - With a password (docs/09-zastita-lozinkom.md) every file but group.json is sealed with a key
+ *   made from it and its name ends in ".enc". Each copy remembers in sync_meta.folder_key how it
+ *   last saw the folder. While the folder is still like that, this copy's own password (or none)
+ *   decides, and the folder is converted; when another device changed it, nothing is written
+ *   until the user enters the password or confirms that it was removed.
  */
 
 interface SyncTable {
@@ -21,6 +26,8 @@ interface SyncTable {
   pk: readonly string[];
   /** Child tables that are sent and applied together with the row (pk must be a single column). */
   children?: readonly { table: string; fk: string }[];
+  /** The migration that added the table to the sync, after the first one (v5). */
+  since?: number;
 }
 
 /** Tables kept in sync; everything except the sync_* bookkeeping. */
@@ -45,6 +52,8 @@ export const SYNC_TABLES: Readonly<Record<string, SyncTable>> = {
   holding_price: { pk: ["holding_id", "date"] },
   bill_rule: { pk: ["id"] },
   inbox_bill: { pk: ["id"] },
+  attachment: { pk: ["id"], since: 6 },
+  file_key: { pk: ["id"], since: 6 },
 };
 
 const q = (name: string) => `"${name}"`;
@@ -69,10 +78,11 @@ function trigger(name: string, event: "INSERT" | "UPDATE" | "DELETE", table: str
     END`;
 }
 
-/** Triggers that record every change of the synced tables (one statement each). */
-export function syncTriggers(): string[] {
+/** Triggers that record every change of the tables synced since one migration (one statement each). */
+export function syncTriggers(since?: number): string[] {
   const out: string[] = [];
   for (const [t, def] of Object.entries(SYNC_TABLES)) {
+    if (def.since !== since) continue;
     const changed = `${pkJson("OLD", def.pk)} IS NOT ${pkJson("NEW", def.pk)}`;
     out.push(trigger(`sync_${t}_ins`, "INSERT", t, [mark(t, pkJson("NEW", def.pk), "0")]));
     out.push(trigger(`sync_${t}_upd`, "UPDATE", t, [
@@ -141,6 +151,19 @@ export function syncSchema(): string[] {
   ];
 }
 
+/**
+ * Migration v6: how this copy last saw the folder and that key's salt. folder_key is "" for a
+ * readable folder, a key's id for a protected one, and "past>next" while this copy converts it
+ * (past: every form it may still hold files in, separated by commas).
+ */
+export async function syncFolderSchema(db: Db): Promise<string[]> {
+  const have = (await db.select<{ name: string }>("SELECT name FROM pragma_table_info('sync_meta')")).map((c) => c.name);
+  return [
+    ["folder_key", "ALTER TABLE sync_meta ADD COLUMN folder_key TEXT NOT NULL DEFAULT ''"],
+    ["folder_salt", "ALTER TABLE sync_meta ADD COLUMN folder_salt TEXT"],
+  ].filter(([name]) => !have.includes(name)).map(([, sql]) => sql);
+}
+
 // ---------------------------------------------------------------------------------------------
 // State
 
@@ -153,17 +176,20 @@ export interface SyncMeta {
   exportedSeq: number;
   firstSeq: number;
   snapshotAt: string | null;
+  /** The folder as this copy last saw it (see syncFolderSchema). */
+  folderKey: string;
 }
 
 export async function getSyncMeta(db: Db): Promise<SyncMeta> {
   const [m] = await db.select<{
     group_id: string | null; replica_id: string; device_id: string | null; hlc: number; seq: number;
-    exported_seq: number; first_seq: number; snapshot_at: string | null;
-  }>("SELECT group_id, replica_id, device_id, hlc, seq, exported_seq, first_seq, snapshot_at FROM sync_meta");
+    exported_seq: number; first_seq: number; snapshot_at: string | null; folder_key: string;
+  }>("SELECT group_id, replica_id, device_id, hlc, seq, exported_seq, first_seq, snapshot_at, folder_key FROM sync_meta");
   if (!m) throw new Error("Baza nema podatke za sinkronizaciju.");
   return {
     groupId: m.group_id, replicaId: m.replica_id, deviceId: m.device_id, hlc: m.hlc, seq: m.seq,
     exportedSeq: m.exported_seq, firstSeq: m.first_seq, snapshotAt: m.snapshot_at,
+    folderKey: m.folder_key,
   };
 }
 
@@ -193,9 +219,10 @@ export async function getSyncStatus(db: Db): Promise<SyncStatus> {
 export interface SyncStore {
   /** Names of the files and folders in `dir` ("" for the top); empty when it does not exist. */
   list(dir: string): Promise<string[]>;
-  readText(path: string): Promise<string | null>;
+  /** With `key` (a key's id) the file is unsealed; null also when it was sealed with another key. */
+  readText(path: string, key?: string): Promise<string | null>;
   /** Writes the whole file at once (never a half-written file), creating folders as needed. */
-  writeText(path: string, text: string): Promise<void>;
+  writeText(path: string, text: string, key?: string): Promise<void>;
   remove(path: string): Promise<void>;
   /** Copies a local file (a snapshot) into the folder. */
   putFile(path: string, localPath: string): Promise<void>;
@@ -203,8 +230,23 @@ export interface SyncStore {
   getFile(path: string, localPath: string): Promise<void>;
 }
 
-interface GroupInfo { group: string; created: string }
-interface ReplicaInfo { replica: string; name: string; schema: number; firstSeq: number; updated: string }
+/** The password protection of the open database, as the app knows it: the sync key's id and its salt. */
+export interface SyncProtection { syncKey: string; syncSalt: string }
+
+/**
+ * group.json. In a protected folder it names the key instead of the group: versions without
+ * protection (up to 0.2.1) then stop, taking it for the folder of another database, instead of
+ * writing readable files. The real group is in the sealed groupFile.
+ */
+interface GroupInfo { group: string; created: string; format?: number; key?: string; salt?: string }
+const SEALED_GROUP = "encrypted";
+const FORMAT = 2;
+
+export interface ReplicaInfo {
+  replica: string; name: string; schema: number; firstSeq: number; updated: string;
+  /** The app's version; missing before protection existed. */
+  app?: string;
+}
 interface PackageHeader { v: number; replica: string; from: number; to: number; created: string }
 export interface SnapshotInfo {
   name: string;
@@ -216,6 +258,8 @@ export interface SnapshotInfo {
   peers: Record<string, number>;
   schema: number;
   created: string;
+  /** The one-time key of the snapshot's database, in a protected folder. */
+  dbKey?: string;
 }
 interface Entry {
   t: string;
@@ -231,19 +275,35 @@ interface Entry {
 export class SyncError extends Error {
   // A plain field, not a constructor parameter property: scripts run this file with Node's
   // type stripping (pnpm demo:db), which has no parameter properties.
-  readonly code: "other-group" | "no-snapshot";
-  constructor(code: "other-group" | "no-snapshot", message: string) {
+  readonly code: SyncErrorCode;
+  constructor(code: SyncErrorCode, message: string) {
     super(message);
     this.code = code;
   }
 }
+/**
+ * password-needed: the folder is protected with a password this copy does not have (set or changed
+ * on another device). password-removed: another device removed the password this copy still has.
+ */
+export type SyncErrorCode = "other-group" | "no-snapshot" | "password-needed" | "password-removed";
+
+const otherGroup = () => new SyncError("other-group", "U ovoj mapi sinkronizira se druga baza.");
+
+const SEALED = ".enc";
+/** The name of a file in a folder protected with `key` ("" for a readable folder). */
+const named = (path: string, key: string) => (key ? path + SEALED : path);
+const read = (store: SyncStore, path: string, key: string) => store.readText(named(path, key), key || undefined);
+const write = (store: SyncStore, path: string, text: string, key: string) => store.writeText(named(path, key), text, key || undefined);
+/** Holds the real group of a protected folder. One per key, so a change of password never leaves none. */
+const groupFile = (key: string) => `group-${key}.json`;
 
 const PACKAGE = /^(\d{12})-(\d{12})\.jsonl$/;
+const REPLICA = /^[0-9a-f]{32}$/;
 const pad = (n: number) => String(n).padStart(12, "0");
 const nowIso = () => new Date().toISOString();
 
-async function readJson<T>(store: SyncStore, path: string): Promise<T | null> {
-  const text = await store.readText(path);
+async function readJson<T>(store: SyncStore, path: string, key = ""): Promise<T | null> {
+  const text = await read(store, path, key);
   if (text === null) return null;
   try {
     return JSON.parse(text) as T;
@@ -256,8 +316,14 @@ async function schemaVersion(db: Db): Promise<number> {
   return (await db.select<{ user_version: number }>("PRAGMA user_version"))[0].user_version;
 }
 
-async function packages(store: SyncStore, replica: string): Promise<{ name: string; from: number; to: number }[]> {
-  return (await store.list(`replicas/${replica}`))
+/** The names in a folder that belong to it as it is now (sealed or readable), without ".enc". */
+async function listNamed(store: SyncStore, dir: string, key: string): Promise<string[]> {
+  const names = await store.list(dir);
+  return key ? names.filter((n) => n.endsWith(SEALED)).map((n) => n.slice(0, -SEALED.length)) : names;
+}
+
+async function packages(store: SyncStore, replica: string, key: string): Promise<{ name: string; from: number; to: number }[]> {
+  return (await listNamed(store, `replicas/${replica}`, key))
     .map((name) => {
       const m = PACKAGE.exec(name);
       return m ? { name, from: Number(m[1]), to: Number(m[2]) } : null;
@@ -287,14 +353,109 @@ export async function becomeNewReplica(db: Db, deviceId: string): Promise<void> 
   ]);
 }
 
+async function readGroup(store: SyncStore): Promise<GroupInfo | null> {
+  const text = await store.readText("group.json");
+  if (text === null) return null;
+  try {
+    const g = JSON.parse(text) as GroupInfo;
+    if (typeof g.group === "string" && (g.group !== SEALED_GROUP || (g.format === FORMAT && g.key && g.salt))) return g;
+  } catch {
+    // Below: a damaged file is not a new folder, where the whole database would be written.
+  }
+  throw new Error("Datoteka group.json u mapi za sinkronizaciju ne može se pročitati.");
+}
+
+/** How a folder is protected: null when it is readable or new. */
+export async function folderProtection(store: SyncStore): Promise<SyncProtection | null> {
+  const g = await readGroup(store);
+  return g?.group === SEALED_GROUP ? { syncKey: g.key!, syncSalt: g.salt! } : null;
+}
+
+async function realGroup(store: SyncStore, info: GroupInfo): Promise<string> {
+  if (info.group !== SEALED_GROUP) return info.group;
+  const sealed = await readJson<{ group: string }>(store, groupFile(info.key!), info.key!);
+  if (!sealed) throw new Error("Mapa za sinkronizaciju još nije cijela preuzeta. Pokušaj ponovno za koju minutu.");
+  return sealed.group;
+}
+
+/** Whether a folder, whose key the device now has, belongs to this database. */
+export async function checkFolderGroup(db: Db, store: SyncStore): Promise<void> {
+  const info = await readGroup(store);
+  if (info && (await realGroup(store, info)) !== (await getSyncMeta(db)).groupId) throw otherGroup();
+}
+
+/** Names the group in the folder. In a protected one the sealed file comes first: group.json switches everyone over. */
+async function writeGroup(store: SyncStore, group: string, protection: SyncProtection | null): Promise<void> {
+  const created = nowIso();
+  if (protection) {
+    await write(store, groupFile(protection.syncKey), JSON.stringify({ group }), protection.syncKey);
+  }
+  await store.writeText("group.json", JSON.stringify((protection
+    ? { group: SEALED_GROUP, format: FORMAT, key: protection.syncKey, salt: protection.syncSalt, created }
+    : { group, created }) satisfies GroupInfo));
+}
+
+const setFolderKey = (db: Db, key: string, salt: string | null) =>
+  db.execute("UPDATE sync_meta SET folder_key = ?, folder_salt = ?", [key, salt]);
+
+/**
+ * Rewrites one replica's files from the folder's previous forms (`from`) into the present one.
+ * `plain`: also readable files left in a protected folder (only one's own, or while this device
+ * converts a readable folder: anyone with access to the cloud could have put others there).
+ */
+async function convertReplica(store: SyncStore, replica: string, from: readonly string[], to: string, plain: boolean): Promise<void> {
+  const unseal = async (path: string) => {
+    for (const key of from) {
+      const text = key ? await read(store, path, key) : null;
+      if (text !== null) return text;
+    }
+    return null;
+  };
+  const dir = `replicas/${replica}`;
+  const names = new Set(await store.list(dir));
+  for (const name of names) {
+    const sealed = name.endsWith(SEALED);
+    const base = sealed ? name.slice(0, -SEALED.length) : name;
+    if (base !== "info.json" && !PACKAGE.test(base)) continue;
+    const path = `${dir}/${base}`;
+    if (sealed && to) {
+      if ((await read(store, path, to)) !== null) continue;
+      const text = await unseal(path);
+      if (text !== null) await write(store, path, text, to);
+    } else if (sealed || (to && plain)) {
+      if (!names.has(named(base, to))) {
+        const text = sealed ? await unseal(path) : await read(store, path, "");
+        if (text === null) continue;
+        await write(store, path, text, to);
+      }
+      await store.remove(`${dir}/${name}`);
+    }
+  }
+}
+
+export interface Connection {
+  /** The folder was new, or this device is converting it: the caller writes a snapshot. */
+  snapshot: boolean;
+  /** The folder's key, "" for a readable one. */
+  key: string;
+  /** What was read from the others before the folder was converted. */
+  imported: ImportResult | null;
+}
+
 /**
  * Joins the folder (creating the group when the folder is new) and writes this replica's info.
- * Returns true when the folder was new: the caller then writes the first snapshot.
+ * When this database's password was set, changed or removed since the last time, converts the
+ * folder; finishConversion ends that after the snapshot.
  */
-export async function connectReplica(db: Db, store: SyncStore, device: { id: string; name: string }): Promise<boolean> {
+export async function connectReplica(
+  db: Db, store: SyncStore, device: { id: string; name: string; app?: string }, protection: SyncProtection | null = null,
+): Promise<Connection> {
   let meta = await getSyncMeta(db);
-  const group = await readJson<GroupInfo>(store, "group.json");
-  let created = false;
+  const key = protection?.syncKey ?? "";
+  const salt = protection?.syncSalt ?? null;
+  const group = await readGroup(store);
+  let snapshot = false;
+  let imported: ImportResult | null = null;
   if (!group) {
     if (!meta.groupId) {
       // Everything in the database so far is in the first snapshot, not in packages.
@@ -303,15 +464,47 @@ export async function connectReplica(db: Db, store: SyncStore, device: { id: str
         [randomId(), device.id]);
       meta = await getSyncMeta(db);
     }
-    await store.writeText("group.json", JSON.stringify({ group: meta.groupId ?? "", created: nowIso() } satisfies GroupInfo));
-    created = true;
-  } else if (group.group !== meta.groupId) {
-    throw new SyncError("other-group", "U ovoj mapi sinkronizira se druga baza.");
-  } else if (meta.deviceId !== device.id) {
+    await writeGroup(store, meta.groupId ?? "", protection);
+    await setFolderKey(db, key, salt);
+    snapshot = true;
+  } else {
+    if (!meta.groupId) throw otherGroup();
+    const now = group.group === SEALED_GROUP ? group.key! : "";
+    const [past, converting] = meta.folderKey.split(">");
+    const seen = past.split(",");
+    if (now !== key && now !== converting && !seen.includes(now)) {
+      throw now
+        ? new SyncError("password-needed", "Mapa za sinkronizaciju zaštićena je lozinkom postavljenom na drugom uređaju.")
+        : new SyncError("password-removed", "Na drugom uređaju uklonjena je lozinka.");
+    }
+    if ((await realGroup(store, group)) !== meta.groupId) throw otherGroup();
+    if (now !== key) {
+      // The password changed here. What the others sent before is still in the old form; this
+      // copy's own changes go out only in the new one.
+      imported = await importChanges(db, store, now);
+      if (!seen.includes(now)) seen.push(now);
+      await setFolderKey(db, `${seen.join()}>${key}`, salt);
+      await writeGroup(store, meta.groupId, protection);
+      snapshot = true;
+    } else if (converting === key) {
+      snapshot = true; // interrupted: go through it again
+    }
+    if (snapshot) {
+      for (const r of await store.list("replicas")) {
+        if (REPLICA.test(r)) await convertReplica(store, r, seen, key, r === meta.replicaId || seen.includes(""));
+      }
+    } else if (meta.folderKey !== key) {
+      // The password came from another device: that one converted the folder, but may not have
+      // seen this copy's last files.
+      await convertReplica(store, meta.replicaId, seen, key, true);
+      await setFolderKey(db, key, salt);
+    }
+  }
+  if (group && meta.deviceId !== device.id) {
     // A copy of the database on another device (or from another computer).
     await becomeNewReplica(db, device.id);
-  } else {
-    const own = await packages(store, meta.replicaId);
+  } else if (group) {
+    const own = await packages(store, meta.replicaId, key);
     const maxTo = own.length ? own[own.length - 1].to : 0;
     if (maxTo > meta.seq) {
       // The folder knows changes this file never made: an older copy (restored backup).
@@ -324,9 +517,65 @@ export async function connectReplica(db: Db, store: SyncStore, device: { id: str
   meta = await getSyncMeta(db);
   const info: ReplicaInfo = {
     replica: meta.replicaId, name: device.name, schema: await schemaVersion(db), firstSeq: meta.firstSeq, updated: nowIso(),
+    ...(device.app ? { app: device.app } : {}),
   };
-  await store.writeText(`replicas/${meta.replicaId}/info.json`, JSON.stringify(info));
-  return created;
+  await write(store, `replicas/${meta.replicaId}/info.json`, JSON.stringify(info), key);
+  return { snapshot, key, imported };
+}
+
+/** Ends a conversion, after a snapshot in the folder's new form: the old snapshots and group files go. */
+async function finishConversion(db: Db, store: SyncStore, protection: SyncProtection | null): Promise<void> {
+  const key = protection?.syncKey ?? "";
+  if (!(await getSyncMeta(db)).folderKey.includes(">")) return;
+  const keep = new Set((await listSnapshots(store, key)).flatMap((s) => [named(`${s.name}.json`, key), `${s.name}.db`]));
+  for (const name of await store.list("snapshots")) {
+    if (/^\d{8}-\d{6}-[0-9a-f]{32}\.(db|json(\.enc)?)$/.test(name) && !keep.has(name)) await store.remove(`snapshots/${name}`);
+  }
+  for (const name of await store.list("")) {
+    if (/^group-[0-9a-f]{32}\.json\.enc$/.test(name) && name !== named(groupFile(key), key)) await store.remove(name);
+  }
+  await setFolderKey(db, key, protection?.syncSalt ?? null);
+}
+
+/** The user confirmed keeping the password another device removed: the folder is protected again. */
+export const keepPassword = (db: Db): Promise<void> => setFolderKey(db, "", null);
+
+/** The other devices in the folder, last seen first. */
+export async function listDevices(store: SyncStore, own: string, key = ""): Promise<ReplicaInfo[]> {
+  const found: ReplicaInfo[] = [];
+  for (const r of await store.list("replicas")) {
+    if (r === own || !REPLICA.test(r)) continue;
+    const info = await readJson<ReplicaInfo>(store, `replicas/${r}/info.json`, key);
+    if (info) found.push(info);
+  }
+  return found.sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+export interface SyncRunResult {
+  exported: number;
+  imported: ImportResult;
+  /** The folder's key, "" for a readable one. */
+  key: string;
+}
+
+/** One whole run: connects (converting the folder if needed), sends, receives and, now and then, writes a snapshot. */
+export async function runSync(db: Db, store: SyncStore, o: {
+  device: { id: string; name: string; app?: string };
+  protection: SyncProtection | null;
+  /** A local path for a snapshot; the file does not exist yet. */
+  tempPath: () => Promise<string>;
+  copy?: CopyDatabase;
+  snapshotEveryMs: number;
+}): Promise<SyncRunResult> {
+  const { snapshot, key, imported: before } = await connectReplica(db, store, o.device, o.protection);
+  const exported = await exportChanges(db, store, key);
+  const imported = await importChanges(db, store, key);
+  if (before) for (const n of ["packages", "entries", "failed"] as const) imported[n] += before[n];
+  const { snapshotAt } = await getSyncMeta(db);
+  const age = snapshotAt ? Date.now() - Date.parse(snapshotAt) : Infinity;
+  if (snapshot || age > o.snapshotEveryMs) await writeSnapshot(db, store, await o.tempPath(), new Date(), { key, copy: o.copy });
+  if (snapshot) await finishConversion(db, store, o.protection);
+  return { exported, imported, key };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -335,7 +584,7 @@ export async function connectReplica(db: Db, store: SyncStore, device: { id: str
 const pkWhere = (cols: readonly string[]) => cols.map((c) => `${q(c)} = ?`).join(" AND ");
 
 /** Writes the rows changed since the last export into a new package. Returns how many. */
-export async function exportChanges(db: Db, store: SyncStore): Promise<number> {
+export async function exportChanges(db: Db, store: SyncStore, key = ""): Promise<number> {
   const meta = await getSyncMeta(db);
   const rows = await db.select<{ tbl: string; pk: string; hlc: number; replica: string; deleted: number; seq: number }>(
     "SELECT tbl, pk, hlc, replica, deleted, seq FROM sync_row WHERE seq > ? ORDER BY seq", [meta.exportedSeq]);
@@ -363,7 +612,7 @@ export async function exportChanges(db: Db, store: SyncStore): Promise<number> {
     }
     lines.push(JSON.stringify(e));
   }
-  await store.writeText(`replicas/${meta.replicaId}/${pad(header.from)}-${pad(to)}.jsonl`, lines.join("\n") + "\n");
+  await write(store, `replicas/${meta.replicaId}/${pad(header.from)}-${pad(to)}.jsonl`, lines.join("\n") + "\n", key);
   await db.execute("UPDATE sync_meta SET exported_seq = ? WHERE exported_seq < ?", [to, to]);
   return rows.length;
 }
@@ -517,24 +766,24 @@ export interface ImportResult {
 }
 
 /** Reads and applies the other replicas' new packages. */
-export async function importChanges(db: Db, store: SyncStore): Promise<ImportResult> {
+export async function importChanges(db: Db, store: SyncStore, key = ""): Promise<ImportResult> {
   const meta = await getSyncMeta(db);
   const schema = await schemaVersion(db);
   const cursors = new Map((await db.select<{ replica: string; applied: number }>("SELECT replica, applied FROM sync_peer"))
     .map((p) => [p.replica, p.applied]));
   const result: ImportResult = { packages: 0, entries: 0, failed: 0, behind: [], newerSchema: false };
   for (const replica of await store.list("replicas")) {
-    if (replica === meta.replicaId || !/^[0-9a-f]{32}$/.test(replica)) continue;
-    const info = await readJson<ReplicaInfo>(store, `replicas/${replica}/info.json`);
+    if (replica === meta.replicaId || !REPLICA.test(replica)) continue;
+    const info = await readJson<ReplicaInfo>(store, `replicas/${replica}/info.json`, key);
     if (!info) continue;
     let cursor = cursors.get(replica) ?? info.firstSeq - 1;
-    for (const p of await packages(store, replica)) {
+    for (const p of await packages(store, replica, key)) {
       if (p.to <= cursor) continue;
       if (p.from > cursor + 1) {
         result.behind.push(replica);
         break;
       }
-      const text = await store.readText(`replicas/${replica}/${p.name}`);
+      const text = await read(store, `replicas/${replica}/${p.name}`, key);
       if (text === null) break;
       const [first, ...rest] = text.split("\n").filter((l) => l.trim());
       const header = JSON.parse(first) as PackageHeader;
@@ -558,15 +807,18 @@ export async function importChanges(db: Db, store: SyncStore): Promise<ImportRes
 
 const SNAPSHOT = /^(\d{8}-\d{6})-([0-9a-f]{32})\.json$/;
 
-export async function listSnapshots(store: SyncStore): Promise<SnapshotInfo[]> {
+export async function listSnapshots(store: SyncStore, key = ""): Promise<SnapshotInfo[]> {
   const out: SnapshotInfo[] = [];
-  for (const name of await store.list("snapshots")) {
+  for (const name of await listNamed(store, "snapshots", key)) {
     if (!SNAPSHOT.test(name)) continue;
-    const info = await readJson<Omit<SnapshotInfo, "name">>(store, `snapshots/${name}`);
+    const info = await readJson<Omit<SnapshotInfo, "name">>(store, `snapshots/${name}`, key);
     if (info) out.push({ ...info, name: name.replace(/\.json$/, "") });
   }
   return out.sort((a, b) => b.name.localeCompare(a.name));
 }
+
+/** Copies the database into a new local file. A protected one gives an encrypted copy and returns its one-time key. */
+export type CopyDatabase = (target: string) => Promise<string | null>;
 
 /** How many snapshots stay in the folder; packages they all cover are removed. */
 const KEEP_SNAPSHOTS = 3;
@@ -576,41 +828,49 @@ const KEEP_SNAPSHOTS = 3;
  * the folder: older snapshots go, and so do this replica's packages the oldest kept one covers.
  * `tempPath` is a local file that does not exist yet.
  */
-export async function writeSnapshot(db: Db, store: SyncStore, tempPath: string, now = new Date()): Promise<SnapshotInfo> {
-  await exportChanges(db, store);
+export async function writeSnapshot(
+  db: Db, store: SyncStore, tempPath: string, now = new Date(), { key = "", copy }: { key?: string; copy?: CopyDatabase } = {},
+): Promise<SnapshotInfo> {
+  await exportChanges(db, store, key);
   const meta = await getSyncMeta(db);
   const peers = Object.fromEntries((await db.select<{ replica: string; applied: number }>("SELECT replica, applied FROM sync_peer"))
     .map((p) => [p.replica, p.applied]));
-  await db.execute(`VACUUM INTO '${tempPath.replace(/'/g, "''")}'`);
+  let dbKey: string | null = null;
+  if (copy) dbKey = await copy(tempPath);
+  else await db.execute(`VACUUM INTO '${tempPath.replace(/'/g, "''")}'`);
+  if (!!dbKey !== !!key) throw new Error("Snimka baze ne odgovara zaštiti mape za sinkronizaciju.");
   const stamp = now.toISOString().slice(0, 19).replace(/-|:/g, "").replace("T", "-");
   const name = `${stamp}-${meta.replicaId}`;
   const info: SnapshotInfo = {
     name, replica: meta.replicaId, group: meta.groupId ?? "", seq: meta.exportedSeq, peers,
-    schema: await schemaVersion(db), created: now.toISOString(),
+    schema: await schemaVersion(db), created: now.toISOString(), ...(dbKey ? { dbKey } : {}),
   };
   await store.putFile(`snapshots/${name}.db`, tempPath);
-  await store.writeText(`snapshots/${name}.json`, JSON.stringify({
-    replica: info.replica, group: info.group, seq: info.seq, peers: info.peers, schema: info.schema, created: info.created,
-  }));
+  const { name: _, ...description } = info;
+  await write(store, `snapshots/${name}.json`, JSON.stringify(description), key);
   await db.execute("UPDATE sync_meta SET snapshot_at = ?", [now.toISOString()]);
 
-  const all = await listSnapshots(store);
+  const all = await listSnapshots(store, key);
   for (const old of all.slice(KEEP_SNAPSHOTS)) {
-    await store.remove(`snapshots/${old.name}.json`);
+    await store.remove(`snapshots/${named(`${old.name}.json`, key)}`);
     await store.remove(`snapshots/${old.name}.db`);
   }
   const kept = all.slice(0, KEEP_SNAPSHOTS);
+  // Fewer than that right after a conversion, which drops the old ones: other devices may still
+  // need packages the new snapshot covers.
+  if (kept.length < KEEP_SNAPSHOTS) return info;
   const oldest = kept[kept.length - 1];
   const covered = oldest.replica === meta.replicaId ? oldest.seq : oldest.peers[meta.replicaId] ?? 0;
-  for (const p of await packages(store, meta.replicaId)) {
-    if (p.to <= covered) await store.remove(`replicas/${meta.replicaId}/${p.name}`);
+  for (const p of await packages(store, meta.replicaId, key)) {
+    if (p.to <= covered) await store.remove(`replicas/${meta.replicaId}/${named(p.name, key)}`);
   }
   return info;
 }
 
 /** After a downloaded snapshot was opened (and migrated): continue it as this device's replica. */
-export async function adoptSnapshot(db: Db, deviceId: string): Promise<void> {
+export async function adoptSnapshot(db: Db, deviceId: string, protection: SyncProtection | null = null): Promise<void> {
   await becomeNewReplica(db, deviceId);
+  await setFolderKey(db, protection?.syncKey ?? "", protection?.syncSalt ?? null);
 }
 
 /** Forgets the conflict list. */

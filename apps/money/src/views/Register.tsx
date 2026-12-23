@@ -6,12 +6,12 @@ import {
   deleteTransaction,
   getRegister,
   getTransaction,
+  listAttachments,
   listCategoryOptions,
   listPayees,
   type AccountSummary,
   type Db,
   type RegisterRow,
-  type TransactionBill,
   type TransactionInput,
 } from "@money/db";
 import { Amount, formatDate } from "../format.tsx";
@@ -19,8 +19,9 @@ import { useAsync } from "../useAsync.ts";
 import { TransactionEditor } from "../components/TransactionEditor.tsx";
 import { ConfirmDialog, Modal, rich } from "../components/Modal.tsx";
 import { t, tError, tn, tx } from "../i18n/index.ts";
-import { inTauri, storedDbPath } from "../db.ts";
-import { isBillImage, openBillPdf } from "../gmail.ts";
+import { inTauri } from "../db.ts";
+import { isBillImage } from "../gmail.ts";
+import { viewFile } from "../components/FileViewer.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { AddExpenseDialog } from "../components/AddExpenseDialog.tsx";
 import { useNarrow } from "../narrow.ts";
@@ -45,6 +46,10 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
   const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
   /** Bills from mail paid by these transactions: their PDF opens from the row. */
   const { data: bills } = useAsync(() => billsByTransaction(db, account.id), [db, account.id, version]);
+  /** Receipt photos kept with expenses. */
+  const { data: photos } = useAsync(() => listAttachments(db, account.id), [db, account.id, version]);
+  const filesOf = (id: string): string[] => !inTauri ? [] : [
+    ...[bills?.get(id)?.filePath ?? []].flat(), ...(photos?.get(id) ?? []).map((a) => a.filePath)];
   const [filter, setFilter] = useState("");
   const [addingExpense, setAddingExpense] = useState(false);
   /**
@@ -283,7 +288,7 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
                   />
                 ) : (
                   <RegisterLine row={r} expanded={expanded.has(r.id)} onToggle={() => toggle(r.id)} showBalance={!filter}
-                    onEdit={() => { setSelected(r.id); void startEdit(r.id); }} bill={bills?.get(r.id)} />
+                    onEdit={() => { setSelected(r.id); void startEdit(r.id); }} files={filesOf(r.id)} />
                 )}
               </div>
             );
@@ -300,6 +305,15 @@ export function Register({ db, account, accounts, version, onChanged, onOpenPort
       {narrow && ready && (editing || adding) && (
         <Modal title={editing ? t("Uređivanje transakcije") : t("Nova transakcija")}
           onClose={() => { setEditing(null); setAdding(false); }}>
+          {editing && filesOf(editing.id).length > 0 && (
+            <div className="files-row">
+              {filesOf(editing.id).map((path) => (
+                <button key={path} className="btn" onClick={() => viewFile(path)}>
+                  <Icon name={isBillImage(path) ? "image" : "pdf"} size={16} /> {isBillImage(path) ? t("Otvori fotografiju") : t("Otvori PDF")}
+                </button>
+              ))}
+            </div>
+          )}
           <TransactionEditor
             key={editing?.id ?? `new-${newKey}`}
             db={db}
@@ -410,13 +424,11 @@ function RegisterCards({ rows, showBalance, selected, onOpen }: {
   );
 }
 
-function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, bill }: {
+function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, files }: {
   row: RegisterRow; expanded: boolean; onToggle: () => void; showBalance: boolean; onEdit: () => void;
-  /** The bill from mail this transaction paid, if any. */
-  bill?: TransactionBill;
+  /** The bill (from mail or added) this transaction paid, and its receipt photos. */
+  files: readonly string[];
 }) {
-  const dbPath = storedDbPath();
-  const billPdf = inTauri && dbPath && bill?.filePath ? bill.filePath : null;
   return (
     <>
       <div className="reg-cols line">
@@ -437,18 +449,18 @@ function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, bill }:
         <span className="num">{r.amount > 0 ? <Amount cents={r.amount} signed={false} sensitive /> : null}</span>
         <span className="num">{showBalance ? <Amount cents={r.runningBalance} sensitive /> : null}</span>
         <span className="row-tools">
-          {/* Paid with a bill (from mail or added): its PDF or photo is always one click away. */}
-          {billPdf && (() => {
-            const photo = isBillImage(billPdf);
+          {/* Paid with a bill or entered from a receipt: its PDF or photo is always one click away. */}
+          {files.map((path) => {
+            const photo = isBillImage(path);
             const label = photo ? t("Otvori račun (fotografija)") : t("Otvori račun (PDF)");
             return (
-              <button className="pdf-link" title={label} aria-label={label}
-                onClick={(e) => { e.stopPropagation(); void openBillPdf(dbPath!, billPdf); }}
+              <button key={path} className="pdf-link" title={label} aria-label={label}
+                onClick={(e) => { e.stopPropagation(); viewFile(path); }}
                 onDoubleClick={(e) => e.stopPropagation()}>
                 <Icon name={photo ? "image" : "pdf"} size={16} />
               </button>
             );
-          })()}
+          })}
           <span className="row-edit">
             <button className="mini" title={t("Uredi (Enter ili dvoklik)")} onClick={(e) => { e.stopPropagation(); onEdit(); }}>{t("Uredi")}</button>
           </span>

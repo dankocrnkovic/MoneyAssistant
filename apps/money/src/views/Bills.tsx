@@ -8,7 +8,8 @@ import { t, tc, tError, textLocale } from "../i18n/index.ts";
 import { Amount, formatDate } from "../format.tsx";
 import { inTauri } from "../db.ts";
 import { RowActions } from "../components/RowMenu.tsx";
-import { gmailStatus, isBillImage, loadGmailSettings, openBillPdf, pickBillFiles } from "../gmail.ts";
+import { gmailStatus, isBillImage, loadGmailSettings, pickBillFiles } from "../gmail.ts";
+import { viewFile } from "../components/FileViewer.tsx";
 import { importBillBlobs, importBillPaths, LAST_SCAN_KEY, scanGmailBills, type ImportSummary } from "../bills/scan.ts";
 import { EnterBillDialog, LinkBillDialog } from "../components/BillDialogs.tsx";
 import "./Bills.css";
@@ -196,7 +197,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
     }
   };
   const pdf = (b: InboxBill) => inTauri && b.filePath
-    ? { label: isBillImage(b.filePath) ? t("Otvori fotografiju") : t("Otvori PDF"), onClick: () => void openBillPdf(dbPath, b.filePath!).catch((e) => setError(tError(e))) }
+    ? { label: isBillImage(b.filePath) ? t("Otvori fotografiju") : t("Otvori PDF"), onClick: () => viewFile(b.filePath!) }
     : null;
 
   return (

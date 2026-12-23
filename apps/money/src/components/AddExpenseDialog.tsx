@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { formatDate, formatMoney, todayIso, type ReceiptFields } from "@money/core";
 import {
-  listCategoryOptions, listPayees, listReceiptPayees, rememberReceiptPayee, suggestReceiptExpense, type AccountSummary, type Db, type ReceiptSuggestion,
+  addAttachment, listCategoryOptions, listPayees, listReceiptPayees, rememberReceiptPayee, suggestReceiptExpense, type AccountSummary, type Db, type ReceiptSuggestion,
   type TransactionInput,
 } from "@money/db";
 import type { ReceiptPhoto } from "../bills/receipt.ts";
 import type { ReceiptReading } from "../bills/aiReceipt.ts";
 import { aiAvailable, aiErrorText, aiProviders, type AiProvider } from "../ai.ts";
+import { inTauri, storedDbPath } from "../db.ts";
+import { saveReceiptPhoto } from "../gmail.ts";
 import { loadSettings } from "../settings.ts";
 import { useAsync } from "../useAsync.ts";
 import { t, tError } from "../i18n/index.ts";
@@ -128,6 +130,10 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
   const [notes, setNotes] = useState<Note[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  // The photo as it is kept with the expense: reduced, without the camera's data (place, time).
+  const [kept, setKept] = useState<Promise<string | null> | null>(null);
+  // The expense is saved but its photo is not: said once, before closing.
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   // Off unless the user turned it on in Settings.
@@ -152,7 +158,9 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       // zxing loads only when there is a photo to read.
-      const { askAi, readReceiptWithAi } = await import("../bills/aiReceipt.ts");
+      const { askAi, readReceiptWithAi, reducedPhoto } = await import("../bills/aiReceipt.ts");
+      const small = reducedPhoto(bytes).catch(() => null);
+      setKept(small);
       const ask = async () => askAi(settings.aiProvider, bytes, await listCategoryOptions(db), await listReceiptPayees(db));
       const reading = await readReceiptWithAi(bytes, aiOn ? ask : null);
       const { photo, fields, ai } = reading;
@@ -163,7 +171,9 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
       setReceipt(fields);
       setAccountId(s.input.accountId);
       setNonce((n) => n + 1);
+      const noPhoto = inTauri && (await small) === null;
       setNotes([
+        ...(noPhoto ? [{ text: t("Ova vrsta slike ne može se spremiti uz trošak. Spremi je kao JPG pa je ponovno otvori."), warn: true }] : []),
         ...(reading.aiError ? [{ text: t("AI nije pročitao račun, pa se koristi čitanje na uređaju. {reason}", { reason: aiErrorText(reading.aiError) }), warn: true }] : []),
         ...(ai || !photo ? aiNotesFor(reading, provider ?? null, s) : notesFor(photo, fields, s)),
       ]);
@@ -180,6 +190,32 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
     setNonce((n) => n + 1);
   };
 
+  /** After the expense is saved: its photo is kept, and its seller remembered with the payee. */
+  const finish = async (id: string | undefined) => {
+    if (id && receipt) await rememberReceiptPayee(db, receipt, id).catch(() => undefined);
+    const photo = await kept;
+    const dbPath = storedDbPath();
+    if (id && photo && inTauri && dbPath) {
+      try {
+        const f = await saveReceiptPhoto(dbPath, photo);
+        await addAttachment(db, { txnId: id, filePath: f.path, sha256: f.sha256, name: f.fileName, size: f.size });
+      } catch (e) {
+        setPhotoError(tError(e));
+        return;
+      }
+    }
+    onSaved();
+  };
+
+  if (photoError) {
+    return (
+      <Modal title={t("Novi trošak")} onClose={onSaved} width={420} fullScreen={false}>
+        <div className="modal-body">{t("Trošak je spremljen, ali fotografija nije: {error}", { error: photoError })}</div>
+        <div className="modal-actions"><button className="btn primary" autoFocus onClick={onSaved}>{t("Zatvori")}</button></div>
+      </Modal>
+    );
+  }
+
   return (
     <Modal title={t("Novi trošak")} onClose={onClose} width={photoUrl ? 980 : 640}>
       <div className={photoUrl ? "expense-photo-layout" : undefined}>
@@ -193,7 +229,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
             <button className="btn" onClick={() => fileRef.current?.click()} disabled={busy}>
               <Icon name="image" size={16} /> {hasCamera ? t("Odaberi sliku") : t("Otvori sliku računa")}
             </button>
-            <span className="muted">{busy ? t("Čitam račun…") : t("Fotografija fiskalnog računa popunit će obrazac.")}</span>
+            <span className="muted">{busy ? t("Čitam račun…") : t("Fotografija fiskalnog računa popunit će obrazac i ostati uz trošak.")}</span>
             {/* `capture` opens the camera at once; without it Android offers the gallery and files. */}
             <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e)} />
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void onFile(e)} />
@@ -228,10 +264,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
               initial={draft ? { ...draft, accountId } : null}
               defaultDate={todayIso()}
               autoFocus={!busy && !narrow}
-              onSaved={(id) => {
-                if (receipt && id) void rememberReceiptPayee(db, receipt, id).catch(() => undefined).finally(onSaved);
-                else onSaved();
-              }}
+              onSaved={(id) => void finish(id)}
               onCancel={onClose}
             />
           ) : !spending.length ? (

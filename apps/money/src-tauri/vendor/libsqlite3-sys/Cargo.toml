@@ -1,0 +1,28 @@
+[package]
+name = "libsqlite3-sys"
+version = "0.40.0"
+edition = "2024"
+description = "Native bindings to SQLCipher, built from source with LibTomCrypt (see README.md)"
+license = "MIT"
+links = "sqlite3"
+build = "build.rs"
+publish = false
+
+# Names other crates (sqlx-sqlite) may ask for. There is one build here, so they change nothing,
+# except the two that add an SQLite option.
+[features]
+default = []
+bundled = []
+bundled_bindings = []
+bundled-sqlcipher-vendored-openssl = []
+min_sqlite_version_3_45_3 = []
+pkg-config = []
+vcpkg = []
+buildtime_bindgen = []
+unlock_notify = []
+preupdate_hook = []
+loadable_extension = []
+
+[build-dependencies]
+cc = { version = "1.2.27", features = ["parallel"] }
+sqlcipher-src = "=420.0.0"

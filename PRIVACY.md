@@ -1,6 +1,6 @@
 # Privacy policy
 
-**Money Assistant** · Effective 22 December 2026
+**Money Assistant** · Effective 23 December 2026
 
 > **In short:** Money Assistant runs on your computer and keeps your data there. The developer does not collect, receive or store any of your data. The app has no servers, no accounts, no analytics and no advertising. A few optional features contact other services directly; they are listed below, and reading receipts with AI is off until you turn it on.
 
@@ -10,12 +10,26 @@ Money Assistant is a free, open-source personal finance desktop app by Danko Crn
 
 ## Data stored on your computer
 
-- **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose, and it is not encrypted by the app, so keep it somewhere safe.
+- **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose. It is encrypted if you set a password (see below); otherwise anyone who gets a copy can read it, so keep it somewhere safe.
 - **Backups:** copies of the database are saved to a folder you choose. This happens only if you turn on backups in Settings, and the app makes a copy before upgrading a database.
 - **Settings:** the open and recent databases, the backup folder, the sync folder, the Gmail labels and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (`%APPDATA%\hr.money.app`).
-- **Bill PDFs:** saved in a `bills` folder next to your database.
+- **Bills and receipt photos:** PDF and picture files saved in a `bills` folder next to your database.
 
-None of this is sent to the developer or to anyone else. To delete it, delete the database file, its `bills` folder, any backups and the app's settings folder.
+None of this is sent to the developer. If you turn on sync, copies go to the folder you choose, as described below. To delete it, delete the database file, its `bills` folder, any backups and the app's settings folder.
+
+## Password protection (optional)
+
+In *Settings → Password protection* you can set one password. From then on the app encrypts:
+
+- the database, and the backups made after that;
+- the saved bills and receipt photos;
+- the files it writes to the sync folder. What stays visible there is the number, size and time of the files and random identifiers of your devices.
+
+The password itself is not stored or sent anywhere. The keys made from it are kept in the secure store of your system, so the app opens on that device without asking: Windows Credential Manager, the macOS keychain, or on Android a file encrypted with a key in the Android Keystore. Anyone who can use your unlocked device can therefore still open the app. If you lose the password and every device that has the key, nobody, including the developer, can recover the data.
+
+Copies made before you set the password are not changed or deleted by this step and stay readable. So may earlier versions and deleted files that your cloud provider keeps for a while.
+
+*Open in another program* writes a readable temporary copy of the bill, which the app deletes when it closes or starts again.
 
 ## Gmail (optional)
 
@@ -27,23 +41,23 @@ The app uses that access only to find bills you receive by e-mail:
 - In those labels only, it looks for **messages with PDF attachments**. From each one it reads the sender, the subject, the date received and the PDF attachments. It does not read other mail.
 - On your computer, it reads the payment details in each PDF: the payee, amount, IBAN, payment reference, due date and payment barcode. It saves the PDF and those details in your local database and links the bill to a recurring item.
 
-The app connects directly from your computer to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`). No other server is involved. The sign-in token is stored in the Windows Credential Manager of your user account. It is never saved in the database or sent anywhere else.
+The app connects directly from your computer to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`). No other server is involved in reading your mail. If you turn on sync, the saved PDFs and their details are also copied to the sync folder you chose, so that you can open them on your other devices. The sign-in token is stored in the Windows Credential Manager of your user account. It is never saved in the database or sent anywhere else.
 
 **Limited Use.** Money Assistant's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. In particular, your Gmail data:
 
 - is used only to show your bills and their payment details to you in the app;
-- is not transferred to anyone, and is never sold;
+- is not transferred to anyone, except to your own sync folder if you turn on sync, and is never sold;
 - is never used for advertising, never read by people, and never used to train AI or machine learning models.
 
 You can disconnect Gmail at any time in the app (*Settings → Bills from Gmail → Disconnect Gmail*). This revokes the token at Google and deletes it from your computer. You can also remove access in your [Google account](https://myaccount.google.com/connections). Bills already saved stay in your database until you delete them.
 
 ## Bills you add yourself (PDFs and photos)
 
-You can add bills by hand: PDF files, or photos of paper bills (JPG, PNG, WebP). They are read entirely on your computer. The payment barcode is read inside the app. The text of a photo, such as the due date, is read with the text recognition built into Windows (Windows OCR), which works offline. The file is copied into the `bills/` folder next to your database. Nothing is uploaded anywhere.
+You can add bills by hand: PDF files, or photos of paper bills (JPG, PNG, WebP). They are read entirely on your computer. The payment barcode is read inside the app. The text of a photo, such as the due date, is read with the text recognition built into Windows (Windows OCR), which works offline. The file is copied into the `bills/` folder next to your database. It leaves your computer only if you turn on sync, and then only to your sync folder.
 
 ## Receipt photos
 
-When you add an expense from a photo of a receipt, the photo is read the same way, on your computer: the QR code inside the app, the text with Windows OCR. For the OCR the photo is written to a temporary file that is deleted right after. The photo itself is not kept; only the expense you save goes into your database.
+When you add an expense from a photo of a receipt, the photo is read the same way, on your computer: the QR code inside the app, the text with Windows OCR. For the OCR the photo is written to a temporary file that is deleted right after. When you save the expense, a smaller copy of the photo, without the data the camera adds to it (such as the place it was taken), is saved with it in the `bills/` folder. You can remove it from the expense at any time. If you do not save the expense, the photo is not kept.
 
 This is all that happens unless you turn on AI receipt reading.
 
@@ -71,9 +85,10 @@ Sync is off until you choose a sync folder in Settings. You pick that folder you
 
 - the changes you make to the database;
 - now and then, a full copy of the database (a snapshot), so another device can start from it;
-- the name of this computer, so other devices can tell where changes came from.
+- the saved bills (including PDFs from Gmail) and receipt photos, so you can open them on your other devices;
+- the name of this device and the version of the app on it, so other devices can tell where changes came from.
 
-The app only writes files to that folder on your disk. Your OneDrive or Google Drive program uploads them to your own cloud account, under that provider's terms. The app does not contact those services itself, and nothing goes to the developer. The files are not encrypted by the app. To stop syncing, turn it off in Settings and delete the folder.
+The app only writes files to that folder on your disk. Your OneDrive or Google Drive program uploads them to your own cloud account, under that provider's terms. The app does not contact those services itself, and nothing goes to the developer. The files are encrypted by the app only if you set a password (see *Password protection*); without one, anyone with access to the folder can read them. A bill or photo that you delete is removed from the folder after about 30 days. To stop syncing, turn it off in Settings and delete the folder.
 
 ## Other online services
 

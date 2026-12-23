@@ -6,6 +6,7 @@ import { Modal } from "../components/Modal.tsx";
 import { MnyImport } from "../components/MnyImport.tsx";
 import { GmailSettings } from "../components/GmailSettings.tsx";
 import { UpdateSettings } from "../components/UpdateSettings.tsx";
+import { ProtectionSettings } from "../components/ProtectionSettings.tsx";
 import { SyncSettings } from "../components/SyncSettings.tsx";
 import { AiSettings } from "../components/AiSettings.tsx";
 import { AboutSettings } from "../components/AboutSettings.tsx";
@@ -137,6 +138,8 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           )}
         </div>
 
+        {inTauri && <ProtectionSettings db={db} dbPath={dbPath} />}
+
         {/* The desktop syncs through a folder on disk, Android through the same folder in OneDrive. */}
         {inTauri && <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} />}
 
@@ -184,7 +187,8 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
             </div>
           </div>
           <p className="muted small-note">
-            {t("Kopija je cijela baza u jednoj datoteci (naziv-datum-vrijeme.db). Otvara se kao i svaka baza: Otvori drugu bazu…")}
+            {t("Kopija je cijela baza u jednoj datoteci (naziv-datum-vrijeme.db). Otvara se kao i svaka baza: Otvori drugu bazu…")}{" "}
+            {t("Ako baza ima lozinku, imaju je i kopije. Spremljeni računi (mapa bills uz bazu) nisu u kopiji.")}
           </p>
         </div>}
 

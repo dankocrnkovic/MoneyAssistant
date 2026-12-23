@@ -96,13 +96,16 @@ For demos and screenshots: *Settings → Privacy* blurs account balances, income
 
 - **Categories and payees.** Add, rename, move, hide, merge, or delete with transactions moved elsewhere.
 - **Microsoft Money import.** Reads a `.mny` file, including password-protected ones, into a new database. Balances, recurring items and the budget are then checked against Money's own figures.
+- **Password protection.** One password encrypts the database, its backups, saved bills and sync files (SQLCipher). The app still opens without typing it on your own devices; a copied file does not open anywhere else.
+- **Bills and receipts on every device.** Bill PDFs and receipt photos are saved with their transactions and, with sync on, open on your other devices too.
 - **Settings.** Pick the database, keep a list of recent ones, back up to a folder of your choice when the app closes, choose the interface language, and install updates from GitHub Releases.
 
 ## Privacy
 
 - All data is stored in a SQLite file that you choose. Nothing is uploaded unless you turn on a feature that does so.
-- **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in Windows Credential Manager. Bill PDFs are saved in a `bills/` folder next to your database.
-- **Photos of bills and receipts** are read on your computer, with the barcode reader in the app and the OCR built into Windows. Bill photos you add are saved in the same `bills/` folder; receipt photos are not kept.
+- **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in Windows Credential Manager. Bill PDFs are saved in a `bills/` folder next to your database and, if sync is on, in your sync folder.
+- **Photos of bills and receipts** are read on your computer, with the barcode reader in the app and the OCR built into Windows. Bill photos you add, and smaller copies of receipt photos, are saved in the same `bills/` folder.
+- **Password** (optional): encrypts all of this, and the keys stay in the system's secure store. A lost password cannot be recovered.
 - **AI receipt reading** (optional, off by default) sends receipt photos with the names of your categories and payees to OpenAI, with your own API key, which stays in the system's secure store.
 - **Portfolio prices** go to Yahoo Finance and send only ticker symbols. ECB exchange rates send nothing.
 - **Update checks** read the latest release from GitHub and send nothing about you; they can be turned off in Settings.
@@ -213,6 +216,7 @@ pnpm run import-mny             # money_raw.sqlite -> data/money.db, then checks
 
 - **Amounts** are integer cents and dates are ISO text. Writes are atomic: a split, a transfer or a new payee is saved in one SQLite transaction (`db_batch` in `src-tauri/src/batch.rs`).
 - **Migrations.** When a database opens, the app first copies it next to itself (`<name>.backup-<time>.db`) and then applies the new schema migrations. Each migration runs in a single transaction.
+- **Encryption.** SQLite is built as SQLCipher with LibTomCrypt from a small local copy of `libsqlite3-sys` (`src-tauri/vendor`), so no OpenSSL or Perl is needed. A database without a password stays an ordinary SQLite file. The design is in [docs/09-zastita-lozinkom.md](docs/09-zastita-lozinkom.md) (in Croatian).
 - **Money import.** A Java exporter (Jackcess) reads the `.mny` file. The Rust command `mny_export` loads its output into a temporary SQLite database of raw tables. The conversion and verification are the same TypeScript code as `pnpm run import-mny`. The installer bundles a small jlink Java runtime (about 43 MB) as the `mny-export` resource.
 - **Translation.** UI strings are written in Croatian inside `t()` (`apps/money/src/i18n`), and English lives in the dictionaries `i18n/en/*.ts`. The test `apps/money/test/i18n.test.ts` reports every string that has no translation.
 

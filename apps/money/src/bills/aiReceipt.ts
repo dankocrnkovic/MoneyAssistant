@@ -14,7 +14,7 @@ const MAX_SIDE = 2048;
  * The photo as sent: smaller, upright and saved again as JPEG, which also drops what the camera
  * wrote into it (place, time, device). Base64.
  */
-async function photoToSend(bytes: Uint8Array): Promise<string> {
+export async function reducedPhoto(bytes: Uint8Array): Promise<string> {
   const bitmap = await decodeImage(bytes);
   try {
     const { width, height } = fitSize(bitmap.width, bitmap.height, MAX_SIDE);
@@ -36,7 +36,7 @@ async function photoToSend(bytes: Uint8Array): Promise<string> {
 /** Sends the photo with the names to choose from to the provider; throws an AiFailure. */
 export async function askAi(
   provider: string, bytes: Uint8Array, categories: readonly CategoryOption[], payees: readonly { id: string; name: string }[],
-  ask = aiAsk, prepare = photoToSend,
+  ask = aiAsk, prepare = reducedPhoto,
 ): Promise<AiReceipt> {
   const { question, codes } = askAboutReceipt(categories, payees);
   const image = await prepare(bytes).catch(() => {

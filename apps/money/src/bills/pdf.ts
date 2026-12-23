@@ -60,6 +60,28 @@ export async function readBillPdf(bytes: Uint8Array, maxPages = MAX_PAGES): Prom
   }
 }
 
+/** Draws the pages of a PDF one below the other in `into`, as wide as it is. */
+export async function drawPdf(bytes: Uint8Array, into: HTMLElement, signal: AbortSignal): Promise<void> {
+  const task = getDocument({ data: bytes.slice() });
+  try {
+    const pdf = await task.promise;
+    into.replaceChildren();
+    for (let n = 1; n <= pdf.numPages && !signal.aborted; n++) {
+      const page = await pdf.getPage(n);
+      const width = into.clientWidth * Math.min(window.devicePixelRatio || 1, 2);
+      const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvas, viewport }).promise;
+      if (!signal.aborted) into.append(canvas);
+      page.cleanup();
+    }
+  } finally {
+    await task.destroy();
+  }
+}
+
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof getDocument>["promise"]>["getPage"]>>;
 
 /** HUB3 records of the payment slips on a page, top to bottom. */

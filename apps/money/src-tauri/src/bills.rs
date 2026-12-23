@@ -1,10 +1,14 @@
 //! Bill files kept in `bills/` next to the database: PDFs from Gmail (src/gmail.rs) and PDFs or
 //! photos added by hand. The web view reads them back only through `bill_pdf`, which serves files
-//! under that folder and nothing else. Compiled on every platform; Gmail itself is desktop only.
+//! under that folder and nothing else. With a protected database the files are sealed
+//! (src/files.rs). Compiled on every platform; Gmail itself is desktop only.
 
+use crate::crypt::sha256_hex;
+use crate::files::FileKeys;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::path::{Component, Path, PathBuf};
+use tauri::State;
+use tauri_plugin_sql::DbInstances;
 
 pub(crate) const BILLS_DIR: &str = "bills";
 
@@ -89,20 +93,29 @@ pub(crate) fn bill_file(db_path: &str, rel: &str) -> Result<PathBuf, String> {
 
 /// The bytes of a saved bill file, PDF or photo (an ArrayBuffer in the web view).
 #[tauri::command]
-pub fn bill_pdf(db_path: String, path: String) -> Result<tauri::ipc::Response, String> {
-    let bytes = std::fs::read(bill_file(&db_path, &path)?).map_err(|e| e.to_string())?;
-    Ok(tauri::ipc::Response::new(bytes))
+pub async fn bill_pdf(instances: State<'_, DbInstances>, db_path: String, path: String) -> Result<tauri::ipc::Response, String> {
+    let file = bill_file(&db_path, &path)?;
+    Ok(tauri::ipc::Response::new(FileKeys::of(&instances, &db_path).await?.read(&file)?))
 }
 
-/// Opens a saved bill file in the system's viewer for it (desktop: no `open` crate on mobile).
+/// Opens a saved bill file in the system's viewer for it (desktop: no `open` crate on mobile). A
+/// sealed file opens as a readable copy in the temp folder, removed when the app closes.
 #[cfg(desktop)]
 #[tauri::command]
-pub fn bill_open(db_path: String, path: String) -> Result<(), String> {
+pub async fn bill_open(instances: State<'_, DbInstances>, db_path: String, path: String) -> Result<(), String> {
     let file = bill_file(&db_path, &path)?;
     if !file.is_file() {
         return Err("Datoteka računa ne postoji.".into());
     }
-    open::that_detached(&file).map_err(|e| e.to_string())
+    if !crate::vault::is_encrypted(&db_path)? {
+        return open::that_detached(&file).map_err(|e| e.to_string());
+    }
+    let bytes = FileKeys::of(&instances, &db_path).await?.read(&file)?;
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let copy = crate::files::TempCopy::new(&crate::files::view_dir(), &name, &bytes)?;
+    open::that_detached(&copy.0).map_err(|e| e.to_string())?;
+    std::mem::forget(copy);
+    Ok(())
 }
 
 // ---------- Bills added by hand (drag and drop, file dialog): PDFs and photos ----------
@@ -126,12 +139,16 @@ pub struct ImportedFile {
 /// kinds (by name and signature) up to 25 MB; each file gets its own result, so one bad file does
 /// not stop the others.
 #[tauri::command]
-pub fn bill_import(db_path: String, paths: Vec<String>) -> Result<Vec<ImportedFile>, String> {
-    let root = db_folder(&db_path)?;
-    Ok(paths.iter().map(|p| import_one(&root, Path::new(p))).collect())
+pub async fn bill_import(instances: State<'_, DbInstances>, db_path: String, paths: Vec<String>) -> Result<Vec<ImportedFile>, String> {
+    import_all(&FileKeys::of(&instances, &db_path).await?, &db_path, &paths)
 }
 
-fn import_one(root: &Path, source: &Path) -> ImportedFile {
+fn import_all(keys: &FileKeys, db_path: &str, paths: &[String]) -> Result<Vec<ImportedFile>, String> {
+    let root = db_folder(db_path)?;
+    Ok(paths.iter().map(|p| import_one(keys, &root, Path::new(p))).collect())
+}
+
+fn import_one(keys: &FileKeys, root: &Path, source: &Path) -> ImportedFile {
     let file_name = source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let fail = |error: &str| ImportedFile { file_name: file_name.clone(), pdf: None, modified_ms: 0, error: Some(error.to_string()) };
     let lower = file_name.to_lowercase();
@@ -156,22 +173,17 @@ fn import_one(root: &Path, source: &Path) -> ImportedFile {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    let sha256: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+    let (sha256, size) = (sha256_hex(&bytes), bytes.len() as u64);
     let rel = format!("{BILLS_DIR}/{}/file-{}-{}", year_of(modified_ms), &sha256[..12], safe_file_name(&file_name, &ext));
     let full = root.join(&rel);
     if !full.is_file() {
-        if let Some(dir) = full.parent() {
-            if let Err(e) = std::fs::create_dir_all(dir) {
-                return fail(&e.to_string());
-            }
-        }
-        if let Err(e) = std::fs::write(&full, &bytes) {
-            return fail(&e.to_string());
+        if let Err(e) = keys.write(&full, bytes) {
+            return fail(&e);
         }
     }
     ImportedFile {
         file_name: file_name.clone(),
-        pdf: Some(ScannedPdf { file_name, path: rel, sha256, size: bytes.len() as u64 }),
+        pdf: Some(ScannedPdf { file_name, path: rel, sha256, size }),
         modified_ms,
         error: None,
     }
@@ -233,7 +245,7 @@ mod tests {
         let paths = [&good, &fake, &other, &dir.join("missing.pdf"), &photo, &png, &heic]
             .map(|p| p.to_string_lossy().to_string())
             .to_vec();
-        let out = bill_import(db.to_string_lossy().to_string(), paths).unwrap();
+        let out = import_all(&FileKeys::default(), &db.to_string_lossy(), &paths).unwrap();
         let pdf = out[0].pdf.as_ref().expect("the real PDF is taken");
         assert!(pdf.path.starts_with("bills/") && pdf.path.ends_with("-Ra_un_HEP.pdf"), "{}", pdf.path);
         assert!(dir.join(&pdf.path).is_file());
@@ -246,7 +258,7 @@ mod tests {
         assert_eq!(out[5].error.as_deref(), Some("Nije ispravna slika."));
         assert_eq!(out[6].error.as_deref(), Some("HEIC fotografije nisu podržane: spremi ih kao JPG."));
         // The same content again is stored once.
-        let again = bill_import(db.to_string_lossy().to_string(), vec![good.to_string_lossy().to_string()]).unwrap();
+        let again = import_all(&FileKeys::default(), &db.to_string_lossy(), &[good.to_string_lossy().to_string()]).unwrap();
         assert_eq!(again[0].pdf.as_ref().unwrap().path, pdf.path);
         std::fs::remove_dir_all(&dir).unwrap();
     }

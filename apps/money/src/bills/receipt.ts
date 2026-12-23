@@ -7,7 +7,8 @@ import { onAndroid } from "../db.ts";
 /**
  * Reads a photo of a fiscal receipt in the web view (docs/06-ai-racuni.md, phase A): zxing looks
  * for the fiscal QR code, and the text comes from the OCR of the desktop app (`receipt_ocr` in
- * src-tauri/src/ocr.rs). Everything runs locally; nothing is saved.
+ * src-tauri/src/ocr.rs). Everything runs locally; the dialog keeps a
+ * reduced copy of the photo with the saved expense.
  */
 export interface ReceiptPhoto {
   qr: FiscalQr | null;

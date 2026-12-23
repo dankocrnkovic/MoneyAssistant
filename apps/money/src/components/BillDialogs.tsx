@@ -10,7 +10,7 @@ import { useAsync } from "../useAsync.ts";
 import { inTauri, storedDbPath } from "../db.ts";
 import { Modal } from "./Modal.tsx";
 import { TransactionEditor } from "./TransactionEditor.tsx";
-import { openBillPdf } from "../gmail.ts";
+import { viewFile } from "./FileViewer.tsx";
 import { hub3BarcodeSvg } from "../bills/barcode.ts";
 import "../views/Bills.css";
 
@@ -179,7 +179,7 @@ export function EnterBillDialog({ db, dbPath = storedDbPath(), bill, accounts, o
             ))}
           </dl>
           {inTauri && dbPath && bill.filePath && (
-            <button className="link" onClick={() => void openBillPdf(dbPath, bill.filePath!).catch((e) => setError(tError(e)))}>
+            <button className="link" onClick={() => viewFile(bill.filePath!)}>
               {t("Otvori PDF računa")}
             </button>
           )}

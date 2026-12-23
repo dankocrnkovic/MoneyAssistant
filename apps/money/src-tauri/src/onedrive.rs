@@ -135,15 +135,22 @@ pub async fn onedrive_list(msal: State<'_, Msal<Wry>>, rel: String) -> Result<Ve
 
 #[cfg(target_os = "android")]
 #[tauri::command]
-pub async fn onedrive_read_text(msal: State<'_, Msal<Wry>>, rel: String) -> Result<Option<String>, String> {
-    let bytes = Graph::new(&msal)?.get(&rel).await?;
-    bytes.map(|b| String::from_utf8(b).map_err(|e| e.to_string())).transpose()
+pub async fn onedrive_read_text(
+    app: tauri::AppHandle, msal: State<'_, Msal<Wry>>, rel: String, key: Option<String>,
+) -> Result<Option<String>, String> {
+    match Graph::new(&msal)?.get(&rel).await? {
+        Some(bytes) => crate::vault::unseal_text(&app, &rel, bytes, key.as_deref()),
+        None => Ok(None),
+    }
 }
 
 #[cfg(target_os = "android")]
 #[tauri::command]
-pub async fn onedrive_write_text(msal: State<'_, Msal<Wry>>, rel: String, text: String) -> Result<(), String> {
-    Graph::new(&msal)?.put(&rel, text.into_bytes()).await
+pub async fn onedrive_write_text(
+    app: tauri::AppHandle, msal: State<'_, Msal<Wry>>, rel: String, text: String, key: Option<String>,
+) -> Result<(), String> {
+    let bytes = crate::vault::seal_text(&app, &rel, text, key.as_deref())?;
+    Graph::new(&msal)?.put(&rel, bytes).await
 }
 
 #[cfg(target_os = "android")]
@@ -158,14 +165,15 @@ pub async fn onedrive_remove(msal: State<'_, Msal<Wry>>, rel: String) -> Result<
     }
 }
 
-/// Uploads a local file (a snapshot just made with VACUUM INTO) and deletes it, like sync_put_file.
+/// Uploads a local file; without `keep` it is deleted in any case, like sync_put_file.
 #[cfg(target_os = "android")]
 #[tauri::command]
-pub async fn onedrive_put_file(msal: State<'_, Msal<Wry>>, rel: String, local: String) -> Result<(), String> {
-    let bytes = std::fs::read(&local).map_err(|e| e.to_string())?;
-    Graph::new(&msal)?.put(&rel, bytes).await?;
-    let _ = std::fs::remove_file(&local);
-    Ok(())
+pub async fn onedrive_put_file(msal: State<'_, Msal<Wry>>, rel: String, local: String, keep: bool) -> Result<(), String> {
+    let bytes = std::fs::read(&local).map_err(|e| e.to_string());
+    if !keep {
+        let _ = std::fs::remove_file(&local);
+    }
+    Graph::new(&msal)?.put(&rel, bytes?).await
 }
 
 /// Downloads a file to a local path (a new database made from a snapshot).

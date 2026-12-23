@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
-  adoptSnapshot, connectReplica, exportChanges, getSyncMeta, importChanges, listSnapshots, migrate, writeSnapshot,
-  type Db, type ImportResult, type SyncStore,
+  adoptSnapshot, exportChanges, folderProtection, listSnapshots, migrate, runSync, SyncError, type Db, type ImportResult, type SyncErrorCode,
 } from "@money/db";
-import { androidDbPath, inTauri, onDbWrite, openDb } from "./db.ts";
+import { androidDbPath, inTauri, onDbWrite, openDb, protectionOf } from "./db.ts";
+import { convertAfterImport, syncFiles, type FilesRun, type FileStore } from "./files.ts";
 import { savePrefs } from "./prefs.ts";
+import { unlockFolder } from "./protection.ts";
 
 /**
  * Sync of the open database through a folder in OneDrive or Google Drive (docs/07-android.md,
@@ -59,33 +60,39 @@ export function deviceId(): string {
 }
 
 let deviceName: Promise<string> | null = null;
-const device = async () => ({ id: deviceId(), name: await (deviceName ??= invoke<string>("sync_device_name")) });
+const device = async () => ({
+  id: deviceId(),
+  name: await (deviceName ??= invoke<string>("sync_device_name")),
+  app: await import("@tauri-apps/api/app").then((a) => a.getVersion()),
+});
 
 /** The folder on disk, through the commands in src-tauri/src/sync.rs. */
-export function folderStore(dir: string): SyncStore {
+export function folderStore(dir: string): FileStore {
   return {
     list: (rel) => invoke<string[]>("sync_list", { dir, rel }),
-    readText: (rel) => invoke<string | null>("sync_read_text", { dir, rel }),
-    writeText: (rel, text) => invoke<void>("sync_write_text", { dir, rel, text }),
+    readText: (rel, key) => invoke<string | null>("sync_read_text", { dir, rel, key }),
+    writeText: (rel, text, key) => invoke<void>("sync_write_text", { dir, rel, text, key }),
     remove: (rel) => invoke<void>("sync_remove", { dir, rel }),
-    putFile: (rel, local) => invoke<void>("sync_put_file", { dir, rel, local }),
+    putFile: (rel, local) => invoke<void>("sync_put_file", { dir, rel, local, keep: false }),
+    sendFile: (rel, local) => invoke<void>("sync_put_file", { dir, rel, local, keep: true }),
     getFile: (rel, local) => invoke<void>("sync_get_file", { dir, rel, local }),
   };
 }
 
 /** The folder in OneDrive through Graph, with the account MSAL signed in (Android). */
-export function oneDriveStore(): SyncStore {
+export function oneDriveStore(): FileStore {
   return {
     list: (rel) => invoke<string[]>("onedrive_list", { rel }),
-    readText: (rel) => invoke<string | null>("onedrive_read_text", { rel }),
-    writeText: (rel, text) => invoke<void>("onedrive_write_text", { rel, text }),
+    readText: (rel, key) => invoke<string | null>("onedrive_read_text", { rel, key }),
+    writeText: (rel, text, key) => invoke<void>("onedrive_write_text", { rel, text, key }),
     remove: (rel) => invoke<void>("onedrive_remove", { rel }),
-    putFile: (rel, local) => invoke<void>("onedrive_put_file", { rel, local }),
+    putFile: (rel, local) => invoke<void>("onedrive_put_file", { rel, local, keep: false }),
+    sendFile: (rel, local) => invoke<void>("onedrive_put_file", { rel, local, keep: true }),
     getFile: (rel, local) => invoke<void>("onedrive_get_file", { rel, local }),
   };
 }
 
-export const storeFor = (dir: string): SyncStore => (isOneDrive(dir) ? oneDriveStore() : folderStore(dir));
+export const storeFor = (dir: string): FileStore => (isOneDrive(dir) ? oneDriveStore() : folderStore(dir));
 
 /** The Microsoft account the Android app is signed in with (e-mail), or null. */
 export const oneDriveAccount = () => invoke<string | null>("onedrive_account");
@@ -95,12 +102,13 @@ export const oneDriveSignOut = () => invoke<void>("onedrive_sign_out");
 
 /**
  * The Android app joins the database in OneDrive: signs in, makes a new database in the app's
- * folder from the newest snapshot and returns its path, ready to open.
+ * folder from the newest snapshot and returns its path, ready to open. Like databaseFromSnapshot,
+ * asks for the password of a protected folder.
  */
-export async function joinOneDrive(): Promise<string> {
+export async function joinOneDrive(password?: string): Promise<string> {
   await oneDriveSignIn();
   const stamp = new Date().toISOString().slice(0, 19).replace(/-|:/g, "").replace("T", "-");
-  return databaseFromSnapshot(ONEDRIVE, await androidDbPath(`money-${stamp}.db`));
+  return databaseFromSnapshot(ONEDRIVE, await androidDbPath(`money-${stamp}.db`), password);
 }
 
 const tempPath = () => invoke<string>("sync_temp_path", { name: `money-snapshot-${Date.now()}.db` });
@@ -114,8 +122,8 @@ export interface SyncRun {
   exported: number;
   imported: ImportResult | null;
   error: string | null;
-  /** The error is that the folder belongs to another database. */
-  otherGroup?: boolean;
+  /** What the user can do about the error: another database's folder, or a password set or removed elsewhere. */
+  code?: SyncErrorCode;
 }
 
 type Listener = (run: SyncRun | null, busy: boolean) => void;
@@ -135,25 +143,63 @@ const emit = (dbPath: string) => {
   for (const l of listeners) l(lastRuns.get(dbPath) ?? null, running.has(dbPath));
 };
 
+// Bill files go after the database, in a run of their own: the first one can take minutes.
+const lastFiles = new Map<string, FilesRun>();
+const runningFiles = new Map<string, Promise<void>>();
+export const lastFilesRun = (dbPath: string) => lastFiles.get(dbPath) ?? null;
+export const isSyncingFiles = (dbPath: string) => runningFiles.has(dbPath);
+
+function filesNow(db: Db, dbPath: string, store: FileStore, complete: boolean): void {
+  if (runningFiles.has(dbPath) || stopped.has(dbPath)) return;
+  const run = syncFiles(db, dbPath, store, complete, () => stopped.has(dbPath))
+    .then((r) => void lastFiles.set(dbPath, r), (e) => console.warn("Bill files not synced", e))
+    .then(() => {
+      runningFiles.delete(dbPath);
+      emit(dbPath);
+    });
+  runningFiles.set(dbPath, run);
+  emit(dbPath);
+}
+
+/** Databases whose file is just being converted: nothing syncs meanwhile. */
+const stopped = new Set<string>();
+
+/** Waits for the sync that is running and runs `action` with none. */
+export async function withoutSync<T>(dbPath: string, action: () => Promise<T>): Promise<T> {
+  stopped.add(dbPath);
+  try {
+    await Promise.all([running.get(dbPath), runningFiles.get(dbPath)]);
+    return await action();
+  } finally {
+    stopped.delete(dbPath);
+  }
+}
+
 /** Exports, imports and, now and then, writes a snapshot. One run at a time per database. */
 export function syncNow(db: Db, dbPath: string): Promise<SyncRun> | null {
   const dir = syncFolder(dbPath);
-  if (!inTauri || !dir) return null;
+  if (!inTauri || !dir || stopped.has(dbPath)) return null;
   const busy = running.get(dbPath);
   if (busy) return busy;
   const run = (async (): Promise<SyncRun> => {
     const result: SyncRun = { at: new Date().toISOString(), exported: 0, imported: null, error: null };
     try {
       const store = storeFor(dir);
-      const created = await connectReplica(db, store, await device());
-      result.exported = await exportChanges(db, store);
-      result.imported = await importChanges(db, store);
-      const meta = await getSyncMeta(db);
-      const age = meta.snapshotAt ? Date.now() - Date.parse(meta.snapshotAt) : Infinity;
-      if (created || age > SNAPSHOT_EVERY_MS) await writeSnapshot(db, store, await tempPath());
+      const r = await runSync(db, store, {
+        device: await device(),
+        protection: protectionOf(dbPath),
+        tempPath,
+        copy: (target) => invoke<string | null>("db_snapshot", { path: dbPath, target }),
+        snapshotEveryMs: SNAPSHOT_EVERY_MS,
+      });
+      result.exported = r.exported;
+      result.imported = r.imported;
+      if (r.imported.packages && (await convertAfterImport(db, dbPath))) result.exported += await exportChanges(db, store, r.key);
+      const complete = !r.imported.behind.length && !r.imported.newerSchema && !r.imported.failed;
+      filesNow(db, dbPath, store, complete);
     } catch (e) {
       result.error = e instanceof Error ? e.message : String(e);
-      result.otherGroup = (e as { code?: string }).code === "other-group";
+      if (e instanceof SyncError) result.code = e.code;
     }
     return result;
   })();
@@ -169,16 +215,27 @@ export function syncNow(db: Db, dbPath: string): Promise<SyncRun> | null {
 
 /**
  * Makes a new database from the newest snapshot in the folder (a second computer joining) and
- * prepares it as this computer's replica. Returns the new file's path, ready to open.
+ * prepares it as this computer's replica. Returns the new file's path, ready to open. A protected
+ * folder needs its password, which then protects the new database too; without it this throws a
+ * SyncError "password-needed" before anything is downloaded.
  */
-export async function databaseFromSnapshot(dir: string, target: string): Promise<string> {
+export async function databaseFromSnapshot(dir: string, target: string, password?: string): Promise<string> {
   const store = storeFor(dir);
-  const [snap] = await listSnapshots(store);
+  const protection = await folderProtection(store);
+  if (protection && !password) throw new SyncError("password-needed", "Baza je zaštićena lozinkom.");
+  if (protection) await unlockFolder(dir, password!);
+  const [snap] = await listSnapshots(store, protection?.syncKey);
   if (!snap) throw new Error("U mapi još nema snimke baze. Uključi sinkronizaciju prvo na računalu koje ima bazu.");
-  await store.getFile(`snapshots/${snap.name}.db`, target);
+  if (protection) {
+    const source = `${target}.snapshot`;
+    await store.getFile(`snapshots/${snap.name}.db`, source);
+    await invoke<void>("db_from_snapshot", { source, key: snap.dbKey, target, password, syncSalt: protection.syncSalt });
+  } else {
+    await store.getFile(`snapshots/${snap.name}.db`, target);
+  }
   const db = await openDb(target);
   await migrate(db);
-  await adoptSnapshot(db, deviceId());
+  await adoptSnapshot(db, deviceId(), protection);
   setSyncFolder(target, dir);
   return target;
 }

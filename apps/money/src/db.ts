@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { Db, SqlValue, Statement } from "@money/db";
+import type { Db, SqlValue, Statement, SyncProtection } from "@money/db";
 import { t } from "./i18n/index.ts";
 import { savePrefs } from "./prefs.ts";
 
@@ -27,10 +27,47 @@ export function onDbWrite(listener: (() => void) | null): void {
   writeListener = listener;
 }
 
-/** Db backed by the Tauri SQL plugin (desktop and Android). */
+/** The database is encrypted and this device does not have its key: the user enters the password. */
+export class DbLockedError extends Error {
+  constructor() {
+    super("Baza je zaključana.");
+  }
+}
+
+/** Password protection of the open databases (src-tauri/src/vault.rs); null for a readable one. */
+const protections = new Map<string, SyncProtection | null>();
+export const protectionOf = (path: string): SyncProtection | null => protections.get(path) ?? null;
+
+type DbState = { state: "open"; protection: SyncProtection | null } | { state: "locked" };
+
+function opened(path: string, s: DbState): void {
+  if (s.state === "locked") throw new DbLockedError();
+  protections.set(path, s.protection);
+}
+
+/** Opens an encrypted database with its password; from then on this device opens it by itself. */
+export async function unlockDb(path: string, password: string): Promise<void> {
+  opened(path, await invoke<DbState>("db_unlock", { path, password }));
+}
+
+/**
+ * Encrypts the open database with a (new) password. `syncSalt` when the password is the one of an
+ * encrypted sync folder. The connection stays usable: statements wait until it is done.
+ */
+export async function protectDb(path: string, password: string, syncSalt: string | null, resealFiles: boolean): Promise<void> {
+  protections.set(path, await invoke<SyncProtection>("db_protect", { path, password, syncSalt, resealFiles }));
+}
+
+export async function unprotectDb(path: string): Promise<void> {
+  await invoke<void>("db_unprotect", { path });
+  protections.set(path, null);
+}
+
+/** Db backed by the Tauri SQL plugin (desktop and Android), opened by the app with its key. */
 async function loadTauriDb(path: string): Promise<Db> {
   const { default: Database } = await import("@tauri-apps/plugin-sql");
-  const conn = await Database.load(`sqlite:${path}`);
+  opened(path, await invoke<DbState>("db_open", { path }));
+  const conn = Database.get(`sqlite:${path}`);
   return {
     select: <T,>(sql: string, params: readonly SqlValue[] = []) => conn.select<T[]>(sql, [...params]),
     execute: async (sql: string, params: readonly SqlValue[] = []) => {

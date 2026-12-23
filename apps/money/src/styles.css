@@ -679,6 +679,18 @@ button.home-list-row:hover { background: var(--row-hover); }
 .recent-list { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .recent-db { font-size: 12.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
+/* ---------- password ---------- */
+.password-form { display: flex; flex-direction: column; gap: 8px; }
+.password-form p { margin: 0; }
+.password-form .form-error { padding: 0; }
+.password-form .check { align-items: flex-start; white-space: normal; }
+.password-form .check input { flex: none; margin-top: 3px; }
+.password-input { width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 14px; }
+.password-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.welcome p { overflow-wrap: anywhere; }
+.sync-password { margin: 8px 0; padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); }
+.sync-password p { margin: 0 0 8px; }
+
 /* ---------- menu bottom, add account ---------- */
 .sidebar-bottom { margin-top: auto; padding-top: 8px; border-top: 1px solid #ffffff14; }
 .sidebar-bottom .db-name { font-size: 11px; color: var(--side-muted); overflow: hidden; text-overflow: ellipsis; max-width: 90px; }

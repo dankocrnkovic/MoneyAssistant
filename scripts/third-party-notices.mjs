@@ -71,7 +71,8 @@ while (stack.length) {
 }
 for (const id of reachable) {
   const p = packages.get(id);
-  if (!p.source) continue; // our own crates
+  const vendored = /[\\/]vendor[\\/]/.test(p.manifest_path);
+  if (!p.source && !vendored) continue; // our own crates
   if (p.targets.every((t) => t.kind.includes("proc-macro"))) continue;
   components.push({
     name: p.name,
@@ -83,6 +84,15 @@ for (const id of reachable) {
     authors: p.authors,
   });
 }
+
+// ---------- C libraries built into the program ----------
+// The local copy of libsqlite3-sys (src-tauri/vendor) compiles them from the package sqlcipher-src.
+const sqlcipher = meta.packages.find((p) => p.name === "sqlcipher-src");
+const cText = (file) => [{ file, text: clean(readFileSync(join(dirname(sqlcipher.manifest_path), "sqlcipher", file), "utf8")) }];
+components.push(
+  { name: "SQLCipher", version: "4.20.0 (SQLite 3.54.1)", license: "BSD-3-Clause", url: "https://www.zetetic.net/sqlcipher/", kind: "Rust", texts: cText("LICENSE-sqlcipher") },
+  { name: "LibTomCrypt", version: "1.18.2", license: "Public domain OR WTFPL", url: "https://www.libtom.net/LibTomCrypt/", kind: "Rust", texts: cText("LICENSE-libtomcrypt") },
+);
 
 // ---------- Java (.mny importer) ----------
 const apache = { file: "Apache-2.0.txt", text: clean(readFileSync(join(javaLicenses, "Apache-2.0.txt"), "utf8")) };
