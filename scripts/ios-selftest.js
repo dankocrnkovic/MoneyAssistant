@@ -27,7 +27,9 @@
   async function shot(name) {
     await sleep(1200);
     await write("selftest-shot.txt", name);
-    await sleep(5000);
+    // The workflow answers in another file once it has the picture.
+    const taken = () => invoke("sync_read_text", { dir: folder(), rel: "selftest-taken.txt", key: null });
+    for (let i = 0; i < 100 && (await taken())?.trim() !== name; i++) await sleep(300);
   }
   async function step(name, run) {
     const started = performance.now();

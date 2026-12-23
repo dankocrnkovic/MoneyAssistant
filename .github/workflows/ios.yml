@@ -72,8 +72,9 @@ jobs:
           pnpm --filter money tauri ios init --ci 2>&1 | tee out/build.log
           ls apps/money/src-tauri/gen/apple
 
+      # Not --no-sign: Xcode signs simulator builds without an account, and the keychain needs it.
       - name: Build for the simulator
-        run: pnpm --filter money tauri ios build --debug --target aarch64-sim --no-sign --ci 2>&1 | tee -a out/build.log
+        run: pnpm --filter money tauri ios build --debug --target aarch64-sim --ci 2>&1 | tee -a out/build.log
 
       - name: Find the app
         run: |
@@ -84,19 +85,22 @@ jobs:
           codesign -d --entitlements - "$app" 2>&1 || true
 
       - name: iPad, first start
-        run: scripts/ios-simulator.sh "$APP" "$IPAD" welcome out
+        run: scripts/ios-simulator.sh "$APP" "$IPAD" welcome out 2>&1 | tee out/run-welcome.log
 
       - name: iPad, through the screens
         if: ${{ !cancelled() && env.APP != '' }}
-        run: scripts/ios-simulator.sh "$APP" "$IPAD" walk out
+        run: scripts/ios-simulator.sh "$APP" "$IPAD" walk out 2>&1 | tee out/run-walk.log
 
       - name: iPad, the encrypted database again
         if: ${{ !cancelled() && env.APP != '' }}
-        run: scripts/ios-simulator.sh "$APP" "$IPAD" again out
+        run: scripts/ios-simulator.sh "$APP" "$IPAD" again out 2>&1 | tee out/run-again.log
 
       - name: iPhone
         if: ${{ !cancelled() && env.APP != '' }}
-        run: scripts/ios-simulator.sh "$APP" "$IPHONE" phone out
+        run: |
+          # One simulator at a time: the runner has little memory.
+          xcrun simctl shutdown "$IPAD" || true
+          scripts/ios-simulator.sh "$APP" "$IPHONE" phone out 2>&1 | tee out/run-phone.log
 
       - name: Rust tests in the simulator
         if: ${{ !cancelled() && env.IPAD != '' }}
