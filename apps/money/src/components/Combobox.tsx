@@ -57,7 +57,7 @@ export const Combobox = forwardRef<HTMLInputElement, Props>(function Combobox(
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean; room: number } | null>(null);
 
   const items = useMemo(() => {
     if (!open) return [];
@@ -74,10 +74,19 @@ export const Combobox = forwardRef<HTMLInputElement, Props>(function Combobox(
   };
 
   useLayoutEffect(() => {
-    if (!open || !inputRef.current) return;
-    const r = inputRef.current.getBoundingClientRect();
-    const up = window.innerHeight - r.bottom < 280 && r.top > 280;
-    setPos({ left: r.left, top: up ? r.top : r.bottom, width: Math.max(r.width, 260), up });
+    if (!open) return;
+    const place = () => {
+      if (!inputRef.current) return;
+      const r = inputRef.current.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom;
+      const up = below < 280 && r.top > below;
+      // Never past the window's edge: what is cut off there cannot be scrolled to.
+      setPos({ left: r.left, top: up ? r.top : r.bottom, width: Math.max(r.width, 260), up, room: Math.max((up ? r.top : below) - 8, 80) });
+    };
+    place();
+    // The on-screen keyboard makes the window shorter after the list opens.
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open, text]);
 
   useEffect(() => {
@@ -166,6 +175,7 @@ export const Combobox = forwardRef<HTMLInputElement, Props>(function Combobox(
             style={{
               left: pos.left,
               width: pos.width,
+              maxHeight: Math.min(pos.room, browse ? 340 : 240),
               ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }),
             }}
             onMouseDown={(e) => e.preventDefault()}

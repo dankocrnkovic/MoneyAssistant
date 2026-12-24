@@ -39,13 +39,47 @@ export async function listCategoryTree(db: Db): Promise<CategoryNode[]> {
        FROM category c LEFT JOIN category p ON p.id = c.parent_id
       ORDER BY c.kind = 'income', top COLLATE NOCASE, depth, c.name COLLATE NOCASE`,
   );
-  // Roots first within their kind, so the list reads ROOT, categories, subcategories.
+  // Roots first within their kind, so the list reads ROOT, categories, subcategories. By kind, not
+  // by root: every category is listed once even if a kind has two roots (repairCategoryRoots).
   const nodes = rows.map((r) => ({
     id: r.id, parentId: r.parent_id, name: r.name, kind: r.kind, hidden: !!r.hidden,
     depth: r.depth as 0 | 1 | 2, usage: r.usage, references: r.refs,
   }));
-  const roots = nodes.filter((n) => n.depth === 0);
-  return roots.flatMap((root) => [root, ...nodes.filter((n) => n.depth > 0 && n.kind === root.kind)]);
+  return (["expense", "income"] as const).flatMap((kind) => {
+    const ofKind = nodes.filter((n) => n.kind === kind);
+    return [...ofKind.filter((n) => n.depth === 0), ...ofKind.filter((n) => n.depth > 0)];
+  });
+}
+
+/** Names of the main groups in Money files and in new databases (they cannot be renamed). */
+const ROOT_NAMES = ["INCOME", "EXPENSE", "PRIHODI", "RASHODI"];
+
+/**
+ * Income and expense have one main group each. A category that lost its parent (deleted on one
+ * device while another added a subcategory to it) would count as one more: it goes below the
+ * main group of its kind. Every device picks the same group. Returns how many were moved.
+ */
+export async function repairCategoryRoots(db: Db): Promise<number> {
+  const roots = await db.select<{ id: string; name: string; kind: string; children: number; grandchildren: number }>(
+    `SELECT r.id, r.name, r.kind,
+            (SELECT count(*) FROM category c WHERE c.parent_id = r.id) AS children,
+            (SELECT count(*) FROM category c JOIN category g ON g.parent_id = c.id WHERE c.parent_id = r.id) AS grandchildren
+       FROM category r WHERE r.parent_id IS NULL ORDER BY r.id`);
+  const stmts: Statement[] = [];
+  let moved = 0;
+  for (const kind of ["expense", "income"]) {
+    const named = (r: { name: string }) => Number(ROOT_NAMES.includes(r.name.toUpperCase()));
+    const [main, ...rest] = roots.filter((r) => r.kind === kind)
+      .sort((a, b) => named(b) - named(a) || b.children - a.children);
+    for (const r of rest) {
+      // A whole second tree: its categories move up one level, so there are never three.
+      if (r.grandchildren) stmts.push({ sql: "UPDATE category SET parent_id = ? WHERE parent_id = ?", params: [main.id, r.id] });
+      stmts.push({ sql: "UPDATE category SET parent_id = ? WHERE id = ?", params: [main.id, r.id] });
+      moved++;
+    }
+  }
+  if (stmts.length) await db.batch(stmts);
+  return moved;
 }
 
 async function getNode(db: Db, id: string): Promise<CategoryNode> {

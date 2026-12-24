@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { todayIso } from "@money/core";
 import {
-  countBillsToHandle, enterAutoEntries, listAccounts, listCategoryTree, migrate, portfolioValue, seedNewDatabase, startBillsSeen,
+  countBillsToHandle, enterAutoEntries, listAccounts, listCategoryTree, migrate, portfolioValue, repairCategoryRoots, seedNewDatabase, startBillsSeen,
   type AccountSummary, type Db, type RecurringDraft,
 } from "@money/db";
 import { Amount, formatDate } from "./format.tsx";
@@ -132,6 +132,8 @@ export default function App() {
         if (n === 0) {
           const s = starterCategories();
           await seedNewDatabase(d, s.roots, s.categories);
+        } else {
+          await repairCategoryRoots(d).catch((e) => console.error("Main category groups not repaired", e));
         }
         // Like Money: due recurring items marked for automatic entry are entered on open.
         const entered = await autoEnterOnce(dbPath, d).catch((e) => {
