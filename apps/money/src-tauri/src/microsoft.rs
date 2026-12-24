@@ -1,6 +1,10 @@
-//! Sign-in to the user's personal Microsoft account on a computer, for the OneDrive sync folder
-//! (onedrive.rs), with the same app registration as the Android app, where MSAL does this
-//! (MsalPlugin.kt). How it is kept: account.rs.
+//! Sign-in to the user's personal Microsoft account on a computer. How it is kept: account.rs.
+//! There are two, each with its own app registration:
+//! - for the OneDrive sync folder (onedrive.rs), the same registration as in the Android app, where
+//!   MSAL does this (MsalPlugin.kt);
+//! - for bills from Outlook.com mail (outlook.rs). Microsoft's refresh token is good for all that
+//!   the user allowed the registration, so with a common one the sync could read mail. The two can
+//!   also be different accounts.
 
 use crate::account::{Account, State};
 use crate::oauth::Texts;
@@ -9,27 +13,49 @@ use base64::Engine;
 use serde_json::Value;
 use tauri::AppHandle;
 
-static ACCOUNT: Account = Account {
-    id: "onedrive",
-    // The app registration in Microsoft Entra, not secret; the same id as in msal_config.json.
-    client_id: "2676b8df-1ad4-4a0d-9c64-ab9e84f34903",
-    client_secret: None,
-    // Personal accounts only, like the Android app.
-    auth_url: "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize",
-    token_url: "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
-    scope: "Files.ReadWrite offline_access openid profile",
-    // Microsoft registers "http://localhost" and accepts any port with it.
-    redirect_host: "localhost",
-    query: &[("response_mode", "query")],
-    prompt: "select_account",
-    prompt_again: None,
-    texts: Texts { provider: "Microsoft", done: "OneDrive je povezan s aplikacijom Money Assistant. Možeš zatvoriti ovu karticu." },
-    not_signed_in: "Nisi prijavljen u OneDrive.",
-    expired: "Prijava u OneDrive je istekla. Ponovno se prijavi u Postavkama.",
-    offline: "OneDrive nije dostupan",
-    failed: "Prijava u Microsoft nije uspjela",
-    state: State::new(),
-};
+/// Personal accounts only, like the Android app.
+const AUTH_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
+const TOKEN_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
+
+const fn microsoft(id: &'static str, client_id: &'static str, scope: &'static str, words: [&'static str; 4]) -> Account {
+    let [done, not_signed_in, expired, offline] = words;
+    Account {
+        id,
+        client_id,
+        client_secret: None,
+        auth_url: AUTH_URL,
+        token_url: TOKEN_URL,
+        scope,
+        // Microsoft registers "http://localhost" and accepts any port with it.
+        redirect_host: "localhost",
+        query: &[("response_mode", "query")],
+        prompt: "select_account",
+        prompt_again: None,
+        texts: Texts { provider: "Microsoft", done },
+        not_signed_in,
+        expired,
+        offline,
+        failed: "Prijava u Microsoft nije uspjela",
+        state: State::new(),
+    }
+}
+
+// The ids of the app registrations in Microsoft Entra are not secret.
+
+/// The same id as in msal_config.json.
+static ONEDRIVE: Account = microsoft("onedrive", "2676b8df-1ad4-4a0d-9c64-ab9e84f34903", "Files.ReadWrite offline_access openid profile", [
+    "OneDrive je povezan s aplikacijom Money Assistant. Možeš zatvoriti ovu karticu.",
+    "Nisi prijavljen u OneDrive.",
+    "Prijava u OneDrive je istekla. Ponovno se prijavi u Postavkama.",
+    "OneDrive nije dostupan",
+]);
+
+pub static OUTLOOK: Account = microsoft("outlook", "ee689a63-b63a-4396-857a-09d768254d50", "Mail.Read offline_access openid profile", [
+    "Outlook.com je povezan s aplikacijom Money Assistant. Možeš zatvoriti ovu karticu.",
+    "Outlook.com nije povezan.",
+    "Prijava u Outlook.com je istekla ili je opozvana. Ponovno poveži Outlook.com.",
+    "Outlook.com nije dostupan",
+]);
 
 /// The account (e-mail) in the id token. It came straight from Microsoft over TLS and is only
 /// shown and compared, so its signature is not checked.
@@ -40,26 +66,30 @@ fn account_of(id_token: &str) -> Option<String> {
 
 /// An access token for Microsoft Graph. `refused`: the one Graph has just turned down.
 pub async fn token(app: &AppHandle, refused: Option<&str>) -> Result<String, String> {
-    ACCOUNT.token(app, refused).await
+    ONEDRIVE.token(app, refused).await
 }
 
 pub async fn account(app: &AppHandle) -> Result<Option<String>, String> {
-    ACCOUNT.current(app).await
+    ONEDRIVE.current(app).await
 }
 
 /// Signs in on Microsoft's page in the browser; `expected`: only this account.
 pub async fn sign_in(app: &AppHandle, expected: Option<String>) -> Result<String, String> {
-    let json = ACCOUNT.authorize(expected.as_deref()).await?;
+    sign_in_to(&ONEDRIVE, app, expected).await
+}
+
+pub async fn sign_in_to(service: &'static Account, app: &AppHandle, expected: Option<String>) -> Result<String, String> {
+    let json = service.authorize(expected.as_deref()).await?;
     let account = json["id_token"].as_str().and_then(account_of).ok_or("Prijava nije uspjela.")?;
-    ACCOUNT.finish(app, &json, account, expected).await
+    service.finish(app, &json, account, expected).await
 }
 
 pub fn cancel_sign_in() {
-    ACCOUNT.cancel();
+    ONEDRIVE.cancel();
 }
 
 pub async fn sign_out(app: &AppHandle) -> Result<(), String> {
-    ACCOUNT.sign_out(app).await
+    ONEDRIVE.sign_out(app).await
 }
 
 #[cfg(test)]
@@ -79,7 +109,16 @@ mod tests {
     fn the_same_registration_as_on_android() {
         for build in ["debug", "release"] {
             let config = std::fs::read_to_string(format!("gen/android/app/src/{build}/res/raw/msal_config.json")).unwrap();
-            assert!(config.contains(ACCOUNT.client_id), "{build}");
+            assert!(config.contains(ONEDRIVE.client_id), "{build}");
         }
+    }
+
+    #[test]
+    fn mail_and_files_have_separate_permissions() {
+        assert_ne!(ONEDRIVE.client_id, OUTLOOK.client_id);
+        assert_ne!(ONEDRIVE.id, OUTLOOK.id);
+        assert!(!ONEDRIVE.scope.contains("Mail") && !OUTLOOK.scope.contains("Files"));
+        // Only reading.
+        assert!(OUTLOOK.scope.split(' ').any(|s| s == "Mail.Read") && !OUTLOOK.scope.contains("Write") && !OUTLOOK.scope.contains("Send"));
     }
 }

@@ -45,7 +45,7 @@
     "copyright": "© 2026",
     "category": "Finance",
     "shortDescription": "Personal finances: accounts, budget, cash flow, bills and portfolio",
-    "longDescription": "Money Assistant is a personal finance app: accounts and register, recurring bills, bills from Gmail with payment barcodes, budget, cash flow forecast, analytics and portfolio. Data stays in a local SQLite file.",
+    "longDescription": "Money Assistant is a personal finance app: accounts and register, recurring bills, bills from Gmail and Outlook.com with payment barcodes, budget, cash flow forecast, analytics and portfolio. Data stays in a local SQLite file.",
     "windows": {
       "nsis": {
         "installMode": "currentUser",

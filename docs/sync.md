@@ -2,7 +2,7 @@
 
 You can use the same data on several computers and a phone. Changes travel through your own **OneDrive** or **Google Drive**.
 
-Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md). See also: [Bills from Gmail](bills-from-gmail.md)
+Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md). See also: [Bills from Gmail](bills-from-gmail.md) · [Bills from Outlook.com](bills-from-outlook.md)
 
 ## How it works
 

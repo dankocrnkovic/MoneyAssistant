@@ -5,6 +5,7 @@ export const AUTO_SETTINGS = {
   pricesRefreshedAt: "prices.refreshedAt",
   pricesLastResult: "prices.lastResult",
   gmailLastScan: "gmail.lastScan",
+  outlookLastScan: "outlook.lastScan",
 } as const;
 
 /** `source` of the prices the app downloads by itself. */

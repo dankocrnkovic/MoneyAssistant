@@ -20,7 +20,7 @@ import { TransactionEditor } from "../components/TransactionEditor.tsx";
 import { ConfirmDialog, Modal, rich } from "../components/Modal.tsx";
 import { t, tError, tn, tx } from "../i18n/index.ts";
 import { inTauri } from "../db.ts";
-import { isBillImage } from "../gmail.ts";
+import { isBillImage } from "../bills/files.ts";
 import { viewFile } from "../components/FileViewer.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { AddExpenseDialog } from "../components/AddExpenseDialog.tsx";

@@ -25,6 +25,7 @@ interface Scene {
   /** The name of another device that already syncs there. */
   other?: string;
   gmail?: boolean;
+  outlook?: boolean;
   phone?: boolean;
 }
 
@@ -64,7 +65,10 @@ function standIn(scene: Scene, account: string, db: string) {
     "plugin:path|join": (a) => (a.paths as string[]).join("/"),
     gmail_status: () => ({ connected: !!scene.gmail, email: scene.gmail ? account : null, clientId: null, builtInClient: true }),
     gmail_labels: () => ["Bills", "Family", "Travel"],
-    gmail_scan: () => ({ messages: [], truncated: false, missingLabels: [] }),
+    gmail_scan: () => ({ messages: [], truncated: false, missingFolders: [] }),
+    outlook_account: () => (scene.outlook ? account : null),
+    outlook_folders: () => ["Archive", "Inbox", "Inbox / Bills", "Inbox / Travel", "Sent Items"].map((name) => ({ id: name, name })),
+    outlook_scan: () => ({ messages: [], truncated: false, missingFolders: [] }),
     gdrive_available: () => true,
     sync_device_name: () => (scene.phone ? "Pixel 8" : "ANA-LAPTOP"),
     sync_temp_path: () => "snapshot.db",
@@ -136,6 +140,7 @@ const openSettings = async (scene: Scene) => {
   await sleep(800);
 };
 const SYNC = card("Sync with other devices");
+const MAIL = card("Bills from mail");
 
 const scenes: Record<string, () => Promise<void>> = {
   // The first start.
@@ -145,7 +150,7 @@ const scenes: Record<string, () => Promise<void>> = {
     await open({ storage: { "money.dbPath": "" }, phone: true });
     await shot("start-phone");
   },
-  // Bills from mail: the list, linking, paying, and Gmail in Settings.
+  // Bills from mail: the list, linking, paying, and each mailbox in Settings.
   async bills() {
     await open({ gmail: true, storage: { "money.gmail": JSON.stringify({ labels: ["Bills"] }) } });
     await click(".nav-item", "Bills");
@@ -162,7 +167,13 @@ const scenes: Record<string, () => Promise<void>> = {
     await sleep(800);
     await click("button", "Check for bills now");
     await sleep(1000);
-    await shot("gmail-settings", card("Bills from Gmail"));
+    await shot("gmail-settings", MAIL);
+    await openSettings({ outlook: true, storage: {
+      "money.outlook": JSON.stringify({ account: ACCOUNT, folders: [{ id: "Inbox / Bills", name: "Inbox / Bills" }] }),
+    } });
+    await click("button", "Check for bills now");
+    await sleep(1000);
+    await shot("outlook-settings", MAIL);
   },
   async updates() {
     await openSettings({});

@@ -55,13 +55,13 @@ function refreshPricesOnce(path: string, db: Db, done: () => void) {
   priceRuns.set(path, refreshPricesIfStale(db).then((r) => r && done(), (e) => console.warn("Prices not refreshed", e)));
 }
 
-/** Bills from Gmail: looked for once per database per app session, in the background. */
+/** Bills from mail: looked for once per database per app session, in the background. */
 const billScans = new Map<string, Promise<unknown>>();
 function scanBillsOnce(path: string, db: Db, done: (found: number, linked: number) => void) {
   if (billScans.has(path)) return;
   billScans.set(path, scanOnStartup(db, path).then(
-    (s) => s && done(s.bills.length, s.bills.filter((b) => b.status === "linked").length),
-    (e) => console.warn("Gmail scan failed", e),
+    (bills) => bills && done(bills.length, bills.filter((b) => b.status === "linked").length),
+    (e) => console.warn("Mail scan failed", e),
   ));
 }
 
@@ -149,7 +149,7 @@ export default function App() {
         // Like opening Money: today's prices for the portfolio (does not block the start).
         refreshPricesOnce(dbPath, d, () => setVersion((v) => v + 1));
         // Bill files in the form the database's password (or none) needs, if that was interrupted.
-        // Then new bills in the Gmail labels (desktop only, when Gmail is connected).
+        // Then new bills in mail (desktop only, when a mailbox is connected).
         void (inTauri ? convertBills(dbPath).catch((e) => console.warn("Bill files not converted", e)) : Promise.resolve()).then(() =>
           scanBillsOnce(dbPath, d, (found, linked) => {
             setVersion((v) => v + 1);

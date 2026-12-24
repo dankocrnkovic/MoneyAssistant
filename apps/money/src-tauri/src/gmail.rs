@@ -7,14 +7,13 @@
 //! database. PDFs are saved in `bills/` next to the database (src/files.rs). Desktop only: the
 //! loopback sign-in and the credential store have no Android counterpart.
 
-use crate::bills::{db_folder, safe_file_name, year_of, ScannedPdf, BILLS_DIR};
-use crate::files::FileKeys;
+use crate::bills::{db_folder, safe_file_name, year_of, BILLS_DIR};
+use crate::mail::{save_pdf, ScanResult, ScannedMessage, MAX_MESSAGES};
 use crate::oauth::{Loopback, Request, Texts};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -28,8 +27,6 @@ const SCOPE: &str = "https://www.googleapis.com/auth/gmail.readonly";
 const KEYRING_SERVICE: &str = "hr.money.app";
 const KEYRING_USER: &str = "gmail";
 const TEXTS: Texts = Texts { provider: "Google", done: "Gmail je povezan s aplikacijom Money. Možeš zatvoriti ovu karticu." };
-/// Messages per scan; a first scan of a long-used label stops here (`truncated`).
-const MAX_MESSAGES: usize = 200;
 
 /// The app's own OAuth client, built in from google-client.json by build.rs (absent in builds
 /// without that file; the user then enters a client in Settings).
@@ -292,27 +289,6 @@ pub async fn gmail_labels() -> Result<Vec<String>, String> {
 
 // ---------- scan ----------
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScannedMessage {
-    message_id: String,
-    /// When Gmail received the message, milliseconds since 1970 (UTC).
-    received_ms: i64,
-    from: Option<String>,
-    subject: Option<String>,
-    pdfs: Vec<ScannedPdf>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScanResult {
-    messages: Vec<ScannedMessage>,
-    /// More messages matched than one scan takes; scan again to continue.
-    truncated: bool,
-    /// Labels from the settings that Gmail does not have (renamed or deleted there).
-    missing_labels: Vec<String>,
-}
-
 /// Finds messages with PDF attachments under any of `labels` received after `after` (seconds
 /// since 1970), skipping the message ids in `skip`, and saves their PDFs in bills/ next to
 /// `db_path`. One query per label: Gmail combines several labelIds with AND.
@@ -327,11 +303,11 @@ pub async fn gmail_scan(
     }
     let existing = user_labels().await?;
     let mut label_ids = Vec::new();
-    let mut missing_labels = Vec::new();
+    let mut missing_folders = Vec::new();
     for name in &wanted {
         match existing.iter().find(|(_, n)| n.trim().to_lowercase() == name.to_lowercase()) {
             Some((id, _)) => label_ids.push(id.clone()),
-            None => missing_labels.push(name.clone()),
+            None => missing_folders.push(name.clone()),
         }
     }
 
@@ -382,12 +358,8 @@ pub async fn gmail_scan(
         let mut pdfs = Vec::new();
         for (i, part) in parts.iter().enumerate() {
             let file_name = part["filename"].as_str().unwrap_or("racun.pdf").to_string();
-            let rel = FileKeys::of(&instances, &db_path).await?
-                .place(&root, &format!("{BILLS_DIR}/{}/{id}-{i}-{}", year_of(received_ms), safe_file_name(&file_name, "pdf")));
-            let full = root.join(&rel);
-            let bytes = if full.is_file() {
-                FileKeys::of(&instances, &db_path).await?.read(&full)?
-            } else {
+            let rel = format!("{BILLS_DIR}/{}/{id}-{i}-{}", year_of(received_ms), safe_file_name(&file_name, "pdf"));
+            let download = async {
                 let data = match part["body"]["attachmentId"].as_str() {
                     Some(att) => api_get(&api_url(&format!("/messages/{id}/attachments/{att}"), &[])?).await?["data"]
                         .as_str()
@@ -395,21 +367,13 @@ pub async fn gmail_scan(
                         .to_string(),
                     None => part["body"]["data"].as_str().unwrap_or("").to_string(),
                 };
-                let bytes = URL_SAFE_NO_PAD.decode(data.trim_end_matches('=')).map_err(|e| e.to_string())?;
-                // The keys are read for each file: the password may change during a long scan.
-                FileKeys::of(&instances, &db_path).await?.write(&full, bytes.clone())?;
-                bytes
+                URL_SAFE_NO_PAD.decode(data.trim_end_matches('=')).map_err(|e| e.to_string())
             };
-            pdfs.push(ScannedPdf {
-                file_name,
-                path: rel,
-                sha256: Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect(),
-                size: bytes.len() as u64,
-            });
+            pdfs.push(save_pdf(&instances, &db_path, &root, &rel, file_name, download).await?);
         }
         messages.push(ScannedMessage { message_id: id, received_ms, from: header("From"), subject: header("Subject"), pdfs });
     }
-    Ok(ScanResult { messages, truncated, missing_labels })
+    Ok(ScanResult { messages, truncated, missing_folders })
 }
 
 /// PDF parts of a message payload (any depth of multipart).

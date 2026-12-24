@@ -7,9 +7,9 @@
 //! Paths are relative to that folder and checked like the folder on disk. OneDrive stores an
 //! upload only when it is complete, so a reader never sees half a file.
 
+use crate::graph::{Auth, Graph};
 use reqwest::StatusCode;
 use serde_json::Value;
-use std::time::Duration;
 use tauri::AppHandle;
 
 /// The folder in the user's OneDrive, as a Graph path (the space encoded).
@@ -82,71 +82,16 @@ pub use account::init;
 #[cfg(desktop)]
 use crate::microsoft as account;
 
-/// How many times a request is sent when OneDrive says it is too busy.
-const TRIES: u32 = 4;
-
-/// How long to wait before the next try, or None when the answer is final. OneDrive says how long
-/// in Retry-After; a longer wait than a minute is left to the next sync.
-fn retry_after(status: StatusCode, header: Option<&str>, tries: u32) -> Option<Duration> {
-    if !matches!(status.as_u16(), 429 | 502 | 503 | 504) || tries >= TRIES {
-        return None;
-    }
-    let seconds = header.and_then(|h| h.trim().parse::<u64>().ok()).unwrap_or(1 << tries);
-    (seconds <= 60).then(|| Duration::from_secs(seconds))
+/// An access token for Microsoft Graph. `refused`: the one Graph has just turned down.
+pub async fn token(app: &AppHandle, refused: Option<&str>) -> Result<String, String> {
+    account::token(app, refused).await
 }
 
-async fn sleep(time: Duration) {
-    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(time)).await;
+fn graph(app: &AppHandle) -> Result<Graph<'_>, String> {
+    Graph::new(Auth::OneDrive(app))
 }
 
-struct Graph<'a> {
-    http: reqwest::Client,
-    app: &'a AppHandle,
-}
-
-impl<'a> Graph<'a> {
-    fn new(app: &'a AppHandle) -> Result<Self, String> {
-        let http = reqwest::Client::builder()
-            .user_agent("Money Assistant")
-            .connect_timeout(Duration::from_secs(20))
-            // A whole snapshot of the database can take minutes on a slow connection.
-            .timeout(Duration::from_secs(600))
-            .build()
-            .map_err(|e| e.to_string())?;
-        Ok(Graph { http, app })
-    }
-
-    /// Sends the request, again when the access token was refused (once) or OneDrive is too busy.
-    async fn send(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
-        let mut token = account::token(self.app, None).await?;
-        let mut renewed = false;
-        let mut tries = 0;
-        loop {
-            let this = req.try_clone().ok_or("Zahtjev se ne može ponoviti.")?;
-            let res = this.bearer_auth(&token).send().await.map_err(|e| format!("OneDrive nije dostupan: {e}"))?;
-            if res.status() == StatusCode::UNAUTHORIZED && !renewed {
-                token = account::token(self.app, Some(&token)).await?;
-                renewed = true;
-                continue;
-            }
-            let header = res.headers().get("Retry-After").and_then(|h| h.to_str().ok());
-            match retry_after(res.status(), header, tries) {
-                Some(time) => sleep(time).await,
-                None => return Ok(res),
-            }
-            tries += 1;
-        }
-    }
-
-    async fn error(res: reqwest::Response) -> String {
-        let status = res.status();
-        let body = res.text().await.unwrap_or_default();
-        let message = serde_json::from_str::<Value>(&body).ok()
-            .and_then(|v| v["error"]["message"].as_str().map(str::to_string))
-            .unwrap_or_default();
-        format!("OneDrive: HTTP {} {message}", status.as_u16())
-    }
-
+impl Graph<'_> {
     /// The file's bytes, or None when it does not exist.
     async fn get(&self, rel: &str) -> Result<Option<Vec<u8>>, String> {
         let res = self.send(self.http.get(item(rel, ":/content")?)).await?;
@@ -154,7 +99,7 @@ impl<'a> Graph<'a> {
             return Ok(None);
         }
         if !res.status().is_success() {
-            return Err(Self::error(res).await);
+            return Err(self.refusal(res).await.text);
         }
         Ok(Some(res.bytes().await.map_err(|e| e.to_string())?.to_vec()))
     }
@@ -164,7 +109,7 @@ impl<'a> Graph<'a> {
         let req = self.http.put(item(rel, ":/content")?).header("Content-Type", "application/octet-stream").body(bytes);
         let res = self.send(req).await?;
         if !res.status().is_success() {
-            return Err(Self::error(res).await);
+            return Err(self.refusal(res).await.text);
         }
         Ok(())
     }
@@ -172,7 +117,7 @@ impl<'a> Graph<'a> {
 
 #[tauri::command]
 pub async fn onedrive_list(app: AppHandle, rel: String) -> Result<Vec<String>, String> {
-    let g = Graph::new(&app)?;
+    let g = graph(&app)?;
     let mut url = format!("{}?$select=name&$top=1000", item(&rel, ":/children")?);
     let mut names = Vec::new();
     loop {
@@ -181,20 +126,20 @@ pub async fn onedrive_list(app: AppHandle, rel: String) -> Result<Vec<String>, S
             return Ok(names);
         }
         if !res.status().is_success() {
-            return Err(Graph::error(res).await);
+            return Err(g.refusal(res).await.text);
         }
         let page: Value = serde_json::from_str(&res.text().await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         names.extend(page["value"].as_array().into_iter().flatten().filter_map(|v| v["name"].as_str().map(str::to_string)));
-        match page["@odata.nextLink"].as_str() {
-            Some(next) if next.starts_with("https://graph.microsoft.com/") => url = next.to_string(),
-            _ => return Ok(names),
+        match g.next_page(&page) {
+            Some(next) => url = next,
+            None => return Ok(names),
         }
     }
 }
 
 #[tauri::command]
 pub async fn onedrive_read_text(app: AppHandle, rel: String, key: Option<String>) -> Result<Option<String>, String> {
-    match Graph::new(&app)?.get(&rel).await? {
+    match graph(&app)?.get(&rel).await? {
         Some(bytes) => crate::vault::unseal_text(&app, &rel, bytes, key.as_deref()),
         None => Ok(None),
     }
@@ -203,17 +148,17 @@ pub async fn onedrive_read_text(app: AppHandle, rel: String, key: Option<String>
 #[tauri::command]
 pub async fn onedrive_write_text(app: AppHandle, rel: String, text: String, key: Option<String>) -> Result<(), String> {
     let bytes = crate::vault::seal_text(&app, &rel, text, key.as_deref())?;
-    Graph::new(&app)?.put(&rel, bytes).await
+    graph(&app)?.put(&rel, bytes).await
 }
 
 #[tauri::command]
 pub async fn onedrive_remove(app: AppHandle, rel: String) -> Result<(), String> {
-    let g = Graph::new(&app)?;
+    let g = graph(&app)?;
     let res = g.send(g.http.delete(item(&rel, ":")?)).await?;
     if res.status().is_success() || res.status() == StatusCode::NOT_FOUND {
         Ok(())
     } else {
-        Err(Graph::error(res).await)
+        Err(g.refusal(res).await.text)
     }
 }
 
@@ -224,13 +169,13 @@ pub async fn onedrive_put_file(app: AppHandle, rel: String, local: String, keep:
     if !keep {
         let _ = std::fs::remove_file(&local);
     }
-    Graph::new(&app)?.put(&rel, bytes?).await
+    graph(&app)?.put(&rel, bytes?).await
 }
 
 /// Downloads a file to a local path (a new database made from a snapshot).
 #[tauri::command]
 pub async fn onedrive_get_file(app: AppHandle, rel: String, local: String) -> Result<(), String> {
-    let bytes = Graph::new(&app)?.get(&rel).await?.ok_or("Datoteka u OneDriveu ne postoji.")?;
+    let bytes = graph(&app)?.get(&rel).await?.ok_or("Datoteka u OneDriveu ne postoji.")?;
     crate::sync::save_download(&local, &bytes)
 }
 
@@ -271,16 +216,5 @@ mod tests {
         assert!(item("a/../../x", ":").is_err());
         assert!(item("a b", ":").is_err());
         assert!(item("a?b", ":").is_err());
-    }
-
-    #[test]
-    fn waits_as_long_as_onedrive_says() {
-        let busy = StatusCode::TOO_MANY_REQUESTS;
-        assert_eq!(retry_after(busy, Some("7"), 0), Some(Duration::from_secs(7)));
-        assert_eq!(retry_after(busy, None, 2), Some(Duration::from_secs(4)));
-        assert_eq!(retry_after(busy, Some("3600"), 0), None);
-        assert_eq!(retry_after(busy, Some("1"), TRIES), None);
-        assert_eq!(retry_after(StatusCode::OK, None, 0), None);
-        assert_eq!(retry_after(StatusCode::NOT_FOUND, Some("1"), 0), None);
     }
 }

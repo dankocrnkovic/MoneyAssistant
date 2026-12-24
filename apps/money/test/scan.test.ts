@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NodeDb } from "../../../packages/db/src/node.ts";
 import { getSetting, linkBill, listInboxBills, migrate } from "@money/db";
-import { billsFromPdf, importBillPdfs, LAST_SCAN_KEY, scanGmailBills, scanStart, type ScanDeps } from "../src/bills/scan.ts";
-import type { ScannedMessage, ScanResult } from "../src/gmail.ts";
+import { billsFromPdf, importBillPdfs, lastMailScan, scanAllMail, scanMail, scanStart, type ScanDeps } from "../src/bills/scan.ts";
+import type { MailSource, ScannedMessage, ScanResult } from "../src/mail.ts";
 
 const HUB3 = ["HRVHUB30", "EUR", "000000000004648", "", "", "", "HEP ELEKTRA d.o.o.", "", "", "HR1210010051863000160",
   "HR01", "1234567-2612", "", "Račun 12/2026", ""].join("\n");
@@ -10,30 +10,49 @@ const TEXT = "Ukupno za platiti: 46,48 EUR\nRok plaćanja: 15.12.2026.";
 
 const message = (id: string, pdfs: string[]): ScannedMessage => ({
   messageId: id, receivedMs: Date.UTC(2026, 11, 10, 8), from: "HEP <e-racun@hep.hr>", subject: "Vaš račun",
-  pdfs: pdfs.map((name, i) => ({ fileName: name, path: `bills/2026/${id}-${i}-${name}`, sha256: `${id}-${i}`, size: 1000 })),
+  pdfs: pdfs.map((name, i) => ({ fileName: name, path: `bills/2026/${id}-${i}-${name}`, sha256: `${id}-${i}`, size: 1000, fresh: true })),
 });
 
-/** Fake Gmail and PDF reader: each file name says what the PDF contains. */
-function fakes(result: ScanResult, calls: { after?: Date; skip?: Set<string> } = {}): ScanDeps {
-  return {
-    scan: async (_labels, after, _dbPath, skip) => {
-      calls.after = after;
-      calls.skip = skip;
-      return result;
-    },
-    pdfBytes: async (_db, path) => new TextEncoder().encode(path),
-    readPdf: async (bytes) => {
-      const path = new TextDecoder().decode(bytes);
-      if (path.includes("broken")) throw new Error("Invalid PDF structure.");
-      if (path.includes("uplatnica")) return { hub3Raw: HUB3, text: TEXT };
-      if (path.includes("tekst")) return { hub3Raw: null, text: `IBAN HR1210010051863000160\n${TEXT}` };
-      return { hub3Raw: null, text: "Opći uvjeti poslovanja" };
-    },
+const found = (messages: ScannedMessage[], more: Partial<ScanResult> = {}): ScanResult =>
+  ({ messages, truncated: false, missingFolders: [], ...more });
+
+/** A fake mailbox that gives these results one after the other, and what it was asked for. */
+function mailbox(id: MailSource["id"], results: ScanResult[], fromStart = false) {
+  const calls = { after: [] as Date[], skip: [] as string[][], done: 0 };
+  const source: MailSource = {
+    id, lastScanKey: `${id}.lastScan`, ready: async () => true, missing: (names) => names,
+    start: () => ({
+      fromStart,
+      read: async (after, _dbPath, skip) => {
+        calls.after.push(after);
+        calls.skip.push([...skip]);
+        const next = results.shift();
+        if (!next) throw new Error("Prijava je istekla.");
+        return next;
+      },
+      done: () => void calls.done++,
+    }),
   };
+  return { source, calls };
 }
+
+/** Fake PDF reader: each file name says what the PDF contains. */
+let discarded: string[];
+const deps: ScanDeps = {
+  pdfBytes: async (_db, path) => new TextEncoder().encode(path),
+  readPdf: async (bytes) => {
+    const path = new TextDecoder().decode(bytes);
+    if (path.includes("broken")) throw new Error("Invalid PDF structure.");
+    if (path.includes("uplatnica")) return { hub3Raw: HUB3, text: TEXT };
+    if (path.includes("tekst")) return { hub3Raw: null, text: `IBAN HR1210010051863000160\n${TEXT}` };
+    return { hub3Raw: null, text: "Opći uvjeti poslovanja" };
+  },
+  discard: async (_db, paths) => void discarded.push(...paths),
+};
 
 let db: NodeDb;
 beforeEach(async () => {
+  discarded = [];
   db = new NodeDb(":memory:");
   await migrate(db);
   await db.batch([
@@ -44,52 +63,119 @@ beforeEach(async () => {
   ]);
 });
 
-describe("bills from Gmail", () => {
+describe("bills from mail", () => {
   it("stores barcode and text bills, skips other PDFs and reports unreadable ones", async () => {
     const now = new Date("2026-12-19T10:00:00Z");
-    const calls: { after?: Date; skip?: Set<string> } = {};
-    const s = await scanGmailBills(db, "x.db", ["Režije"], { deps: fakes({
-      messages: [message("m1", ["uplatnica.pdf", "uvjeti.pdf"]), message("m2", ["tekst.pdf"]), message("m3", ["broken.pdf"])],
-      truncated: false, missingLabels: ["Stara oznaka"],
-    }, calls), now });
+    const { source, calls } = mailbox("gmail", [found(
+      [message("m1", ["uplatnica.pdf", "uvjeti.pdf"]), message("m2", ["tekst.pdf"]), message("m3", ["broken.pdf"])],
+      { missingFolders: ["Stara oznaka"] },
+    )]);
+    const s = await scanMail(db, "x.db", source, { deps, now });
 
-    expect(calls.after).toEqual(new Date("2026-06-22T10:00:00Z")); // first scan: 180 days back
+    expect(calls.after).toEqual([new Date("2026-06-22T10:00:00Z")]); // first scan: 180 days back
     expect(s.messages).toBe(3);
     expect(s.notBills).toBe(1);
     expect(s.failed).toEqual([{ file: "broken.pdf", error: "Invalid PDF structure." }]);
-    expect(s.missingLabels).toEqual(["Stara oznaka"]);
+    expect(s.missingFolders).toEqual(["Stara oznaka"]);
     expect(s.bills.map((b) => [b.extractedBy, b.amount, b.dueDate, b.status])).toEqual([
       ["hub3", 4648, "2026-12-15", "new"],
       ["text", 4648, "2026-12-15", "new"],
     ]);
-    expect(await getSetting(db, LAST_SCAN_KEY)).toBe(now.toISOString());
+    expect(await getSetting(db, "gmail.lastScan")).toBe(now.toISOString());
+    expect(calls.done).toBe(1);
+  });
+
+  it("deletes only PDFs it saved now that no bill refers to", async () => {
+    const earlier = message("m2", ["uvjeti-stari.pdf"]);
+    earlier.pdfs[0].fresh = false;
+    const copy = message("m3", ["uplatnica.pdf"]);
+    copy.pdfs[0].sha256 = "m1-0"; // the same bill sent again
+    const { source } = mailbox("gmail", [found([message("m1", ["uplatnica.pdf", "uvjeti.pdf", "broken.pdf"]), earlier, copy])]);
+    const s = await scanMail(db, "x.db", source, { deps });
+    expect(s.bills.length).toBe(1);
+    expect(discarded).toEqual(["bills/2026/m1-1-uvjeti.pdf", "bills/2026/m3-0-uplatnica.pdf"]);
+  });
+
+  it("finishes also when a PDF cannot be deleted", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { source } = mailbox("gmail", [found([message("m1", ["uplatnica.pdf", "uvjeti.pdf"])])]);
+    const s = await scanMail(db, "x.db", source, { deps: { ...deps, discard: async () => { throw new Error("in use"); } } });
+    expect([s.bills.length, warn.mock.calls.length]).toEqual([1, 1]);
+    warn.mockRestore();
   });
 
   it("links the next bill by the learned rule and skips known mails", async () => {
-    const first = await scanGmailBills(db, "x.db", ["Režije"], { deps: fakes({ messages: [message("m1", ["uplatnica.pdf"])], truncated: false, missingLabels: [] }) });
+    const first = await scanMail(db, "x.db", mailbox("gmail", [found([message("m1", ["uplatnica.pdf"])])]).source, { deps });
     await linkBill(db, first.bills[0].id, "HEP");
 
-    const calls: { after?: Date; skip?: Set<string> } = {};
-    const second = await scanGmailBills(db, "x.db", ["Režije"], { deps: fakes({
-      messages: [message("m4", ["uplatnica-2.pdf"])], truncated: false, missingLabels: [],
-    }, calls) });
-    expect(calls.skip).toEqual(new Set(["m1"]));
+    const { source, calls } = mailbox("gmail", [found([message("m4", ["uplatnica-2.pdf"])])]);
+    const second = await scanMail(db, "x.db", source, { deps });
+    expect(calls.skip).toEqual([["m1"]]);
     expect(second.bills[0]).toMatchObject({ status: "linked", recurringId: "HEP", instance: 12 });
     expect((await listInboxBills(db)).length).toBe(2);
   });
 
-  it("keeps the start of a scan that was cut short", async () => {
-    await scanGmailBills(db, "x.db", ["Režije"], { deps: fakes({ messages: [], truncated: true, missingLabels: [] }) });
-    expect(await getSetting(db, LAST_SCAN_KEY)).toBeNull();
+  it("goes on until everything is read, also past mails without bills", async () => {
+    const { source, calls } = mailbox("outlook", [
+      found([message("m1", ["uvjeti.pdf"]), message("m2", ["uvjeti.pdf"])], { truncated: true }),
+      found([message("m3", ["uplatnica.pdf"])]),
+    ]);
+    const s = await scanMail(db, "x.db", source, { deps });
+    expect(calls.skip).toEqual([[], ["m1", "m2"]]);
+    expect([s.messages, s.notBills, s.bills.length]).toEqual([3, 2, 1]);
+    // Nothing more comes although it says there is: no endless loop.
+    const stuck = mailbox("outlook", [found([], { truncated: true })]);
+    expect((await scanMail(db, "x.db", stuck.source, { deps })).messages).toBe(0);
   });
 
-  it("looks further back on request, skipping stored mails", async () => {
+  it("starts again where it was when a scan fails halfway", async () => {
+    const { source, calls } = mailbox("outlook", [found([message("m1", ["uplatnica.pdf"])], { truncated: true })]);
+    await expect(scanMail(db, "x.db", source, { deps })).rejects.toThrow("Prijava je istekla.");
+    expect([await getSetting(db, "outlook.lastScan"), calls.done]).toEqual([null, 0]);
+    expect((await listInboxBills(db)).length).toBe(1);
+  });
+
+  it("looks further back on request and for a new folder, skipping stored mails", async () => {
     const now = new Date("2026-12-19T10:00:00Z");
-    await scanGmailBills(db, "x.db", ["Režije"], { deps: fakes({ messages: [message("m1", ["uplatnica.pdf"])], truncated: false, missingLabels: [] }), now });
-    const calls: { after?: Date; skip?: Set<string> } = {};
-    await scanGmailBills(db, "x.db", ["Režije"], { days: 30, now, deps: fakes({ messages: [], truncated: false, missingLabels: [] }, calls) });
-    expect(calls.after).toEqual(new Date("2026-11-19T10:00:00Z"));
-    expect(calls.skip).toEqual(new Set(["m1"]));
+    await scanMail(db, "x.db", mailbox("outlook", [found([message("m1", ["uplatnica.pdf"])])]).source, { deps, now });
+    const asked = mailbox("outlook", [found([])]);
+    await scanMail(db, "x.db", asked.source, { days: 30, now, deps });
+    expect(asked.calls.after).toEqual([new Date("2026-11-19T10:00:00Z")]);
+    expect(asked.calls.skip).toEqual([["m1"]]);
+    const added = mailbox("outlook", [found([])], true);
+    await scanMail(db, "x.db", added.source, { now, deps });
+    expect(added.calls.after).toEqual([new Date("2026-06-22T10:00:00Z")]);
+  });
+
+  it("scans both mailboxes, and one that fails does not stop the other", async () => {
+    const now = new Date("2026-12-19T10:00:00Z");
+    const off: MailSource = { ...mailbox("gmail", []).source, ready: async () => false };
+    const runs = await scanAllMail(db, "x.db", { deps, now }, [
+      mailbox("gmail", []).source, off, mailbox("outlook", [found([message("outlook:m1", ["uplatnica.pdf"])])]).source,
+    ]);
+    expect(runs.map((r) => [r.source.id, r.summary?.bills.length, r.error && String(r.error)])).toEqual([
+      ["gmail", undefined, "Error: Prijava je istekla."], ["outlook", 1, undefined],
+    ]);
+    expect(await getSetting(db, "gmail.lastScan")).toBeNull();
+    expect(await lastMailScan(db)).toBe(now.toISOString());
+  });
+
+  it("does not scan twice at once", async () => {
+    const order: string[] = [];
+    const slow = (name: string): MailSource => ({
+      ...mailbox("gmail", []).source,
+      start: () => ({
+        fromStart: false, done() {},
+        read: async () => {
+          order.push(`${name} starts`);
+          await new Promise((r) => setTimeout(r, 10));
+          order.push(`${name} ends`);
+          return found([]);
+        },
+      }),
+    });
+    await Promise.all([scanAllMail(db, "x.db", { deps }, [slow("a")]), scanAllMail(db, "x.db", { deps }, [slow("b")])]);
+    expect(order).toEqual(["a starts", "a ends", "b starts", "b ends"]);
   });
 
   it("overlaps the previous scan by three days", () => {
@@ -123,7 +209,7 @@ describe("bills from Gmail", () => {
       fileName, path: `bills/2026/file-${sha256}-${fileName}`, sha256, receivedMs: Date.UTC(2026, 11, 3),
       bytes: async () => new TextEncoder().encode(fileName),
     });
-    const read = fakes({ messages: [], truncated: false, missingLabels: [] }).readPdf;
+    const read = deps.readPdf;
     const s = await importBillPdfs(db, [pdf("uplatnica.pdf", "a1"), pdf("uvjeti.pdf", "b2"), pdf("broken.pdf", "c3")], read);
     expect(s.bills.map((b) => [b.source, b.messageId, b.amount, b.filePath])).toEqual([["file", null, 4648, "bills/2026/file-a1-uplatnica.pdf"]]);
     expect([s.notBills, s.failed.map((f) => f.file)]).toEqual([1, ["broken.pdf"]]);
