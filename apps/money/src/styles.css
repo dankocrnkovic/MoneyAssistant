@@ -690,6 +690,27 @@ button.home-list-row:hover { background: var(--row-hover); }
 
 /* ---------- settings ---------- */
 .settings .card h2 { margin-bottom: 12px; }
+/* The section menu (SettingsNav.tsx) left of the list; a row above it when the view is narrow. */
+.settings-view { container-type: inline-size; }
+.settings-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+.settings-body > .scroll { min-height: 0; }
+.settings-section { scroll-margin-top: 18px; }
+.settings-nav {
+  position: relative; display: flex; flex-direction: column; gap: 2px; padding: 18px 0 18px 24px; overflow-y: auto;
+}
+.settings-nav button {
+  flex: none; padding: 7px 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); text-align: left;
+}
+.settings-nav button:hover { color: var(--text); background: var(--surface); }
+.settings-nav button.on { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+@container (max-width: 760px) {
+  .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-nav {
+    flex-direction: row; gap: 6px; padding: 8px 24px; overflow-x: auto; scrollbar-width: none;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+  }
+  .settings-nav button { white-space: nowrap; }
+}
 /* The label sits on the baseline of the first line of its content (text, field or buttons). */
 .settings-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 4px 0; }
 .settings-label { color: var(--muted); }
@@ -1011,6 +1032,12 @@ button.home-list-row:hover { background: var(--row-hover); }
   .check { white-space: normal; align-items: flex-start; }
   .check input { flex: none; margin-top: 3px; }
   .settings-row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px 0; }
+  /* The page scrolls as one; the row of sections stays at the top. */
+  .settings-body { flex: none; display: block; }
+  .settings-body > .scroll { overflow: visible; }
+  .settings-nav { position: sticky; top: 0; z-index: 5; padding: 6px 12px; }
+  .settings-nav button { min-height: 44px; padding: 0 14px; }
+  .settings-section { scroll-margin-top: 68px; }
   .form-inline.grow { flex-wrap: wrap; }
   .cell.path-input { min-width: 0; }
   .filters.cf-filters { column-gap: 12px; }
