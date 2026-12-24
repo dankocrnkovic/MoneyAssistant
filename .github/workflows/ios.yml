@@ -172,6 +172,12 @@ jobs:
           version=$(node -p "require('./apps/money/src-tauri/tauri.conf.json').version")
           cp "$(find apps/money/src-tauri/gen/apple/build -name '*.ipa' | head -n 1)" "out/MoneyAssistant_${version}_unsigned.ipa"
           unzip -l "out/MoneyAssistant_${version}_unsigned.ipa" | tail -n 15
+          # A framework that is not linked shows only as a crash on the device.
+          unzip -q "out/MoneyAssistant_${version}_unsigned.ipa" -d ipa
+          linked=$(otool -L "ipa/Payload/Money Assistant.app/Money Assistant")
+          for framework in AuthenticationServices Vision; do
+            grep -q "/$framework.framework/" <<< "$linked" || { echo "::error::$framework is not linked"; exit 1; }
+          done
           ls -la out
 
       # Logs and artifacts need a sign-in on GitHub; notes on the run (annotations) do not.
