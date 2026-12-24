@@ -2,6 +2,9 @@
   "$schema": "https://schema.tauri.app/config/2",
   "identifier": "hr.money.assistant",
   "bundle": {
+    "iOS": {
+      "frameworks": ["AuthenticationServices", "Vision"]
+    },
     "resources": {
       "../../../tools/mny-export/dist/": null
     }

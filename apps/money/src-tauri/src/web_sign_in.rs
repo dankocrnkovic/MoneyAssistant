@@ -1,6 +1,9 @@
 //! Sign-in on iPhone and iPad: Apple's own sheet over the app shows the provider's page, and only
 //! this app gets the address the page returns to (ASWebAuthenticationSession). A computer uses its
 //! browser instead (oauth.rs).
+//!
+//! Xcode links the app, not Rust, so Apple's frameworks that Rust uses must also be listed in
+//! tauri.ios.conf.json. Without that the app builds, and crashes when it first uses one.
 
 use block2::RcBlock;
 use objc2::rc::Retained;
