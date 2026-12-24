@@ -86,6 +86,7 @@ On the *Bills* screen click **Add bill…** and pick a PDF or a photo of a paper
 |---|---|
 | **No new bills, but you have some** | Check in Gmail that the mail has the label and that the bill is a PDF attachment. Bills behind a link in the mail are not found: download the PDF and add it with *Add bill…*. |
 | **You added a label or a filter later** | In Settings click *Scan the last 6 months again*. Bills already saved are not added twice. |
+| **There are more mails; run the check again** | One check reads up to 200 mails with PDFs from each mailbox. Click *Check now* again; the app goes on from where it stopped, also the next time it opens. |
 | **Gmail has no labels: …** | The label was renamed or deleted in Gmail. Correct its name in Settings. |
 | **A bill is marked *text*** | It has no barcode, so the details come from its text. Check them before you pay. |
 | **The Gmail sign-in has expired or was revoked** | Click *Reconnect* or *Connect Gmail…* in Settings. |

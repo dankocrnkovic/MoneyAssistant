@@ -52,6 +52,8 @@ const deps: ScanDeps = {
 
 let db: NodeDb;
 beforeEach(async () => {
+  const store = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
   discarded = [];
   db = new NodeDb(":memory:");
   await migrate(db);
@@ -115,24 +117,48 @@ describe("bills from mail", () => {
     expect((await listInboxBills(db)).length).toBe(2);
   });
 
-  it("goes on until everything is read, also past mails without bills", async () => {
+  it("takes one lot of mails, and the next scan goes on from there, also past mails without bills", async () => {
     const { source, calls } = mailbox("outlook", [
-      found([message("m1", ["uvjeti.pdf"]), message("m2", ["uvjeti.pdf"])], { truncated: true }),
-      found([message("m3", ["uplatnica.pdf"])]),
+      found([message("m1", ["uvjeti.pdf"]), message("m2", ["uplatnica.pdf"])], { truncated: true }),
+      found([message("m3", ["uvjeti.pdf"])], { truncated: true }),
+      found([message("m4", ["tekst.pdf"])]),
+      found([]),
     ]);
-    const s = await scanMail(db, "x.db", source, { deps });
-    expect(calls.skip).toEqual([[], ["m1", "m2"]]);
-    expect([s.messages, s.notBills, s.bills.length]).toEqual([3, 2, 1]);
-    // Nothing more comes although it says there is: no endless loop.
-    const stuck = mailbox("outlook", [found([], { truncated: true })]);
-    expect((await scanMail(db, "x.db", stuck.source, { deps })).messages).toBe(0);
+    const at = (day: number) => new Date(Date.UTC(2026, 11, day, 10));
+    const first = await scanMail(db, "x.db", source, { deps, now: at(19) });
+    expect([first.messages, first.truncated, calls.skip.length]).toEqual([2, true, 1]);
+    expect([await getSetting(db, "outlook.lastScan"), calls.done]).toEqual([null, 0]);
+
+    await scanMail(db, "x.db", source, { deps, now: at(20) });
+    const last = await scanMail(db, "x.db", source, { deps, now: at(21) });
+    expect(calls.skip.slice(1).map((s) => s.sort())).toEqual([["m1", "m2"], ["m1", "m2", "m3"]]);
+    // The start does not move while there is something left.
+    expect(calls.after.map((d) => d.toISOString())).toEqual(Array(3).fill("2026-06-22T10:00:00.000Z"));
+    expect([last.truncated, calls.done, await getSetting(db, "outlook.lastScan")]).toEqual([false, 1, at(21).toISOString()]);
+
+    // Read to the end: from now on only what is new, without the old list.
+    await scanMail(db, "x.db", source, { deps, now: at(22) });
+    expect(calls.after[3]).toEqual(at(18));
+    expect(calls.skip[3].sort()).toEqual(["m2", "m4"]);
   });
 
-  it("starts again where it was when a scan fails halfway", async () => {
-    const { source, calls } = mailbox("outlook", [found([message("m1", ["uplatnica.pdf"])], { truncated: true })]);
+  it("goes on with a longer scan asked for, and only in the same mailbox and database", async () => {
+    const now = new Date("2026-12-19T10:00:00Z");
+    await scanMail(db, "x.db", mailbox("gmail", [found([])]).source, { deps, now });
+    await scanMail(db, "x.db", mailbox("gmail", [found([message("m1", ["uvjeti.pdf"])], { truncated: true })]).source, { deps, now, days: 180 });
+    for (const [id, path, after, skip] of [
+      ["outlook", "x.db", "2026-06-22", []], ["gmail", "y.db", "2026-12-16", []], ["gmail", "x.db", "2026-06-22", ["m1"]],
+    ] as const) {
+      const next = mailbox(id, [found([])]);
+      await scanMail(db, path, next.source, { deps, now });
+      expect([next.calls.after[0].toISOString().slice(0, 10), next.calls.skip[0]]).toEqual([after, skip]);
+    }
+  });
+
+  it("changes nothing when the mailbox cannot be read", async () => {
+    const { source, calls } = mailbox("outlook", []);
     await expect(scanMail(db, "x.db", source, { deps })).rejects.toThrow("Prijava je istekla.");
     expect([await getSetting(db, "outlook.lastScan"), calls.done]).toEqual([null, 0]);
-    expect((await listInboxBills(db)).length).toBe(1);
   });
 
   it("looks further back on request and for a new folder, skipping stored mails", async () => {

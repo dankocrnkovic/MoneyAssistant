@@ -54,6 +54,7 @@ export const bills: Record<string, string> = {
   "PDF bez uplatnice": "PDF without a payment slip",
   "PDF-ova bez uplatnice#pl": "PDFs without a payment slip",
   "U Gmailu nema oznaka: {labels}": "Gmail has no labels: {labels}",
+  "Ima još mailova; pokreni provjeru ponovno.": "There are more mails; run the check again.",
   "U Outlook.com pošti nema mapa: {folders}": "Outlook.com has no folders: {folders}",
   "Ne mogu pročitati {file}: {error}": "Cannot read {file}: {error}",
   "rok {date}": "due {date}",

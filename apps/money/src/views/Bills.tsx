@@ -175,6 +175,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
         if (paid) parts.push(t("Već plaćeno: {n}.", { n: paid }));
         for (const r of runs) if (r.summary?.missingFolders.length) parts.push(r.source.missing(r.summary.missingFolders.join(", ")));
         if (failed) parts.push(t("Nije pročitano: {n}.", { n: failed }));
+        if (done.some((s) => s.truncated)) parts.push(t("Ima još mailova; pokreni provjeru ponovno."));
         setNotice(parts.join(" "));
       }
       const errors = runs.filter((r) => r.error !== undefined).map((r) => tError(r.error));

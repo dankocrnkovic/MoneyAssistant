@@ -1,7 +1,7 @@
 import { billFieldsFromHub3, dueDateNear, extractBillText, isPayableText } from "@money/core";
 import { addInboxBill, getInboxBill, getSetting, knownMessageIds, reconcileBills, setSetting, unusedFiles, type Db, type InboxBill, type NewInboxBill } from "@money/db";
 import { GMAIL } from "../gmail.ts";
-import type { MailSource } from "../mail.ts";
+import { loadUnfinished, saveUnfinished, type MailSource } from "../mail.ts";
 import { OUTLOOK } from "../outlook.ts";
 import { billOcr, billPdf, discardPdfs, importBillFiles, isBillImage } from "./files.ts";
 import type { BillPdf } from "./pdf.ts";
@@ -44,6 +44,8 @@ export interface ScanSummary {
   failed: { file: string; error: string }[];
   /** Labels or folders from the settings that the mailbox does not have. */
   missingFolders: string[];
+  /** More mails than one scan takes: the next one goes on from there. */
+  truncated: boolean;
 }
 
 /** What the scan needs from outside; replaced in tests. */
@@ -128,51 +130,59 @@ export interface ScanOptions {
   now?: Date;
 }
 
-/** Scans one mailbox to the end: a call takes only so many mails, so it may need several. */
+/**
+ * Scans one mailbox. One scan takes only so many mails (200, src-tauri/src/mail.rs); when there are
+ * more, the next one starts where this one did, without those already looked at.
+ */
 export async function scanMail(
   db: Db, dbPath: string, source: MailSource, { days, deps = defaultDeps, now = new Date() }: ScanOptions = {},
 ): Promise<ScanSummary> {
   const scan = source.start();
   const back = days ?? (scan.fromStart ? FIRST_SCAN_DAYS : undefined);
-  const after = back !== undefined
+  const start = back !== undefined
     ? new Date(now.getTime() - back * 86_400_000)
     : scanStart(await getSetting(db, source.lastScanKey), now);
-  const summary: ScanSummary = { messages: 0, bills: [], paid: 0, linked: 0, notBills: 0, failed: [], missingFolders: [] };
-  const seen = await knownMessageIds(db);
-  for (let more = true; more;) {
-    const result = await scan.read(after, dbPath, seen);
-    summary.messages += result.messages.length;
-    summary.missingFolders = result.missingFolders;
-    /** Saved by this scan and read without trouble. */
-    const read: string[] = [];
-    // Oldest first, so a paid older bill teaches its rule before the newer bills of that payee.
-    for (const message of [...result.messages].sort((a, b) => a.receivedMs - b.receivedMs)) {
-      seen.add(message.messageId);
-      for (const pdf of message.pdfs) {
-        try {
-          const bills = billsFromPdf(message, pdf, await deps.readPdf(await deps.pdfBytes(dbPath, pdf.path)));
-          if (!bills.length) summary.notBills++;
-          for (const bill of bills) {
-            const stored = await addInboxBill(db, bill);
-            if (stored) summary.bills.push(stored);
-          }
-          if (pdf.fresh) read.push(pdf.path);
-        } catch (e) {
-          summary.failed.push({ file: pdf.fileName, error: e instanceof Error ? e.message : String(e) });
+  const unfinished = loadUnfinished(source.id, dbPath);
+  const after = unfinished && new Date(unfinished.after) < start ? new Date(unfinished.after) : start;
+  const seen = new Set(unfinished?.seen);
+  const result = await scan.read(after, dbPath, new Set([...await knownMessageIds(db), ...seen]));
+  const summary: ScanSummary = {
+    messages: result.messages.length, bills: [], paid: 0, linked: 0, notBills: 0, failed: [],
+    missingFolders: result.missingFolders, truncated: result.truncated,
+  };
+  /** Saved by this scan and read without trouble. */
+  const read: string[] = [];
+  // Oldest first, so a paid older bill teaches its rule before the newer bills of that payee.
+  for (const message of [...result.messages].sort((a, b) => a.receivedMs - b.receivedMs)) {
+    seen.add(message.messageId);
+    for (const pdf of message.pdfs) {
+      try {
+        const bills = billsFromPdf(message, pdf, await deps.readPdf(await deps.pdfBytes(dbPath, pdf.path)));
+        if (!bills.length) summary.notBills++;
+        for (const bill of bills) {
+          const stored = await addInboxBill(db, bill);
+          if (stored) summary.bills.push(stored);
         }
+        if (pdf.fresh) read.push(pdf.path);
+      } catch (e) {
+        summary.failed.push({ file: pdf.fileName, error: e instanceof Error ? e.message : String(e) });
       }
     }
-    await discardUnused(db, dbPath, read, deps);
-    more = result.truncated && result.messages.length > 0;
   }
+  await discardUnused(db, dbPath, read, deps);
   // Bills paid in the meantime, and bills the rules learned in this scan now match.
   const reconciled = await reconcileBills(db);
   summary.paid = reconciled.paid;
   summary.linked = reconciled.linked;
   const ids = new Set(summary.bills.map((b) => b.id));
   summary.bills = (await Promise.all([...ids].map((id) => getInboxBill(db, id)))).filter((b) => b !== null);
-  await setSetting(db, source.lastScanKey, now.toISOString());
-  scan.done();
+  if (result.truncated) {
+    saveUnfinished(source.id, dbPath, { after: after.toISOString(), seen: [...seen] });
+  } else {
+    saveUnfinished(source.id, dbPath, null);
+    await setSetting(db, source.lastScanKey, now.toISOString());
+    scan.done();
+  }
   return summary;
 }
 
