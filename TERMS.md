@@ -1,6 +1,6 @@
 # Terms of use
 
-**Money Assistant** · Effective 23 December 2026
+**Money Assistant** · Effective 24 December 2026
 
 > **In short:** Money Assistant is free, open-source software provided as is. You are responsible for your data, your backups and your financial decisions.
 
@@ -32,10 +32,11 @@ Money Assistant shows and organizes your own data. Its forecasts, budgets, analy
 Optional features use services you access under their own terms:
 
 - Google Gmail, under the [Google Terms of Service](https://policies.google.com/terms);
+- Microsoft Outlook.com, under the [Microsoft Services Agreement](https://www.microsoft.com/servicesagreement);
 - Yahoo Finance, for portfolio prices;
 - the European Central Bank, for exchange rates.
 
-Prices and rates may be delayed or wrong. The app's handling of Gmail data is described in the [privacy policy](PRIVACY.md).
+Prices and rates may be delayed or wrong. The app's handling of Gmail and Outlook.com data is described in the [privacy policy](PRIVACY.md).
 
 ## Microsoft Money
 

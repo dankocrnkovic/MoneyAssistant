@@ -60,7 +60,7 @@ export function AccountSettingsDialog({ db, account, accounts, onClose, onSaved 
             <span className="muted small-note">
               {only ? t("Jedini otvoreni račun uvijek je zadani.")
                 : account.isDefault ? t("Za promjenu označi drugi račun kao zadani.")
-                  : t("Otvara se u izborniku Transakcije, na svim tvojim uređajima.")}
+                  : t("Nudi se prvi za novi trošak i otvara se u Transakcijama na mobitelu. Vrijedi na svim tvojim uređajima.")}
             </span>
           </div>
         )}

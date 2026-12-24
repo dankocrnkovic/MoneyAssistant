@@ -1,6 +1,6 @@
 # Privacy policy
 
-**Money Assistant** · Effective 23 December 2026
+**Money Assistant** · Effective 24 December 2026
 
 > **In short:** Money Assistant runs on your computer or phone and keeps your data there. The developer does not collect, receive or store any of your data. The app has no servers, no accounts, no analytics of its own and no advertising. A few optional features contact other services directly; they are listed below, and reading receipts with AI is off until you turn it on.
 
@@ -12,7 +12,7 @@ Money Assistant is a free, open-source personal finance app by Danko Crnković, 
 
 - **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose, or on Android in the app's private folder. It is encrypted if you set a password (see below); otherwise anyone who gets a copy can read it, so keep it somewhere safe.
 - **Backups:** copies of the database are saved to a folder you choose. This happens only if you turn on backups in Settings, and the app makes a copy before upgrading a database.
-- **Settings:** the open and recent databases, the backup folder, the sync folder, the Gmail labels and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (on Windows `%APPDATA%\hr.money.app`).
+- **Settings:** the open and recent databases, the backup folder, the sync folder, the Gmail labels, the connected Outlook.com account and its chosen folders, and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (on Windows `%APPDATA%\hr.money.app`).
 - **Bills and receipt photos:** PDF and picture files saved in a `bills` folder next to your database.
 
 None of this is sent to the developer. If you turn on sync, copies go to the folder you choose, as described below. To delete it, delete the database file, its `bills` folder, any backups and the app's settings folder.
@@ -39,9 +39,9 @@ The app uses that access only to find bills you receive by e-mail:
 
 - It reads the **names of your Gmail labels**, so that you can choose the ones that hold your bills.
 - In those labels only, it looks for **messages with PDF attachments**. From each one it reads the sender, the subject, the date received and the PDF attachments. It does not read other mail.
-- On your computer, it reads the payment details in each PDF: the payee, amount, IBAN, payment reference, due date and payment barcode. It saves the PDF and those details in your local database and links the bill to a recurring item.
+- On your computer, it reads the payment details in each PDF: the payee, amount, IBAN, payment reference, due date and payment barcode. It saves the PDF next to your local database and those details in it, and links the bill to a recurring item. A PDF that turns out not to be a bill is deleted from your computer right after it is read; one that cannot be read stays in the `bills` folder.
 
-The app connects directly from your computer to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`). No other server is involved in reading your mail. If you turn on sync, the saved PDFs and their details are also copied to the sync folder you chose, so that you can open them on your other devices. The sign-in token is stored in the secure store of your user account (Windows Credential Manager or the macOS keychain). It is never saved in the database or sent anywhere else.
+The app connects directly from your computer to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`). No other server is involved in reading your mail. If you turn on sync, the saved PDFs and their details are also copied to the sync folder you chose, so that you can open them on your other devices. If one check does not reach all mails, the app keeps the identifiers of those it has looked at on your computer until it finishes. The sign-in token is stored in the secure store of your user account (Windows Credential Manager or the macOS keychain). It is never saved in the database or sent anywhere else.
 
 **Limited Use.** Money Assistant's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. In particular, your Gmail data:
 
@@ -49,7 +49,23 @@ The app connects directly from your computer to Google (`oauth2.googleapis.com` 
 - is not transferred to anyone, except to your own sync folder if you turn on sync, and is never sold;
 - is never used for advertising, never read by people, and never used to train AI or machine learning models.
 
-You can disconnect Gmail at any time in the app (*Settings → Bills from Gmail → Disconnect Gmail*). This revokes the token at Google and deletes it from your computer. You can also remove access in your [Google account](https://myaccount.google.com/connections). Bills already saved stay in your database until you delete them.
+You can disconnect Gmail at any time in the app (*Settings → Bills from mail → Disconnect Gmail*). This revokes the token at Google and deletes it from your computer. You can also remove access in your [Google account](https://myaccount.google.com/connections). Bills already saved stay in your database until you delete them.
+
+## Outlook.com (optional)
+
+If you choose to connect Outlook.com, you sign in with your personal Microsoft account and Money Assistant asks Microsoft for the permission `Mail.Read`, which allows reading mail but not sending, changing or deleting it. It also asks to stay signed in (`offline_access`) and for the name of the account (`openid`, `profile`), to show you which one is connected.
+
+The app uses that access only to find bills you receive by e-mail:
+
+- It reads the **names of your mail folders**, so that you can choose the ones that hold your bills.
+- In those folders only, it looks at **messages with attachments**. It reads their sender, subject, date received and the names, types and sizes of the attachments, and downloads only PDF attachments. It does not read the text of your mail, or mail in other folders.
+- On your computer, it reads the payment details in each PDF and saves them and the PDF in the same way as for Gmail. A PDF that turns out not to be a bill is deleted from your computer right after it is read; one that cannot be read stays in the `bills` folder.
+
+The app connects directly from your computer to Microsoft (`login.microsoftonline.com` and `graph.microsoft.com`). No other server is involved in reading your mail. If you turn on sync, the saved bills and their details are also copied to the sync folder you chose. If one check does not reach all mails, the app keeps the identifiers of those it has looked at on your computer until it finishes. The sign-in is kept on your computer in a file encrypted with a key in the system's secure store (Windows Credential Manager or the macOS keychain). It is never saved in the database or sent anywhere else. It is separate from the sign-in for OneDrive: neither can be used for the other.
+
+Your Outlook.com data is used only to show your bills and their payment details to you in the app. It is not transferred to anyone, except to your own sync folder if you turn on sync. It is never sold, never used for advertising, never read by people, and never used to train AI or machine learning models.
+
+You can disconnect Outlook.com at any time in the app (*Settings → Bills from mail → Disconnect Outlook.com*). This deletes the sign-in from your computer. To withdraw the permission at Microsoft as well, remove *Money Assistant mail invoices* in your [Microsoft account](https://account.live.com/consent/Manage). Bills already saved stay in your database until you delete them.
 
 ## Bills you add yourself (PDFs and photos)
 
@@ -89,7 +105,7 @@ Sync is off until you turn it on. You sign in to your personal OneDrive, where t
 
 - the changes you make to the database;
 - now and then, a full copy of the database (a snapshot), so another device can start from it;
-- the saved bills (including PDFs from Gmail) and receipt photos, so you can open them on your other devices;
+- the saved bills (including PDFs from Gmail and Outlook.com) and receipt photos, so you can open them on your other devices;
 - your OpenAI API key, only if a password protects the folder, and always encrypted;
 - the name of this device and the version of the app on it, so other devices can tell where changes came from.
 
@@ -106,11 +122,11 @@ The app connects to the internet only for the following, and only directly from 
 - **Yahoo Finance** (`query1/query2.finance.yahoo.com`), for portfolio prices. It receives the ticker symbols of your stocks and funds, and the search text you type when adding one, but never amounts or quantities.
 - **European Central Bank** (`www.ecb.europa.eu`), for daily exchange rates. Nothing about you is sent.
 - **Google**, for Gmail, for sync if you sign in to Google Drive, and, on Android, technical data from ML Kit, as described above.
-- **Microsoft**, only if you sign in to OneDrive for sync, as described above.
+- **Microsoft**, only if you connect Outlook.com or sign in to OneDrive for sync, as described above.
 - **OpenAI** (`api.openai.com`), only if you turn on AI receipt reading, as described above.
 - **GitHub** (`github.com`), to check for and download new versions of the app: on start (unless you turn this off in Settings) and when you click *Check for updates*. Only the release file is requested; nothing about you or your data is sent.
 
-Like any website, these services see your IP address and handle requests under their own privacy policies. If you don't use the portfolio, Gmail, OneDrive or Google Drive sign-in, or AI receipt reading, the app makes no network requests for them, and with the update check turned off it makes none to GitHub.
+Like any website, these services see your IP address and handle requests under their own privacy policies. If you don't use the portfolio, Gmail, Outlook.com, OneDrive or Google Drive sign-in, or AI receipt reading, the app makes no network requests for them, and with the update check turned off it makes none to GitHub.
 
 ## Microsoft Money import
 

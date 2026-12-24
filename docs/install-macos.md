@@ -2,7 +2,7 @@
 
 For Macs with Apple silicon (M1 or later) and macOS 13 or later. It does not work on Macs with an Intel processor. To check yours, open the Apple menu in the top left corner and click *About This Mac*: next to *Chip* it should say *Apple M…*.
 
-Other guides: [Windows](install-windows.md) · [Android](install-android.md) · [Bills from Gmail](bills-from-gmail.md) · [Sync between devices](sync.md)
+Other guides: [Windows](install-windows.md) · [Android](install-android.md) · [Bills from Gmail](bills-from-gmail.md) · [Bills from Outlook.com](bills-from-outlook.md) · [Sync between devices](sync.md)
 
 ## Before you start: Apple has not checked the app
 

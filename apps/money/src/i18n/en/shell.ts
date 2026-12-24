@@ -96,7 +96,8 @@ export const shell: Record<string, string> = {
   "zadani": "default",
   "Jedini otvoreni račun uvijek je zadani.": "The only open account is always the default.",
   "Za promjenu označi drugi račun kao zadani.": "To change it, mark another account as the default.",
-  "Otvara se u izborniku Transakcije, na svim tvojim uređajima.": "Opens from Transactions in the menu, on all your devices.",
+  "Nudi se prvi za novi trošak i otvara se u Transakcijama na mobitelu. Vrijedi na svim tvojim uređajima.":
+    "Offered first for a new expense and opened under Transactions on a phone. Applies on all your devices.",
   "Zatvori račun": "Close account",
   "Ponovno otvori": "Reopen",
   "Zatvaranje računa": "Close account",
@@ -110,6 +111,9 @@ export const shell: Record<string, string> = {
   // settings
   "Odaberi mapu za kopije.": "Choose a folder for backups.",
   "Vrijede za ovo računalo, ne spremaju se u bazu.": "These apply to this computer and are not stored in the database.",
+  "Sekcije postavki": "Settings sections",
+  "Jezik": "Language",
+  "Sinkronizacija": "Sync",
   "Jezik sučelja": "Interface language",
   "Privatnost": "Privacy",
   "Obriši račun {name}": "Delete account {name}",
@@ -187,4 +191,13 @@ export const shell: Record<string, string> = {
     "New versions come from GitHub (dankocrnkovic/MoneyAssistant). Only signed versions are installed, and your database is not changed.",
   "Dostupna je nova verzija {version}": "New version {version} is available",
   "Ažuriraj u Postavkama": "Update in Settings",
+
+  // Closing the app
+  "Zatvaram aplikaciju…": "Closing the app…",
+  "Šaljem promjene u {cloud}": "Sending changes to {cloud}",
+  "Šaljem promjene u mapu za sinkronizaciju": "Sending changes to the sync folder",
+  "Spremam sigurnosnu kopiju": "Saving a backup",
+  "nastavlja se pri sljedećem pokretanju": "continues the next time you open the app",
+  "nije uspjelo, razlog je u Postavkama": "failed, the reason is in Settings",
+  "Prozor će se sam zatvoriti kad ovo završi.": "The window closes by itself when this is done.",
 };

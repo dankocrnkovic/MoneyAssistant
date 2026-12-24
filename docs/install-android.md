@@ -2,7 +2,7 @@
 
 For phones with Android 7 or later and a 64-bit ARM processor, which almost every phone from recent years has. There is no app for the iPhone.
 
-Other guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Bills from Gmail](bills-from-gmail.md) · [Sync between devices](sync.md)
+Other guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Bills from Gmail](bills-from-gmail.md) · [Bills from Outlook.com](bills-from-outlook.md) · [Sync between devices](sync.md)
 
 ## Before you start: the app is not in Google Play
 
@@ -57,7 +57,7 @@ Don't uninstall the old version before an update: that would delete the database
 
 ## What is only on a computer
 
-Import from Microsoft Money, connecting Gmail and backups to a folder. Bills from Gmail reach the phone through sync.
+Import from Microsoft Money, connecting Gmail or Outlook.com and backups to a folder. Bills from mail reach the phone through sync.
 
 ## Uninstall
 

@@ -1,3 +1,4 @@
+import { repairCategoryRoots } from "./categories.ts";
 import type { Db, SqlValue, Statement } from "./driver.ts";
 
 /**
@@ -822,6 +823,8 @@ export async function importChanges(db: Db, store: SyncStore, key = ""): Promise
       cursor = p.to;
     }
   }
+  // A category whose parent was deleted elsewhere was left without one (repairStatements).
+  if (result.packages) await repairCategoryRoots(db);
   return result;
 }
 

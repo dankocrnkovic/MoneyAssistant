@@ -278,14 +278,13 @@ input { font: inherit; }
 .modal .form-error { padding: 8px 0 0; }
 
 .combo-list {
-  position: fixed; z-index: 50; max-height: 240px; overflow-y: auto;
+  position: fixed; z-index: 50; overflow-y: auto; overscroll-behavior: contain;
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: 6px;
   box-shadow: 0 8px 24px #0003; padding: 3px; font-size: 13px;
 }
 .combo-item { display: flex; justify-content: space-between; gap: 10px; padding: 5px 8px; border-radius: 4px; cursor: default; }
 .combo-item.active { background: var(--accent-soft); }
 .combo-item .hint { color: var(--muted); font-size: 11.5px; flex: none; }
-.combo-list.browse { max-height: 340px; }
 .combo-header {
   position: sticky; top: -3px; z-index: 1; background: var(--surface);
   padding: 7px 8px 3px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted);
@@ -305,6 +304,19 @@ input { font: inherit; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.danger { background: var(--neg); border-color: var(--neg); color: #fff; }
 .btn:disabled { opacity: 0.5; cursor: default; }
+/* What closing the app waits for (ClosingDialog.tsx). */
+.closing-steps { display: grid; gap: 10px; outline: none; }
+.closing-step { display: flex; gap: 10px; align-items: baseline; }
+.closing-step.waiting { color: var(--muted); }
+.closing-mark { flex: none; width: 14px; height: 14px; line-height: 14px; text-align: center; color: var(--muted); }
+.closing-step.done .closing-mark { color: var(--pos); }
+.closing-step.running .closing-mark {
+  align-self: center; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%;
+  animation: closing-spin 0.8s linear infinite;
+}
+@keyframes closing-spin { to { transform: rotate(360deg); } }
+.closing-error { color: var(--neg); }
+.closing-note { margin: 14px 0 0; font-size: 12.5px; }
 .split-grid { display: grid; grid-template-columns: 1.4fr 1fr 120px; gap: 8px; margin-bottom: 6px; }
 .split-head { font-size: 11.5px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.4px; }
 .split-summary { display: flex; gap: 22px; justify-content: flex-end; margin-top: 10px; font-size: 13px; color: var(--muted); }
@@ -678,6 +690,27 @@ button.home-list-row:hover { background: var(--row-hover); }
 
 /* ---------- settings ---------- */
 .settings .card h2 { margin-bottom: 12px; }
+/* The section menu (SettingsNav.tsx) left of the list; a row above it when the view is narrow. */
+.settings-view { container-type: inline-size; }
+.settings-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+.settings-body > .scroll { min-height: 0; }
+.settings-section { scroll-margin-top: 18px; }
+.settings-nav {
+  position: relative; display: flex; flex-direction: column; gap: 2px; padding: 18px 0 18px 24px; overflow-y: auto;
+}
+.settings-nav button {
+  flex: none; padding: 7px 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); text-align: left;
+}
+.settings-nav button:hover { color: var(--text); background: var(--surface); }
+.settings-nav button.on { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+@container (max-width: 760px) {
+  .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-nav {
+    flex-direction: row; gap: 6px; padding: 8px 24px; overflow-x: auto; scrollbar-width: none;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+  }
+  .settings-nav button { white-space: nowrap; }
+}
 /* The label sits on the baseline of the first line of its content (text, field or buttons). */
 .settings-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 4px 0; }
 .settings-label { color: var(--muted); }
@@ -999,6 +1032,12 @@ button.home-list-row:hover { background: var(--row-hover); }
   .check { white-space: normal; align-items: flex-start; }
   .check input { flex: none; margin-top: 3px; }
   .settings-row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px 0; }
+  /* The page scrolls as one; the row of sections stays at the top. */
+  .settings-body { flex: none; display: block; }
+  .settings-body > .scroll { overflow: visible; }
+  .settings-nav { position: sticky; top: 0; z-index: 5; padding: 6px 12px; }
+  .settings-nav button { min-height: 44px; padding: 0 14px; }
+  .settings-section { scroll-margin-top: 68px; }
   .form-inline.grow { flex-wrap: wrap; }
   .cell.path-input { min-width: 0; }
   .filters.cf-filters { column-gap: 12px; }
