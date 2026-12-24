@@ -1,7 +1,7 @@
-//! Bill files kept in `bills/` next to the database: PDFs from Gmail (src/gmail.rs) and PDFs or
+//! Bill files kept in `bills/` next to the database: PDFs from mail (src/mail.rs) and PDFs or
 //! photos added by hand. The web view reads them back only through `bill_pdf`, which serves files
 //! under that folder and nothing else. With a protected database the files are sealed
-//! (src/files.rs). Compiled on every platform; Gmail itself is desktop only.
+//! (src/files.rs). Compiled on every platform; mail itself is desktop only.
 
 use crate::crypt::sha256_hex;
 use crate::files::FileKeys;
@@ -120,8 +120,8 @@ pub async fn bill_open(instances: State<'_, DbInstances>, db_path: String, path:
 
 // ---------- Bills added by hand (drag and drop, file dialog): PDFs and photos ----------
 
-/** Largest file taken by hand; bills and phone photos are far smaller. */
-const MAX_IMPORT_BYTES: u64 = 25 * 1024 * 1024;
+/// Largest file taken; bills and phone photos are far smaller.
+pub(crate) const MAX_IMPORT_BYTES: u64 = 25 * 1024 * 1024;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

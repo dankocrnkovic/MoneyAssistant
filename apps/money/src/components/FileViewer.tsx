@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteAttachment, listAttachments, type Attachment, type Db } from "@money/db";
 import { inTauri, onMobile } from "../db.ts";
 import { ensureFile } from "../files.ts";
-import { billPdf, isBillImage, openBillPdf } from "../gmail.ts";
+import { billPdf, isBillImage, openBillPdf } from "../bills/files.ts";
 import { storeFor, syncFolder } from "../sync.ts";
 import { t, tError } from "../i18n/index.ts";
 import { ConfirmDialog, Modal } from "./Modal.tsx";

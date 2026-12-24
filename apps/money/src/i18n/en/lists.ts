@@ -91,6 +91,8 @@ export const lists: Record<string, string> = {
   "Rashodi (prva razina)": "Expenses (top level)",
   "Prihodi (prva razina)": "Income (top level)",
   "Premjesti „{name}”": "Move “{name}”",
+  "Kategorija ima potkategorije. Najprije ih premjesti ili obriši, a onda obriši nju:":
+    "This category has subcategories. Move or delete them first, then delete it:",
   "Kategorija ima potkategorije pa može biti samo na prvoj razini (prihodi ili rashodi).":
     "The category has subcategories, so it can only be on the top level (income or expenses).",
   "Odaberi novu nadređenu kategoriju ili prvu razinu.": "Choose a new parent category or the top level.",

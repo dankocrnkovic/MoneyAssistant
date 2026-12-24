@@ -8,7 +8,7 @@ import type { ReceiptPhoto } from "../bills/receipt.ts";
 import type { ReceiptReading } from "../bills/aiReceipt.ts";
 import { aiAvailable, aiErrorText, aiProviders, type AiProvider } from "../ai.ts";
 import { inTauri, storedDbPath } from "../db.ts";
-import { saveReceiptPhoto } from "../gmail.ts";
+import { saveReceiptPhoto } from "../bills/files.ts";
 import { loadSettings } from "../settings.ts";
 import { useAsync } from "../useAsync.ts";
 import { t, tError } from "../i18n/index.ts";

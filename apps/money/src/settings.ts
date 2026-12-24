@@ -81,15 +81,19 @@ async function contentMark(db: Db, dbPath: string): Promise<string | null> {
   }
 }
 
+/** Whether something changed since the last backup in `dir`. When in doubt, yes. */
+export async function backupNeeded(db: Db, dbPath: string, dir: string): Promise<boolean> {
+  const last = lastBackup();
+  return !(last?.path && last.mark && last.path.startsWith(backupPrefix(dbPath, dir)) && last.mark === await contentMark(db, dbPath)
+    && await invoke<boolean>("backup_exists", { path: last.path }).catch(() => false));
+}
+
 /**
  * The backup when the app closes: only if something changed since the last one, so that copies
- * of the same content do not push out older, different ones. When in doubt, a copy is made.
+ * of the same content do not push out older, different ones.
  */
 export async function backupIfChanged(db: Db, dbPath: string, dir: string, keep: number): Promise<BackupResult | null> {
-  const last = lastBackup();
-  if (last?.path && last.mark && last.path.startsWith(backupPrefix(dbPath, dir)) && last.mark === await contentMark(db, dbPath)
-    && await invoke<boolean>("backup_exists", { path: last.path }).catch(() => false)) return null;
-  return backupDatabase(db, dbPath, dir, keep);
+  return await backupNeeded(db, dbPath, dir) ? backupDatabase(db, dbPath, dir, keep) : null;
 }
 
 /** Path of a database's backups in `dir`, up to the time in their name. */

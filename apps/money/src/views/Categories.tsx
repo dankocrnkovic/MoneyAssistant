@@ -100,9 +100,12 @@ export function Categories({ db, version, onChanged, onAnalyze }: Props) {
         </div>
       </header>
       {error ? <p className="error">{tError(error)}</p> : null}
+      {/* Above the list, which may be scrolled; an open dialog shows it itself. */}
+      {actionError && !moving && !deleting && (
+        <div className="form-error" role="alert" ref={(el) => el?.scrollIntoView({ block: "nearest" })}>{actionError}</div>
+      )}
       <div className="scroll">
-        {actionError && <div className="form-error">{actionError}</div>}
-        {nodes.filter((n) => n.depth === 0).map((root) => (
+        {nodes.filter((n, i) => n.depth === 0 && nodes.findIndex((o) => o.depth === 0 && o.kind === n.kind) === i).map((root) => (
           <div key={root.id} className="card">
             <div className="cat-card-head">
               <h2>{root.kind === "expense" ? t("Rashodi") : t("Prihodi")}</h2>
@@ -128,9 +131,9 @@ export function Categories({ db, version, onChanged, onAnalyze }: Props) {
                     items={[
                       n.depth === 1 && { label: t("Dodaj potkategoriju"), onClick: () => setInline({ mode: "add", parentId: n.id, text: "" }) },
                       { label: t("Preimenuj"), onClick: () => setInline({ mode: "rename", id: n.id, text: n.name }) },
-                      { label: t("Premjesti"), onClick: () => setMoving(n) },
+                      { label: t("Premjesti"), onClick: () => { setActionError(null); setMoving(n); } },
                       { label: n.hidden ? t("Prikaži") : t("Sakrij"), onClick: () => void run(() => setCategoryHidden(db, n.id, !n.hidden)) },
-                      { label: t("Obriši"), onClick: () => setDeleting(n), danger: true, separator: true },
+                      { label: t("Obriši"), onClick: () => { setActionError(null); setDeleting(n); }, danger: true, separator: true },
                     ]}
                   />
                 </div>
@@ -145,16 +148,20 @@ export function Categories({ db, version, onChanged, onAnalyze }: Props) {
         <MoveDialog
           node={moving}
           nodes={nodes}
+          error={actionError}
           onClose={() => setMoving(null)}
           onMove={async (parentId) => {
             if (await run(() => moveCategory(db, moving.id, parentId))) setMoving(null);
           }}
         />
       )}
-      {deleting && (deleting.usage + deleting.references > 0 ? (
+      {deleting && (nodes.some((n) => n.parentId === deleting.id) ? (
+        <HasChildrenDialog node={deleting} nodes={nodes} onClose={() => setDeleting(null)} />
+      ) : deleting.usage + deleting.references > 0 ? (
         <DeleteDialog
           node={deleting}
           nodes={nodes}
+          error={actionError}
           onClose={() => setDeleting(null)}
           onDelete={async (replacementId) => {
             if (await run(() => deleteCategory(db, deleting.id, replacementId))) setDeleting(null);
@@ -183,8 +190,24 @@ function pathOf(n: CategoryNode, nodes: CategoryNode[]): string {
   return n.depth === 2 && p ? `${p.name} : ${n.name}` : n.name;
 }
 
-function MoveDialog({ node, nodes, onClose, onMove }: {
-  node: CategoryNode; nodes: CategoryNode[]; onClose: () => void; onMove: (parentId: string) => void;
+/** A category with subcategories cannot be deleted: says so, and which ones they are. */
+function HasChildrenDialog({ node, nodes, onClose }: { node: CategoryNode; nodes: CategoryNode[]; onClose: () => void }) {
+  const children = nodes.filter((n) => n.parentId === node.id);
+  return (
+    <Modal title={t("Obriši „{name}”", { name: node.name })} onClose={onClose} width={440} fullScreen={false}>
+      <p className="modal-body">
+        {t("Kategorija ima potkategorije. Najprije ih premjesti ili obriši, a onda obriši nju:")}{" "}
+        <b>{children.map((n) => (n.hidden ? `${n.name} (${t("skrivena")})` : n.name)).join(", ")}</b>
+      </p>
+      <div className="modal-actions">
+        <button className="btn primary" autoFocus onClick={onClose}>{t("Zatvori")}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function MoveDialog({ node, nodes, error, onClose, onMove }: {
+  node: CategoryNode; nodes: CategoryNode[]; error: string | null; onClose: () => void; onMove: (parentId: string) => void;
 }) {
   const hasChildren = nodes.some((n) => n.parentId === node.id);
   const options: ComboOption[] = nodes
@@ -200,6 +223,7 @@ function MoveDialog({ node, nodes, onClose, onMove }: {
       </p>
       <Combobox className="cell" text={text} options={options} placeholder={t("Novo mjesto")}
         onTextChange={(t) => { setText(t); setTarget(null); }} onPick={(o) => { setText(o.label); setTarget(o.id); }} />
+      {error && <div className="form-error" role="alert">{error}</div>}
       <div className="modal-actions">
         <button className="btn" onClick={onClose}>{t("Odustani")}</button>
         <button className="btn primary" disabled={!target} onClick={() => target && onMove(target)}>{t("Premjesti")}</button>
@@ -208,8 +232,8 @@ function MoveDialog({ node, nodes, onClose, onMove }: {
   );
 }
 
-function DeleteDialog({ node, nodes, onClose, onDelete }: {
-  node: CategoryNode; nodes: CategoryNode[]; onClose: () => void; onDelete: (replacementId: string) => void;
+function DeleteDialog({ node, nodes, error, onClose, onDelete }: {
+  node: CategoryNode; nodes: CategoryNode[]; error: string | null; onClose: () => void; onDelete: (replacementId: string) => void;
 }) {
   const options: ComboOption[] = nodes
     .filter((n) => n.depth > 0 && n.id !== node.id && !n.hidden)
@@ -227,6 +251,7 @@ function DeleteDialog({ node, nodes, onClose, onDelete }: {
       </p>
       <Combobox className="cell" text={text} options={options} placeholder={t("Zamjenska kategorija")}
         onTextChange={(t) => { setText(t); setTarget(null); }} onPick={(o) => { setText(o.label); setTarget(o.id); }} />
+      {error && <div className="form-error" role="alert">{error}</div>}
       <div className="modal-actions">
         <button className="btn" onClick={onClose}>{t("Odustani")}</button>
         <button className="btn danger" disabled={!target} onClick={() => target && onDelete(target)}>{t("Prebaci i obriši")}</button>

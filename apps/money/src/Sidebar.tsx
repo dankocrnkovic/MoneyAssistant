@@ -9,7 +9,7 @@ import { usePrivateMode } from "./privacy.ts";
 export type View =
   | { kind: "home" }
   | { kind: "account"; id: string }
-  /** The same screen from the menu item "Transakcije": the default account, or the one picked there. */
+  /** Phone-sized screen only: the same screen from "Transakcije" there, with the default account or the one picked. */
   | { kind: "transactions"; id?: string }
   | { kind: "upcoming" }
   | { kind: "bills" }
@@ -39,11 +39,10 @@ interface Props {
   onDeleteAccount?: (account: AccountSummary) => void;
 }
 
-type NavKind = Exclude<View["kind"], "account" | "portfolio" | "settings" | "accounts" | "more">;
-/** Menu items, labels translated when drawn. */
+type NavKind = Exclude<View["kind"], "account" | "transactions" | "portfolio" | "settings" | "accounts" | "more">;
+/** Menu items, labels translated when drawn. Transactions are opened from the accounts below them. */
 const nav = (): { kind: NavKind; label: string; icon: IconName }[] => [
   { kind: "home", label: t("Početna"), icon: "home" },
-  { kind: "transactions", label: t("Transakcije"), icon: "transactions" },
   { kind: "upcoming", label: t("Nadolazeće"), icon: "upcoming" },
   { kind: "bills", label: t("Pristigli računi"), icon: "bills" },
   { kind: "cashflow", label: t("Tijek novca"), icon: "cashflow" },

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { todayIso } from "@money/core";
 import {
-  countBillsToHandle, enterAutoEntries, listAccounts, listCategoryTree, migrate, portfolioValue, seedNewDatabase, startBillsSeen,
+  countBillsToHandle, enterAutoEntries, listAccounts, listCategoryTree, migrate, portfolioValue, repairCategoryRoots, seedNewDatabase, startBillsSeen,
   type AccountSummary, type Db, type RecurringDraft,
 } from "@money/db";
 import { Amount, formatDate } from "./format.tsx";
@@ -9,15 +9,16 @@ import { mobileDbPath, dbLabel, DbLockedError, openDb, unlockDb, pickDbFile, pic
 import { Settings } from "./views/Settings.tsx";
 import { AccountDialog } from "./components/AccountDialog.tsx";
 import { AccountSettingsDialog } from "./components/AccountSettingsDialog.tsx";
+import { ClosingDialog, useClosing } from "./components/ClosingDialog.tsx";
 import { DeleteAccountDialog } from "./components/DeleteAccountDialog.tsx";
 import { Icon } from "./components/Icon.tsx";
 import { MnyImport } from "./components/MnyImport.tsx";
 import { FileViewerHost } from "./components/FileViewer.tsx";
 import { AskPassword, PasswordForm } from "./components/PasswordDialogs.tsx";
 import { convertBills } from "./files.ts";
-import { backupIfChanged, loadSettings, rememberDb } from "./settings.ts";
+import { loadSettings, rememberDb } from "./settings.ts";
 import {
-  availableClouds, cancelCloudSignIn, CLOUDS, cloudSignIn, databaseFromCloud, onSyncStatus, startAutoSync, syncFolder, syncNow, type Cloud,
+  availableClouds, cancelCloudSignIn, CLOUDS, cloudSignIn, databaseFromCloud, onSyncStatus, startAutoSync, syncFolder, type Cloud,
 } from "./sync.ts";
 import { starterCategories } from "./starter.ts";
 import { scanOnStartup } from "./bills/scan.ts";
@@ -54,13 +55,13 @@ function refreshPricesOnce(path: string, db: Db, done: () => void) {
   priceRuns.set(path, refreshPricesIfStale(db).then((r) => r && done(), (e) => console.warn("Prices not refreshed", e)));
 }
 
-/** Bills from Gmail: looked for once per database per app session, in the background. */
+/** Bills from mail: looked for once per database per app session, in the background. */
 const billScans = new Map<string, Promise<unknown>>();
 function scanBillsOnce(path: string, db: Db, done: (found: number, linked: number) => void) {
   if (billScans.has(path)) return;
   billScans.set(path, scanOnStartup(db, path).then(
-    (s) => s && done(s.bills.length, s.bills.filter((b) => b.status === "linked").length),
-    (e) => console.warn("Gmail scan failed", e),
+    (bills) => bills && done(bills.length, bills.filter((b) => b.status === "linked").length),
+    (e) => console.warn("Mail scan failed", e),
   ));
 }
 
@@ -131,6 +132,8 @@ export default function App() {
         if (n === 0) {
           const s = starterCategories();
           await seedNewDatabase(d, s.roots, s.categories);
+        } else {
+          await repairCategoryRoots(d).catch((e) => console.error("Main category groups not repaired", e));
         }
         // Like Money: due recurring items marked for automatic entry are entered on open.
         const entered = await autoEnterOnce(dbPath, d).catch((e) => {
@@ -146,7 +149,7 @@ export default function App() {
         // Like opening Money: today's prices for the portfolio (does not block the start).
         refreshPricesOnce(dbPath, d, () => setVersion((v) => v + 1));
         // Bill files in the form the database's password (or none) needs, if that was interrupted.
-        // Then new bills in the Gmail labels (desktop only, when Gmail is connected).
+        // Then new bills in mail (desktop only, when a mailbox is connected).
         void (inTauri ? convertBills(dbPath).catch((e) => console.warn("Bill files not converted", e)) : Promise.resolve()).then(() =>
           scanBillsOnce(dbPath, d, (found, linked) => {
             setVersion((v) => v + 1);
@@ -170,28 +173,8 @@ export default function App() {
     };
   }, [dbPath, attempt]);
 
-  // Backup on close (Settings): a copy of the database before the window goes away.
-  useEffect(() => {
-    if (!inTauri || !db || !dbPath) return;
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
-    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
-      getCurrentWindow().onCloseRequested(async () => {
-        // Changes not yet in the sync folder go there now (at most a few seconds).
-        if (syncFolder(dbPath)) {
-          await Promise.race([syncNow(db, dbPath), new Promise((r) => setTimeout(r, 5000))]).catch(() => {});
-        }
-        const s = loadSettings();
-        if (s.backupOnClose && s.backupDir) await backupIfChanged(db, dbPath, s.backupDir, s.backupKeep);
-      })).then((u) => {
-        if (cancelled) u?.();
-        else unlisten = u;
-      });
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, [db, dbPath]);
+  // Closing the window: changes are sent and a backup is made first, shown in a dialog.
+  const closing = useClosing(db, dbPath);
 
   /** Called after every write: reloads balances and lets views re-query. */
   const onChanged = useCallback(() => {
@@ -237,7 +220,9 @@ export default function App() {
   return (
     <div className="shell">
       {!narrow && (
-        <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} view={view} onSelect={setView} dbPath={dbPath}
+        <Sidebar accounts={accounts} portfolioValue={portfolio} billsToHandle={billsToHandle} onSelect={setView} dbPath={dbPath}
+          // A phone-sized window made larger: "Transakcije" is not in this menu, its account is.
+          view={view.kind === "transactions" && account ? { kind: "account", id: account.id } : view}
           onAddAccount={() => setAddingAccount(true)} onDeleteAccount={setDeletingAccount} />
       )}
       <main className="main">
@@ -301,6 +286,7 @@ export default function App() {
           setView({ kind: "account", id });
         }} />
       )}
+      {closing && <ClosingDialog steps={closing} dbPath={dbPath} />}
       <FileViewerHost db={db} dbPath={dbPath} onChanged={onChanged} />
       {passwordAsked && !passwordToastClosed && view.kind !== "settings" && (
         <div className="toast" role="status">

@@ -1,13 +1,13 @@
 /**
- * Bills from Gmail: the Gmail settings card, messages from the Rust
- * commands in src-tauri/src/gmail.rs (shown with tError), HUB3 barcode warnings from
+ * Bills from mail: the settings card, messages from the Rust commands in src-tauri/src/gmail.rs
+ * and outlook.rs (shown with tError), HUB3 barcode warnings from
  * @money/core and notes from @money/db. "Račun" here is a bill, not an account.
  */
 export const bills: Record<string, string> = {
-  // settings card (components/GmailSettings.tsx)
-  "Računi iz Gmaila": "Bills from Gmail",
+  // settings card (components/MailSettings.tsx, GmailSettings.tsx, OutlookSettings.tsx)
+  "Računi iz pošte": "Bills from mail",
   "Gmail": "Gmail",
-  "Gmail je dostupan samo u desktop aplikaciji.": "Gmail is only available in the desktop app.",
+  "Pošta je dostupna samo u desktop aplikaciji.": "Mail is only available in the desktop app.",
   "Povezan: {email}": "Connected: {email}",
   "Nije povezan": "Not connected",
   "Odspoji Gmail": "Disconnect Gmail",
@@ -26,12 +26,23 @@ export const bills: Record<string, string> = {
   "Dodaj oznaku": "Add label",
   "Upiši naziv oznake.": "Enter a label name.",
   "Ta oznaka je već na popisu.": "That label is already in the list.",
-  "Aplikacija samo čita mailove s ovim oznakama i njihove PDF račune; ništa ne šalje i ne mijenja u Gmailu. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.":
-    "The app only reads mails with these labels and their PDF bills; it sends nothing and changes nothing in Gmail. Step-by-step instructions are on GitHub: README.md, section \"Guides\".",
+  "Aplikacija samo čita poštu s ovim oznakama i u ovim mapama; ništa ne šalje i ne mijenja. PDF-ovi koji nisu računi brišu se s računala čim se pročitaju. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.":
+    "The app only reads mail with these labels and in these folders; it sends nothing and changes nothing. PDFs that are not bills are deleted from the computer as soon as they are read. Step-by-step instructions are on GitHub: README.md, section \"Guides\".",
   "Prijava se briše s ovog računala i opoziva kod Googlea. Već preuzeti računi ostaju.":
     "The sign-in is removed from this computer and revoked at Google. Bills already downloaded stay.",
+  "Poveži Outlook.com…": "Connect Outlook.com…",
+  "Odspoji Outlook.com": "Disconnect Outlook.com",
+  "Povezivanjem dopuštaš aplikaciji da u mapama koje odabereš čita mailove s privicima i iz njih sprema PDF račune. Microsoft pritom traži dopuštenje za čitanje cijele pošte. Radi samo s osobnim računima, ne s poslovnim i školskim.":
+    "By connecting you allow the app to read mails with attachments in the folders you choose and to save PDF bills from them. Microsoft asks for permission to read all your mail. It works only with personal accounts, not with work or school ones.",
+  "Mape s računima": "Folders with bills",
+  "Još nema mapa.": "No folders yet.",
+  "Ove mape više nema u Outlook.com pošti.": "Outlook.com no longer has this folder.",
+  "Dodaj mapu…": "Add folder…",
+  "Učitavam mape…": "Loading folders…",
+  "Prijava se briše s ovog računala. Već preuzeti računi ostaju. Dopuštenje kod Microsofta možeš ukloniti na stranici account.live.com/consent/Manage.":
+    "The sign-in is removed from this computer. Bills already downloaded stay. You can remove the permission at Microsoft on the page account.live.com/consent/Manage.",
 
-  // scan from Settings (GmailSettings.tsx, bills/scan.ts)
+  // scan from Settings (MailSettings.tsx, bills/scan.ts)
   "gmail::Računi": "Bills",
   "Provjeri račune sada": "Check for bills now",
   "Čitam račune…": "Reading bills…",
@@ -44,6 +55,7 @@ export const bills: Record<string, string> = {
   "PDF-ova bez uplatnice#pl": "PDFs without a payment slip",
   "U Gmailu nema oznaka: {labels}": "Gmail has no labels: {labels}",
   "Ima još mailova; pokreni provjeru ponovno.": "There are more mails; run the check again.",
+  "U Outlook.com pošti nema mapa: {folders}": "Outlook.com has no folders: {folders}",
   "Ne mogu pročitati {file}: {error}": "Cannot read {file}: {error}",
   "rok {date}": "due {date}",
   "→ {item}": "→ {item}",
@@ -52,7 +64,7 @@ export const bills: Record<string, string> = {
   "plaćeno · {item}": "paid · {item}",
   "Već plaćeno: {n}.": "Already paid: {n}.",
   "Pregledaj ponovno zadnjih 6 mjeseci": "Scan the last 6 months again",
-  "Npr. nakon nove oznake ili filtra u Gmailu. Već spremljeni mailovi se preskaču.": "E.g. after a new label or filter in Gmail. Mails already stored are skipped.",
+  "Npr. nakon nove oznake ili filtra u pošti. Već spremljeni mailovi se preskaču.": "E.g. after a new label or filter in your mail. Mails already stored are skipped.",
   "Još nema spremljenih računa.": "No bills stored yet.",
   "Spremljeni računi (zadnjih {n} od {total}):": "Stored bills (latest {n} of {total}):",
   "Spremljeni računi ({n}):": "Stored bills ({n}):",
@@ -65,18 +77,17 @@ export const bills: Record<string, string> = {
   // "Pristigli računi" screen (views/Bills.tsx)
   "Pristigli računi": "Bills",
   "Provjeri sada": "Check now",
-  "Postavi Gmail…": "Set up Gmail…",
+  "Poveži poštu…": "Connect mail…",
   "Novih računa: {n}.": "New bills: {n}.",
   "Nije pročitano: {n}.": "Not read: {n}.",
   "Otvoreni": "Open",
   "Plaćeni": "Paid",
   "Zanemareni": "Ignored",
   "Svi": "All",
-  "Nema računa koji čekaju. Novi računi iz Gmaila pojavit će se ovdje.": "No bills waiting. New bills from Gmail will appear here.",
   "Nema računa.": "No bills.",
-  "Nema računa koji čekaju. Novi računi iz Gmaila pojavit će se ovdje; PDF račune i fotografije računa možeš i povući na ovaj ekran.":
-    "No bills waiting. New bills from Gmail will appear here; you can also drag PDF bills and photos of bills onto this screen.",
-  "Računi iz Gmaila, dodani PDF-ovi i fotografije": "Bills from Gmail, added PDFs and photos",
+  "Nema računa koji čekaju. Novi računi iz pošte pojavit će se ovdje; PDF račune i fotografije računa možeš i povući na ovaj ekran.":
+    "No bills waiting. New bills from mail will appear here; you can also drag PDF bills and photos of bills onto this screen.",
+  "Računi iz pošte, dodani PDF-ovi i fotografije": "Bills from mail, added PDFs and photos",
   "Dodaj račun…": "Add bill…",
   "Odaberi PDF račune ili fotografije papirnatih računa (JPG, PNG), ili ih povuci i ispusti na ovaj ekran.":
     "Pick PDF bills or photos of paper bills (JPG, PNG), or drag and drop them onto this screen.",
@@ -144,7 +155,12 @@ export const bills: Record<string, string> = {
   "Račun iz maila, rok {date}": "Bill from mail, due {date}",
   "Iznos s računa; predložak {amount}": "Amount from the bill; template {amount}",
 
-  // Rust commands (gmail.rs)
+  // Rust commands (gmail.rs, outlook.rs, microsoft.rs)
+  "Outlook.com nije povezan.": "Outlook.com is not connected.",
+  "Prijava u Outlook.com je istekla ili je opozvana. Ponovno poveži Outlook.com.": "The Outlook.com sign-in has expired or was revoked. Connect Outlook.com again.",
+  "Outlook.com nije dostupan: {error}": "Outlook.com is not reachable: {error}",
+  "Ovaj Microsoftov račun nema Outlook.com poštu. Poveži račun koji je ima.": "This Microsoft account has no Outlook.com mail. Connect an account that has it.",
+  "Dodaj barem jednu Outlook.com mapu u Postavkama.": "Add at least one Outlook.com folder in Settings.",
   "Upiši Client ID i Client secret.": "Enter the Client ID and Client secret.",
   "Gmail nije povezan.": "Gmail is not connected.",
   "Prijava u Gmail je istekla ili je opozvana. Ponovno poveži Gmail.": "The Gmail sign-in has expired or was revoked. Connect Gmail again.",
