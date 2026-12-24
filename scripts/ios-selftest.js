@@ -60,7 +60,15 @@
       result.text = document.body.innerText;
       return;
     }
-    if (PART === "again") return shot("protected-home");
+    if (PART === "again") {
+      await shot("protected-home");
+      result.device = await invoke("sync_device_name").catch((e) => `error: ${e}`);
+      // Apple's sheet with Microsoft's page: it stays open here, so an answer means it failed.
+      result.signIn = "sheet open";
+      void invoke("onedrive_sign_in", { expected: null }).then((a) => (result.signIn = a), (e) => (result.signIn = `error: ${e}`));
+      await sleep(4000);
+      return shot("sign-in");
+    }
 
     await shot("home");
     if (PART === "phone") return;
