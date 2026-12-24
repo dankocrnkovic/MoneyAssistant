@@ -116,6 +116,7 @@ function BillScan({ db, dbPath }: { db: Db; dbPath: string }) {
           {runs.map((r) => !!r.summary?.missingFolders.length && (
             <div key={r.source.id} className="amt neg">{r.source.missing(r.summary.missingFolders.join(", "))}</div>
           ))}
+          {done.some((s) => s.truncated) && <div className="muted">{t("Ima još mailova; pokreni provjeru ponovno.")}</div>}
           {done.flatMap((s) => s.failed).map((f, i) => (
             <div key={i} className="amt neg">{t("Ne mogu pročitati {file}: {error}", { file: f.file, error: tError(f.error) })}</div>
           ))}

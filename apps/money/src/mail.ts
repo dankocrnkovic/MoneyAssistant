@@ -28,7 +28,7 @@ export interface ScannedMessage {
 
 export interface ScanResult {
   messages: ScannedMessage[];
-  /** More messages matched than one call takes; call again without these to continue. */
+  /** More messages matched than one scan takes; the next one goes on without these. */
   truncated: boolean;
   /** Labels or folders from the settings that the mailbox does not have (renamed or deleted there). */
   missingFolders: string[];
@@ -53,4 +53,38 @@ export interface MailSource {
   start(): MailScan;
   /** What to tell the user about `missingFolders`. */
   missing(names: string): string;
+}
+
+/** A scan that took all it may and left some mails for the next one. */
+export interface Unfinished {
+  /** Where it started (ISO). */
+  after: string;
+  /** The messages it looked at: those without a bill are in no database, and would come again. */
+  seen: string[];
+}
+
+const UNFINISHED_KEY = "money.mailUnfinished";
+type Saved = Partial<Record<MailSource["id"], Unfinished & { dbPath: string }>>;
+
+function loadSaved(): Saved {
+  try {
+    return (JSON.parse(localStorage.getItem(UNFINISHED_KEY) ?? "{}") as Saved | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** The unfinished scan of a mailbox into this database, or null. */
+export function loadUnfinished(id: MailSource["id"], dbPath: string): Unfinished | null {
+  const u = loadSaved()[id];
+  return u?.dbPath === dbPath && typeof u.after === "string" && Array.isArray(u.seen) ? { after: u.after, seen: u.seen } : null;
+}
+
+/** Keeps it on this computer until the mailbox is read to the end (null). */
+export function saveUnfinished(id: MailSource["id"], dbPath: string, unfinished: Unfinished | null): void {
+  const saved = loadSaved();
+  if (unfinished) saved[id] = { ...unfinished, dbPath };
+  else if (saved[id]?.dbPath === dbPath) delete saved[id];
+  else return;
+  localStorage.setItem(UNFINISHED_KEY, JSON.stringify(saved));
 }

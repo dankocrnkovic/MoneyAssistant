@@ -56,6 +56,7 @@ From then on the app checks each time it opens. To check in between, click *Chec
 |---|---|
 | **No new bills, but you have some** | Check that the mail is in one of the folders you chose, not in a folder inside it, and that the bill is a PDF attachment. Bills behind a link in the mail are not found: download the PDF and add it with *Add bill…*. |
 | **You moved older mails to the folder later** | In Settings click *Scan the last 6 months again*. Bills already saved are not added twice. |
+| **There are more mails; run the check again** | One check reads up to 200 mails with PDFs from each mailbox. Click *Check now* again; the app goes on from where it stopped, also the next time it opens. |
 | **Outlook.com has no folders: …** | The folder was deleted. Remove it in Settings and add another. A renamed folder keeps working. |
 | **This Microsoft account has no Outlook.com mail** | The account was opened with another address, for example a Gmail one. Its mail is not at Microsoft: connect [Gmail](bills-from-gmail.md) instead. |
 | **The Outlook.com sign-in has expired or was revoked** | Click *Reconnect* in Settings. |
