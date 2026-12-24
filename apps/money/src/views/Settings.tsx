@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Db } from "@money/db";
 import { getLang, LANGUAGES, setLang, t, tError, textLocale } from "../i18n/index.ts";
 import { dbLabel, inTauri, onAndroid, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
@@ -9,6 +9,8 @@ import { UpdateSettings } from "../components/UpdateSettings.tsx";
 import { ProtectionSettings } from "../components/ProtectionSettings.tsx";
 import { SyncSettings } from "../components/SyncSettings.tsx";
 import { AiSettings } from "../components/AiSettings.tsx";
+import { SettingsNav, useSections } from "../components/SettingsNav.tsx";
+import { aiAvailable } from "../ai.ts";
 import { syncNow } from "../sync.ts";
 import { AboutSettings } from "../components/AboutSettings.tsx";
 import { setPrivateMode } from "../privacy.ts";
@@ -22,6 +24,13 @@ interface Props {
   onSwitchDb: (path: string) => void;
   /** The sync folder was set or removed. */
   onSyncChanged: () => void;
+}
+
+interface Section {
+  id: string;
+  /** Its name in the section menu. */
+  label: string;
+  content: ReactNode;
 }
 
 /** Settings of this installation: language, which database is open, backups on close. */
@@ -66,17 +75,9 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
     }
   };
 
-  return (
-    <section className="view">
-      <header className="view-header">
-        <div>
-          <h1>{t("Postavke")}</h1>
-          <div className="sub">{t("Vrijede za ovo računalo, ne spremaju se u bazu.")}</div>
-        </div>
-      </header>
-      <div className="scroll settings">
-        {error && <div className="form-error">{error}</div>}
-
+  const all: (Section | false)[] = [
+    {
+      id: "language", label: t("Jezik"), content: (
         <div className="card">
           <h2>{t("Jezik sučelja")}</h2>
           <div className="settings-row">
@@ -90,7 +91,10 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
             {t("Iznosi i datumi i dalje se pišu u obliku 1.234,56 i 19.12.2026., bez obzira na jezik.")}
           </p>
         </div>
-
+      ),
+    },
+    {
+      id: "privacy", label: t("Privatnost"), content: (
         <div className="card">
           <h2>{t("Privatnost")}</h2>
           <div className="settings-row">
@@ -105,7 +109,10 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
             {t("Za demonstracije i snimke zaslona. Rashodi ostaju vidljivi. Vrijedi samo na ovom računalu.")}
           </p>
         </div>
-
+      ),
+    },
+    {
+      id: "database", label: t("Baza podataka"), content: (
         <div className="card">
           <h2>{t("Baza podataka")}</h2>
           <div className="settings-row">
@@ -138,13 +145,14 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
             <p className="muted small-note">{t("U pregledniku (razvojni način) baza se zadaje pri pokretanju razvojnog poslužitelja.")}</p>
           )}
         </div>
-
-        {inTauri && <ProtectionSettings db={db} dbPath={dbPath} />}
-
-        {/* Directly with a cloud; a computer can use a folder on disk instead. */}
-        {inTauri && <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} />}
-
-        {!onAndroid && <div className="card">
+      ),
+    },
+    inTauri && { id: "password", label: t("Zaštita lozinkom"), content: <ProtectionSettings db={db} dbPath={dbPath} /> },
+    // Directly with a cloud; a computer can use a folder on disk instead.
+    inTauri && { id: "sync", label: t("Sinkronizacija"), content: <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} /> },
+    !onAndroid && {
+      id: "backup", label: t("Sigurnosna kopija"), content: (
+        <div className="card">
           <h2>{t("Sigurnosna kopija")}</h2>
           <div className="settings-row">
             <span className="settings-label" />
@@ -192,17 +200,37 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
             {t("Kopija je cijela baza u jednoj datoteci (naziv-datum-vrijeme.db). Otvara se kao i svaka baza: Otvori drugu bazu…")}{" "}
             {t("Ako baza ima lozinku, imaju je i kopije. Spremljeni računi (mapa bills uz bazu) nisu u kopiji.")}
           </p>
-        </div>}
-
-        {/* Desktop only: sign-in to Gmail and Outlook.com. */}
-        {!onAndroid && <MailSettings db={db} dbPath={dbPath} />}
-
-        <AiSettings dbPath={dbPath} onKeyChanged={() => void syncNow(db, dbPath)} />
-
+        </div>
+      ),
+    },
+    // Desktop only: sign-in to Gmail and Outlook.com.
+    !onAndroid && { id: "mail", label: t("Računi iz pošte"), content: <MailSettings db={db} dbPath={dbPath} /> },
+    aiAvailable && { id: "ai", label: t("AI obrada računa"), content: <AiSettings dbPath={dbPath} onKeyChanged={() => void syncNow(db, dbPath)} /> },
+    {
+      id: "updates", label: t("Ažuriranja"), content: (
         <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
           onCheckOnStart={(on) => update({ checkUpdates: on })} />
+      ),
+    },
+    { id: "about", label: t("O aplikaciji"), content: <AboutSettings /> },
+  ];
+  const sections = all.filter((s): s is Section => !!s);
+  const nav = useSections(sections.map((s) => s.id));
 
-        <AboutSettings />
+  return (
+    <section className="view settings-view">
+      <header className="view-header">
+        <div>
+          <h1>{t("Postavke")}</h1>
+          <div className="sub">{t("Vrijede za ovo računalo, ne spremaju se u bazu.")}</div>
+        </div>
+      </header>
+      <div className="settings-body">
+        <SettingsNav sections={sections} current={nav.current} onGo={nav.go} />
+        <div className="scroll settings" ref={nav.listRef}>
+          {error && <div className="form-error">{error}</div>}
+          {sections.map((s) => <div key={s.id} className="settings-section" data-section={s.id}>{s.content}</div>)}
+        </div>
       </div>
       {importing && (
         <Modal title={t("Uvoz iz Microsoft Money (.mny)")} onClose={() => setImporting(false)} width={620}>

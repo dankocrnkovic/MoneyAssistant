@@ -111,6 +111,9 @@ export const shell: Record<string, string> = {
   // settings
   "Odaberi mapu za kopije.": "Choose a folder for backups.",
   "Vrijede za ovo računalo, ne spremaju se u bazu.": "These apply to this computer and are not stored in the database.",
+  "Sekcije postavki": "Settings sections",
+  "Jezik": "Language",
+  "Sinkronizacija": "Sync",
   "Jezik sučelja": "Interface language",
   "Privatnost": "Privacy",
   "Obriši račun {name}": "Delete account {name}",
