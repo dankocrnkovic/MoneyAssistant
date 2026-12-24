@@ -6,7 +6,7 @@ import {
   listCategoryOptions,
   listCategoryTree,
   migrate,
-  moveCategory,
+  moveCategory, repairCategoryRoots,
   renameCategory,
   saveTransaction,
   setCategoryHidden,
@@ -82,5 +82,26 @@ describe("category editing", () => {
     const id = await createCategory(db, "EXP", "Prazno");
     await deleteCategory(db, id, null);
     expect((await listCategoryTree(db)).some((n) => n.id === id)).toBe(false);
+  });
+
+  it("puts a category without a parent below its main group and lists nothing twice", async () => {
+    await db.execute("UPDATE category SET parent_id = NULL WHERE id = 'fuel'");
+    const broken = await listCategoryTree(db);
+    expect(new Set(broken.map((n) => n.id)).size).toBe(broken.length);
+    expect(await repairCategoryRoots(db)).toBe(1);
+    expect((await listCategoryTree(db)).find((n) => n.id === "fuel")).toMatchObject({ parentId: "EXP", depth: 1 });
+    expect(await repairCategoryRoots(db)).toBe(0);
+  });
+
+  it("joins a whole second tree without a third level", async () => {
+    await db.batch([
+      { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('0R', NULL, 'Stara grupa', 'expense')" },
+      { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('0a', '0R', 'Kuća', 'expense')" },
+      { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('0b', '0a', 'Struja', 'expense')" },
+    ]);
+    expect(await repairCategoryRoots(db)).toBe(1);
+    const tree = await listCategoryTree(db);
+    const at = (id: string) => tree.find((n) => n.id === id);
+    expect([at("0R")?.parentId, at("0a")?.parentId, at("0b")?.parentId]).toEqual(["EXP", "EXP", "0a"]);
   });
 });

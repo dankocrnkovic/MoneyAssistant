@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
 import {
-  adoptSnapshot, connectReplica, countBillsToHandle, deleteTransaction, enterAutoEntries, exportChanges, folderState, getSyncMeta, getSyncStatus,
-  getInboxBill, getTransaction, importChanges, linkBill, listAccounts, listSnapshots, markBillsSeen, migrate, recurringInstanceId, saveRecurring, saveTransaction,
+  adoptSnapshot, connectReplica, countBillsToHandle, createCategory, deleteCategory, deleteTransaction, enterAutoEntries, exportChanges, folderState, getSyncMeta, getSyncStatus,
+  getInboxBill, getTransaction, importChanges, linkBill, listAccounts, listCategoryTree, listSnapshots, markBillsSeen, migrate, recurringInstanceId, saveRecurring, saveTransaction,
   setDefaultAccount, SyncError, writeSnapshot, type SyncStore, type TransactionInput,
 } from "../src/index.ts";
 
@@ -292,6 +292,27 @@ describe("sync", () => {
       expect(await db.select("SELECT 1 FROM payee WHERE id = ?", [lidl])).toEqual([]);
       expect(await db.select("SELECT memo FROM txn WHERE payee_id IS NOT NULL")).toEqual([]);
       expect(await memos(db)).toEqual(["novi", "stari"]);
+    }
+  });
+
+  it("keeps a subcategory below its main group when its category was deleted on the other device", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    const parent = await createCategory(a, "EXP", "Auto");
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    await sync(b, store);
+    await deleteCategory(a, parent, null);
+    const child = await createCategory(b, parent, "Gorivo");
+    await sync(b, store);
+    await sync(a, store);
+    await sync(b, store);
+    await sync(a, store);
+    for (const db of [a, b]) {
+      const tree = await listCategoryTree(db);
+      expect(tree.filter((n) => n.depth === 0 && n.kind === "expense").map((n) => n.id)).toEqual(["EXP"]);
+      expect(tree.find((n) => n.id === child)).toMatchObject({ parentId: "EXP", depth: 1 });
+      expect(new Set(tree.map((n) => n.id)).size).toBe(tree.length);
     }
   });
 
