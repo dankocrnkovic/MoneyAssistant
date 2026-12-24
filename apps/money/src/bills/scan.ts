@@ -1,24 +1,32 @@
 import { billFieldsFromHub3, dueDateNear, extractBillText, isPayableText } from "@money/core";
-import { AUTO_SETTINGS, addInboxBill, getInboxBill, getSetting, knownMessageIds, reconcileBills, setSetting, type Db, type InboxBill, type NewInboxBill } from "@money/db";
-import {
-  billOcr, billPdf, gmailAvailable, gmailScan, gmailStatus, importBillFiles, isBillImage, loadGmailSettings, type ScanResult,
-} from "../gmail.ts";
+import { addInboxBill, getInboxBill, getSetting, knownMessageIds, reconcileBills, setSetting, unusedFiles, type Db, type InboxBill, type NewInboxBill } from "@money/db";
+import { GMAIL } from "../gmail.ts";
+import type { MailSource } from "../mail.ts";
+import { OUTLOOK } from "../outlook.ts";
+import { billOcr, billPdf, discardPdfs, importBillFiles, isBillImage } from "./files.ts";
 import type { BillPdf } from "./pdf.ts";
 
 /**
- * Bills from Gmail: mails under the bill labels → their PDFs
- * (saved next to the database by the Rust side) → barcode and text read here → inbox_bill, linked
- * to a recurring item when the learned rules match. Runs at startup and from Settings.
+ * Bills from mail: mails under the bill labels (Gmail) or in the bill folders (Outlook.com) →
+ * their PDFs (saved next to the database by the Rust side) → barcode and text read here →
+ * inbox_bill, linked to a recurring item when the learned rules match. PDFs that turn out not to
+ * be bills are deleted again. Runs at startup and from Settings.
  */
 
-/** Setting in the database: when the last complete scan started (ISO). */
-export const LAST_SCAN_KEY = AUTO_SETTINGS.gmailLastScan;
+export const MAIL_SOURCES: readonly MailSource[] = [GMAIL, OUTLOOK];
+
+/** When mail was last checked: the latest complete scan of any mailbox (ISO). */
+export async function lastMailScan(db: Db): Promise<string | null> {
+  const times = await Promise.all(MAIL_SOURCES.map((s) => getSetting(db, s.lastScanKey)));
+  return times.reduce((a, b) => (a && b ? (a > b ? a : b) : a ?? b), null);
+}
+
 /**
  * The first scan looks this far back: some issuers bill every two months or less often (gas),
  * and paid old bills teach the rules for the new ones.
  */
 export const FIRST_SCAN_DAYS = 180;
-/** Later scans overlap the previous one, for mails labelled late. */
+/** Later scans overlap the previous one, for mails labelled or moved late. */
 const OVERLAP_DAYS = 3;
 
 export interface ScanSummary {
@@ -34,24 +42,22 @@ export interface ScanSummary {
   notBills: number;
   /** PDFs that could not be read. */
   failed: { file: string; error: string }[];
-  /** Labels from the settings that Gmail does not have. */
-  missingLabels: string[];
-  /** More mails than one scan takes: run again to continue. */
-  truncated: boolean;
+  /** Labels or folders from the settings that the mailbox does not have. */
+  missingFolders: string[];
 }
 
 /** What the scan needs from outside; replaced in tests. */
 export interface ScanDeps {
-  scan: (labels: readonly string[], after: Date, dbPath: string, skip: Set<string>) => Promise<ScanResult>;
   pdfBytes: (dbPath: string, path: string) => Promise<Uint8Array>;
   readPdf: (bytes: Uint8Array) => Promise<BillPdf>;
+  discard: (dbPath: string, paths: readonly string[]) => Promise<void>;
 }
 
 const defaultDeps: ScanDeps = {
-  scan: gmailScan,
   pdfBytes: billPdf,
   // pdf.js and zxing load only when there is something to read.
   readPdf: async (bytes) => (await import("./pdf.ts")).readBillPdf(bytes),
+  discard: discardPdfs,
 };
 
 /** A photo of a paper bill: barcode in the web view, text by the desktop OCR when given. */
@@ -64,7 +70,7 @@ const readImage = async (bytes: Uint8Array, ocr?: () => Promise<string | null>) 
  * holds no payment details. Each slip after the first gets its own key (sha256#2, …), and its due
  * date is the one written after its description.
  */
-/** Where a PDF came from: a mail (Gmail scan) or a file the user added (source "file"). */
+/** Where a PDF came from: a mail or a file the user added (source "file"). */
 export interface BillOrigin {
   messageId: string | null;
   receivedMs: number;
@@ -108,7 +114,7 @@ export function billsFromPdf(message: BillOrigin, pdf: { path: string | null; sh
   }));
 }
 
-/** Where a scan starts: shortly before the last complete scan, or 60 days back the first time. */
+/** Where a scan starts: shortly before the last complete scan, or `FIRST_SCAN_DAYS` back the first time. */
 export function scanStart(lastScan: string | null, now: Date): Date {
   const last = lastScan ? new Date(lastScan) : null;
   if (last && !Number.isNaN(last.getTime())) return new Date(last.getTime() - OVERLAP_DAYS * 86_400_000);
@@ -122,31 +128,42 @@ export interface ScanOptions {
   now?: Date;
 }
 
-export async function scanGmailBills(
-  db: Db, dbPath: string, labels: readonly string[], { days, deps = defaultDeps, now = new Date() }: ScanOptions = {},
+/** Scans one mailbox to the end: a call takes only so many mails, so it may need several. */
+export async function scanMail(
+  db: Db, dbPath: string, source: MailSource, { days, deps = defaultDeps, now = new Date() }: ScanOptions = {},
 ): Promise<ScanSummary> {
-  const after = days !== undefined
-    ? new Date(now.getTime() - days * 86_400_000)
-    : scanStart(await getSetting(db, LAST_SCAN_KEY), now);
-  const result = await deps.scan(labels, after, dbPath, await knownMessageIds(db));
-  const summary: ScanSummary = {
-    messages: result.messages.length, bills: [], paid: 0, linked: 0, notBills: 0, failed: [],
-    missingLabels: result.missingLabels, truncated: result.truncated,
-  };
-  // Oldest first, so a paid older bill teaches its rule before the newer bills of that payee.
-  for (const message of [...result.messages].sort((a, b) => a.receivedMs - b.receivedMs)) {
-    for (const pdf of message.pdfs) {
-      try {
-        const bills = billsFromPdf(message, pdf, await deps.readPdf(await deps.pdfBytes(dbPath, pdf.path)));
-        if (!bills.length) summary.notBills++;
-        for (const bill of bills) {
-          const stored = await addInboxBill(db, bill);
-          if (stored) summary.bills.push(stored);
+  const scan = source.start();
+  const back = days ?? (scan.fromStart ? FIRST_SCAN_DAYS : undefined);
+  const after = back !== undefined
+    ? new Date(now.getTime() - back * 86_400_000)
+    : scanStart(await getSetting(db, source.lastScanKey), now);
+  const summary: ScanSummary = { messages: 0, bills: [], paid: 0, linked: 0, notBills: 0, failed: [], missingFolders: [] };
+  const seen = await knownMessageIds(db);
+  for (let more = true; more;) {
+    const result = await scan.read(after, dbPath, seen);
+    summary.messages += result.messages.length;
+    summary.missingFolders = result.missingFolders;
+    /** Saved by this scan and read without trouble. */
+    const read: string[] = [];
+    // Oldest first, so a paid older bill teaches its rule before the newer bills of that payee.
+    for (const message of [...result.messages].sort((a, b) => a.receivedMs - b.receivedMs)) {
+      seen.add(message.messageId);
+      for (const pdf of message.pdfs) {
+        try {
+          const bills = billsFromPdf(message, pdf, await deps.readPdf(await deps.pdfBytes(dbPath, pdf.path)));
+          if (!bills.length) summary.notBills++;
+          for (const bill of bills) {
+            const stored = await addInboxBill(db, bill);
+            if (stored) summary.bills.push(stored);
+          }
+          if (pdf.fresh) read.push(pdf.path);
+        } catch (e) {
+          summary.failed.push({ file: pdf.fileName, error: e instanceof Error ? e.message : String(e) });
         }
-      } catch (e) {
-        summary.failed.push({ file: pdf.fileName, error: e instanceof Error ? e.message : String(e) });
       }
     }
+    await discardUnused(db, dbPath, read, deps);
+    more = result.truncated && result.messages.length > 0;
   }
   // Bills paid in the meantime, and bills the rules learned in this scan now match.
   const reconciled = await reconcileBills(db);
@@ -154,20 +171,53 @@ export async function scanGmailBills(
   summary.linked = reconciled.linked;
   const ids = new Set(summary.bills.map((b) => b.id));
   summary.bills = (await Promise.all([...ids].map((id) => getInboxBill(db, id)))).filter((b) => b !== null);
-  // A cut-short scan keeps its start, so the next one continues where this one stopped.
-  if (!result.truncated) await setSetting(db, LAST_SCAN_KEY, now.toISOString());
+  await setSetting(db, source.lastScanKey, now.toISOString());
+  scan.done();
   return summary;
 }
 
-/**
- * The scan at startup: only in the desktop app, with Gmail connected and at least one label
- * set; null when it does not run. Errors are the caller's (e.g. an expired sign-in).
- */
-export async function scanOnStartup(db: Db, dbPath: string): Promise<ScanSummary | null> {
-  if (!gmailAvailable) return null;
-  const { labels } = loadGmailSettings();
-  if (!labels.length || !(await gmailStatus()).connected) return null;
-  return scanGmailBills(db, dbPath, labels);
+/** Deletes those of the files that no bill was made from: other PDFs, and second copies of a bill. */
+async function discardUnused(db: Db, dbPath: string, paths: readonly string[], deps: ScanDeps): Promise<void> {
+  const unused = await unusedFiles(db, paths);
+  // A file that stays does no harm.
+  if (unused.length) await deps.discard(dbPath, unused).catch((e) => console.warn("PDFs that are not bills not deleted", e));
+}
+
+/** What came of one mailbox: its summary, or why it could not be read. */
+export interface MailRun {
+  source: MailSource;
+  summary?: ScanSummary;
+  error?: unknown;
+}
+
+/** Two scans at once would save and delete the same files. */
+let previous: Promise<unknown> = Promise.resolve();
+
+/** Scans every connected mailbox, one after the other; trouble with one does not stop the others. */
+export function scanAllMail(
+  db: Db, dbPath: string, options: ScanOptions = {}, sources: readonly MailSource[] = MAIL_SOURCES,
+): Promise<MailRun[]> {
+  const all = async () => {
+    const runs: MailRun[] = [];
+    for (const source of sources) {
+      try {
+        if (await source.ready()) runs.push({ source, summary: await scanMail(db, dbPath, source, options) });
+      } catch (error) {
+        runs.push({ source, error });
+      }
+    }
+    return runs;
+  };
+  const run = previous.then(all);
+  previous = run.catch(() => undefined);
+  return run;
+}
+
+/** The scan at startup: the bills found, or null when no mailbox is connected (or on a phone). */
+export async function scanOnStartup(db: Db, dbPath: string): Promise<InboxBill[] | null> {
+  const runs = await scanAllMail(db, dbPath);
+  for (const r of runs) if (r.error) console.warn("Mail scan failed", r.source.id, r.error);
+  return runs.length ? runs.flatMap((r) => r.summary?.bills ?? []) : null;
 }
 
 // ---------- Bills added by hand: PDFs and photos ----------

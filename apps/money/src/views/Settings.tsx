@@ -4,7 +4,7 @@ import { getLang, LANGUAGES, setLang, t, tError, textLocale } from "../i18n/inde
 import { dbLabel, inTauri, onAndroid, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
 import { Modal } from "../components/Modal.tsx";
 import { MnyImport } from "../components/MnyImport.tsx";
-import { GmailSettings } from "../components/GmailSettings.tsx";
+import { MailSettings } from "../components/MailSettings.tsx";
 import { UpdateSettings } from "../components/UpdateSettings.tsx";
 import { ProtectionSettings } from "../components/ProtectionSettings.tsx";
 import { SyncSettings } from "../components/SyncSettings.tsx";
@@ -194,8 +194,8 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           </p>
         </div>}
 
-        {/* Desktop only: Gmail sign-in. */}
-        {!onAndroid && <GmailSettings db={db} dbPath={dbPath} />}
+        {/* Desktop only: sign-in to Gmail and Outlook.com. */}
+        {!onAndroid && <MailSettings db={db} dbPath={dbPath} />}
 
         <AiSettings dbPath={dbPath} onKeyChanged={() => void syncNow(db, dbPath)} />
 

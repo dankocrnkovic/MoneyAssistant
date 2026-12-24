@@ -2,7 +2,7 @@
 
 If you receive bills by e-mail as PDFs, Money Assistant can find them, read the amount and the due date, and show the payment barcode ready to scan. You don't have to type anything in.
 
-Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md). See also: [Sync between devices](sync.md)
+Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md). See also: [Bills from Outlook.com](bills-from-outlook.md) · [Sync between devices](sync.md)
 
 ![The Bills screen](screenshots/guides/bills.png)
 
@@ -11,7 +11,7 @@ Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [A
 ## How it works
 
 1. In Gmail, your bills get a **label**, for example *Bills*. You choose which mails get it.
-2. The app looks at mails with that label and saves their PDF attachments on your computer.
+2. The app looks at mails with that label and saves their PDF attachments on your computer. PDFs that turn out not to be bills are deleted right after they are read.
 3. From each PDF it reads the Croatian payment barcode (HUB3), or the text if there is no barcode, and the due date.
 4. The bill shows on the *Bills* screen. You link it to a recurring item once, and later bills from the same sender link themselves.
 5. When you pay, you scan the barcode with your banking app and save the transaction with one click.
@@ -34,7 +34,7 @@ Do this at [mail.google.com](https://mail.google.com) on a computer, because the
 
 ### 2. Connect Gmail
 
-1. In Money Assistant open *Settings → Bills from Gmail* and click **Connect Gmail…**. Your browser opens.
+1. In Money Assistant open *Settings → Bills from mail* and click **Connect Gmail…**. Your browser opens.
 2. Choose your Google account.
 3. Google may say **Google hasn't verified this app**. This is because the app has not gone through Google's review. If you trust the app, click *Advanced*, then *Go to Money Assistant mail invoices (unsafe)*.
 4. Allow the app to view your mail. If there is a box next to this permission, tick it.
@@ -42,7 +42,7 @@ Do this at [mail.google.com](https://mail.google.com) on a computer, because the
 
 ### 3. Tell the app which label to read
 
-![Bills from Gmail in Settings](screenshots/guides/gmail-settings.png)
+![Bills from mail in Settings, with Gmail connected](screenshots/guides/gmail-settings.png)
 
 1. Under *Labels with bills* type the name of your label and click **Add label**. You can add more than one.
 2. Click **Check for bills now**. The first check goes back 6 months.
@@ -78,7 +78,7 @@ The number next to *Bills* in the menu counts bills that are not linked yet and 
 
 ## Bills that don't come to Gmail
 
-On the *Bills* screen click **Add bill…** and pick a PDF or a photo of a paper bill (JPG, PNG or WebP). On a computer you can also drag files onto the screen. They are read in the same way. Use this for bills from other mailboxes too: save the PDF and add it.
+On the *Bills* screen click **Add bill…** and pick a PDF or a photo of a paper bill (JPG, PNG or WebP). On a computer you can also drag files onto the screen. They are read in the same way. Use this for bills from other mailboxes too: save the PDF and add it. Only Outlook.com can be [connected like Gmail](bills-from-outlook.md).
 
 ## If something does not work
 
@@ -93,4 +93,4 @@ On the *Bills* screen click **Add bill…** and pick a PDF or a photo of a paper
 
 ## Disconnect
 
-*Settings → Bills from Gmail → Disconnect Gmail*. This removes the sign-in from the computer and withdraws the permission at Google. Bills you already have stay. You can also remove the app in your [Google account](https://myaccount.google.com/connections).
+*Settings → Bills from mail → Disconnect Gmail*. This removes the sign-in from the computer and withdraws the permission at Google. Bills you already have stay. You can also remove the app in your [Google account](https://myaccount.google.com/connections).

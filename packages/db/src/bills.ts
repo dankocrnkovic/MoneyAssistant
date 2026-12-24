@@ -56,8 +56,9 @@ export type BillStatus = "new" | "linked" | "entered" | "ignored";
 
 /** A bill as the mail scanner (or a manual import) hands it over. */
 export interface NewInboxBill {
+  /** "gmail" means from mail, whichever mailbox: older versions of the app know only these two. */
   source?: "gmail" | "file";
-  /** Gmail message id. */
+  /** Id of the message in its mailbox; those of Outlook.com start with "outlook:". */
   messageId?: string | null;
   /** When the mail arrived (ISO date or date-time). */
   receivedAt: string;
@@ -123,7 +124,7 @@ export async function listInboxBills(
   return rows.map(toBill);
 }
 
-/** Gmail message ids already processed, so a scan can skip them. */
+/** Ids of the messages already processed, so a scan can skip them. */
 export async function knownMessageIds(db: Db): Promise<Set<string>> {
   const rows = await db.select<{ message_id: string }>(
     "SELECT DISTINCT message_id FROM inbox_bill WHERE message_id IS NOT NULL");

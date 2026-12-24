@@ -19,11 +19,12 @@ describe("Gmail labels in settings", () => {
   });
 });
 
-describe("Gmail messages in English", () => {
+describe("Mail messages in English", () => {
   it("translates Rust errors, also with a variable part", () => {
     setLang("en");
     expect(tError("U Gmailu nema oznake „Režije”.")).toBe("Gmail has no label \"Režije\".");
     expect(tError("Google je odbio prijavu (access_denied).")).toBe("Google refused the sign-in (access_denied).");
+    expect(tError("Outlook.com nije dostupan: timeout")).toBe("Outlook.com is not reachable: timeout");
     expect(tError("Prijava u Gmail je istekla ili je opozvana. Ponovno poveži Gmail."))
       .toBe("The Gmail sign-in has expired or was revoked. Connect Gmail again.");
   });

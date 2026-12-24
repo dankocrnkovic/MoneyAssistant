@@ -70,6 +70,13 @@ export async function listAttachments(db: Db, accountId?: string): Promise<Map<s
   return out;
 }
 
+/** Those of `paths` that nothing in the database refers to. */
+export async function unusedFiles(db: Db, paths: readonly string[]): Promise<string[]> {
+  const rows = await db.select<{ path: string }>("SELECT file_path AS path FROM attachment UNION SELECT file_path FROM inbox_bill");
+  const used = new Set(rows.map((r) => r.path));
+  return paths.filter((p) => !used.has(p));
+}
+
 /** Every file the database refers to, once. A PDF with several slips is one file (sha256, sha256#2…). */
 export async function listFileRefs(db: Db): Promise<FileRef[]> {
   const rows = await db.select<{ path: string; sha256: string }>(

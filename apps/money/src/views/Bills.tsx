@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { todayIso } from "@money/core";
 import {
-  getSetting, ignoreBill, listInboxBills, listLinkedBills, listUpcoming, markBillsSeen, reconcileBills, restoreBill, unlinkBill,
+  ignoreBill, listInboxBills, listLinkedBills, listUpcoming, markBillsSeen, reconcileBills, restoreBill, unlinkBill,
   type AccountSummary, type Db, type InboxBill,
 } from "@money/db";
 import { t, tc, tError, textLocale } from "../i18n/index.ts";
 import { Amount, formatDate } from "../format.tsx";
 import { inTauri } from "../db.ts";
 import { RowActions } from "../components/RowMenu.tsx";
-import { gmailStatus, isBillImage, loadGmailSettings, pickBillFiles } from "../gmail.ts";
+import { isBillImage, pickBillFiles } from "../bills/files.ts";
 import { viewFile } from "../components/FileViewer.tsx";
-import { importBillBlobs, importBillPaths, LAST_SCAN_KEY, scanGmailBills, type ImportSummary } from "../bills/scan.ts";
+import { importBillBlobs, importBillPaths, lastMailScan, MAIL_SOURCES, scanAllMail, type ImportSummary } from "../bills/scan.ts";
 import { EnterBillDialog, LinkBillDialog } from "../components/BillDialogs.tsx";
 import "./Bills.css";
 
@@ -20,14 +20,14 @@ interface Props {
   version: number;
   accounts: AccountSummary[];
   onChanged: () => void;
-  /** Opens Settings (Gmail is set up there). */
+  /** Opens Settings (mail is set up there). */
   onOpenSettings?: () => void;
 }
 
 type Filter = "open" | "paid" | "ignored" | "all";
 
 /**
- * "Pristigli računi": bills read from Gmail. Link a bill to its
+ * "Pristigli računi": bills read from mail. Link a bill to its
  * recurring item once (later bills of that issuer then link themselves), enter it with the
  * payment barcode, or ignore it. Bills already paid in the register are marked paid.
  */
@@ -37,7 +37,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
   const [ready, setReady] = useState<Map<string, boolean>>(new Map());
   const [items, setItems] = useState<Map<string, string>>(new Map());
   const [last, setLast] = useState<string | null>(null);
-  const [gmailReady, setGmailReady] = useState(false);
+  const [mailReady, setMailReady] = useState(false);
   const [filter, setFilter] = useState<Filter>("open");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
       await reconcileBills(db);
       const [all, linked, upcoming, lastScan] = await Promise.all([
         listInboxBills(db, ["new", "linked", "entered", "ignored"]), listLinkedBills(db), listUpcoming(db),
-        getSetting(db, LAST_SCAN_KEY),
+        lastMailScan(db),
       ]);
       if (!live) return;
       setBills(all);
@@ -70,7 +70,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
 
   useEffect(() => {
     if (!inTauri) return;
-    void gmailStatus().then((s) => setGmailReady(s.connected && loadGmailSettings().labels.length > 0), () => setGmailReady(false));
+    void Promise.all(MAIL_SOURCES.map((s) => s.ready().catch(() => false))).then((ready) => setMailReady(ready.includes(true)));
   }, []);
 
   const refresh = () => {
@@ -165,12 +165,20 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
     setError(null);
     setNotice(null);
     try {
-      const s = await scanGmailBills(db, dbPath, loadGmailSettings().labels);
-      const parts = [s.bills.length ? t("Novih računa: {n}.", { n: s.bills.length }) : t("Nema novih računa.")];
-      if (s.paid) parts.push(t("Već plaćeno: {n}.", { n: s.paid }));
-      if (s.missingLabels.length) parts.push(t("U Gmailu nema oznaka: {labels}", { labels: s.missingLabels.join(", ") }));
-      if (s.failed.length) parts.push(t("Nije pročitano: {n}.", { n: s.failed.length }));
-      setNotice(parts.join(" "));
+      const runs = await scanAllMail(db, dbPath);
+      const done = runs.flatMap((r) => (r.summary ? [r.summary] : []));
+      const [found, paid, failed] = [
+        done.flatMap((s) => s.bills).length, done.reduce((n, s) => n + s.paid, 0), done.flatMap((s) => s.failed).length,
+      ];
+      if (done.length) {
+        const parts = [found ? t("Novih računa: {n}.", { n: found }) : t("Nema novih računa.")];
+        if (paid) parts.push(t("Već plaćeno: {n}.", { n: paid }));
+        for (const r of runs) if (r.summary?.missingFolders.length) parts.push(r.source.missing(r.summary.missingFolders.join(", ")));
+        if (failed) parts.push(t("Nije pročitano: {n}.", { n: failed }));
+        setNotice(parts.join(" "));
+      }
+      const errors = runs.filter((r) => r.error !== undefined).map((r) => tError(r.error));
+      if (errors.length) setError(errors.join(" "));
       refresh();
     } catch (e) {
       setError(tError(e));
@@ -232,7 +240,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
         <div>
           <h1>{t("Pristigli računi")}</h1>
           <div className="sub">
-            {t("Računi iz Gmaila, dodani PDF-ovi i fotografije")}
+            {t("Računi iz pošte, dodani PDF-ovi i fotografije")}
             {last && <> · {t("Zadnja provjera: {time}", { time: timeFmt.format(new Date(last)) })}</>}
           </div>
         </div>
@@ -241,12 +249,12 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
             title={t("Odaberi PDF račune ili fotografije papirnatih računa (JPG, PNG), ili ih povuci i ispusti na ovaj ekran.")}>
             {t("Dodaj račun…")}
           </button>
-          {gmailReady ? (
+          {mailReady ? (
             <button className="btn primary" disabled={busy} onClick={() => void scan()}>
               {busy ? t("Čitam račune…") : t("Provjeri sada")}
             </button>
           ) : (
-            onOpenSettings && <button className="btn" onClick={onOpenSettings}>{t("Postavi Gmail…")}</button>
+            onOpenSettings && <button className="btn" onClick={onOpenSettings}>{t("Poveži poštu…")}</button>
           )}
         </div>
       </header>
@@ -264,7 +272,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
         {bills && shown.length === 0 && (
           <p className="muted bills-empty">
             {filter === "open"
-              ? t("Nema računa koji čekaju. Novi računi iz Gmaila pojavit će se ovdje; PDF račune i fotografije računa možeš i povući na ovaj ekran.")
+              ? t("Nema računa koji čekaju. Novi računi iz pošte pojavit će se ovdje; PDF račune i fotografije računa možeš i povući na ovaj ekran.")
               : t("Nema računa.")}
           </p>
         )}

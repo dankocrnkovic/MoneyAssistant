@@ -1,6 +1,6 @@
 # Money Assistant
 
-A personal finance app for everyday use: a fast keyboard register, recurring bills, a budget and a cash flow forecast. It reads bills from Gmail and paper bills from photos, shows the payment barcode ready to scan, adds an expense from a photo of a receipt and tracks an investment portfolio. You can start with an empty database or import your history from a Microsoft Money file.
+A personal finance app for everyday use: a fast keyboard register, recurring bills, a budget and a cash flow forecast. It reads bills from Gmail and Outlook.com and paper bills from photos, shows the payment barcode ready to scan, adds an expense from a photo of a receipt and tracks an investment portfolio. You can start with an empty database or import your history from a Microsoft Money file.
 
 Your data is a local SQLite file on your own device. If you want, one password encrypts it, and your computers and phone stay in sync through your own cloud folder. There is no server and no account with us, and nothing is sent to an AI service unless you turn that on with your own key.
 
@@ -19,7 +19,7 @@ Step by step, with pictures:
 | | |
 |---|---|
 | **Install** | [Windows](docs/install-windows.md) · [macOS](docs/install-macos.md) · [Android](docs/install-android.md) |
-| **Use** | [Bills from Gmail](docs/bills-from-gmail.md) · [Sync through OneDrive or Google Drive](docs/sync.md) |
+| **Use** | [Bills from Gmail](docs/bills-from-gmail.md) · [Bills from Outlook.com](docs/bills-from-outlook.md) · [Sync through OneDrive or Google Drive](docs/sync.md) |
 
 The app is not signed with a paid certificate and is not in an app store, so each system warns you before the first start. The install guides show what to do.
 
@@ -64,11 +64,11 @@ On a phone, *Take a photo* opens the camera. You check the form and save. A smal
 
 Recurring bills and deposits, with overdue items on top and the totals for this month and the next. You can enter, skip or edit them, or change a single occurrence only (date, amount, split). Items set to automatic entry are entered when the database opens.
 
-### Bills: Gmail, PDFs and photos, with the payment barcode
+### Bills: mail, PDFs and photos, with the payment barcode
 
 ![Paying a bill: the HUB3 barcode next to the transaction it becomes](docs/screenshots/bill-barcode.png)
 
-- The app reads PDF bills from the Gmail labels you choose (read-only access). Paper bills work too: add a PDF or a phone photo (JPG, PNG, WebP).
+- The app reads PDF bills from the Gmail labels and Outlook.com folders you choose (read-only access). You can connect both. Paper bills work too: add a PDF or a phone photo (JPG, PNG, WebP).
 - It decodes the Croatian HUB3 (PDF417) payment barcode, also from tilted photos, and reads the due date from the bill text on your device.
 - Each bill is matched to its recurring item by IBAN, sender and reference pattern, and to the occurrence nearest its due date. Bills already paid in the register are marked paid.
 - When you pay, the barcode is on screen next to the transaction it becomes, ready to scan with a mobile banking app, with every field one click from the clipboard.
@@ -76,7 +76,7 @@ Recurring bills and deposits, with overdue items on top and the totals for this 
 
 The number next to *Bills* counts bills that are not linked yet, and linked ones you have not seen. A bill counts as seen once it has been listed on that screen, on any of your devices.
 
-Gmail is connected on a computer. Its bills reach your phone through sync. How to set it up and use it: [Bills from Gmail](docs/bills-from-gmail.md).
+Mail is connected on a computer. Its bills reach your phone through sync. How to set it up and use it: [Bills from Gmail](docs/bills-from-gmail.md), [Bills from Outlook.com](docs/bills-from-outlook.md).
 
 ### Sync between your devices
 
@@ -143,13 +143,14 @@ For demos and screenshots: *Settings → Privacy* blurs account balances, income
 - **More than one database?** Keep each in its own folder: databases in the same folder share `bills/`.
 - **Settings.** Pick the database, keep a list of recent ones, choose the interface language, and install updates from GitHub Releases.
 
-The Android app has the same screens in a phone layout. Money import, connecting Gmail and backups to a folder are only on computers.
+The Android app has the same screens in a phone layout. Money import, connecting Gmail or Outlook.com and backups to a folder are only on computers.
 
 ## Privacy
 
 - Your data is stored on your own device, in a SQLite file and a `bills/` folder next to it. It is not uploaded unless you turn on a feature that does so.
 - **Sync** (optional) copies the database and the saved bills to your OneDrive or Google Drive, or to another folder you choose. Without a password, anyone with access to that folder can read them.
 - **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in the system's secure store. Bill PDFs are saved in a `bills/` folder next to your database and, if sync is on, in your sync folder.
+- **Outlook.com** (optional) uses the read-only permission `Mail.Read` and looks only at mails with attachments in the folders you choose. The sign-in stays on the computer, encrypted with a key in the system's secure store. Bill PDFs are kept in the same way as those from Gmail. PDFs in mail that are not bills are deleted as soon as they are read.
 - **Photos of bills and receipts** are read on your device, with the barcode reader in the app and the system's OCR. On Android the OCR is Google's ML Kit, which reads the photo on the phone but sends Google technical data about its use. Bill photos you add, and smaller copies of receipt photos, are saved in the same `bills/` folder.
 - **Password** (optional): encrypts all of this, and the keys stay in the system's secure store. A lost password cannot be recovered.
 - **AI receipt reading** (optional, off by default) sends receipt photos with the names of your categories and payees to OpenAI, with your own API key, which is kept in the system's secure store. It syncs to your other devices only if a password protects the sync folder.
@@ -316,6 +317,20 @@ Reading bills from Gmail needs a Google Cloud project that represents the app. S
 Labels, filters and connecting the app are the same for everyone: see [Bills from Gmail](docs/bills-from-gmail.md).
 
 You can revoke access in the app (*Disconnect Gmail*) or in your [Google account](https://myaccount.google.com/connections).
+
+## Outlook.com setup
+
+Reading bills from Outlook.com needs an app registration in Microsoft Entra. The one used by this app is in `src-tauri/src/microsoft.rs`; its id is not secret. If you publish your own version of the app, make your own. It is free.
+
+It must not be the one for OneDrive (see *Build for Android*). Microsoft's sign-in is good for everything the user has allowed that registration, so with a common one the sync could read mail too.
+
+1. **Registration.** In the [Entra admin center](https://entra.microsoft.com) open *App registrations → New registration*. Set a name that users will see, for example "Money Assistant mail", and choose **Personal accounts only**.
+2. **Redirect address.** Under *Authentication* add the platform **Mobile and desktop applications** with the address `http://localhost`, without a port.
+3. **Permissions.** Under *API permissions* add the delegated Microsoft Graph permissions `Mail.Read`, `offline_access`, `openid` and `profile`. Admin consent is not needed.
+4. **Pages.** Under *Branding & properties* add the addresses of the home page, the terms and the privacy policy, as for Gmail.
+5. **Id.** Put the *Application (client) ID* in `OUTLOOK` in `src-tauri/src/microsoft.rs`. No secret is needed.
+
+How to use it: [Bills from Outlook.com](docs/bills-from-outlook.md).
 
 ## Google Drive setup
 

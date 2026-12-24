@@ -1,5 +1,5 @@
-//! The signed-in cloud account on a computer, for the sync folder: Microsoft (microsoft.rs) and
-//! Google (google.rs). On Android the system's own libraries do this (MsalPlugin.kt, DrivePlugin.kt).
+//! The signed-in account on a computer, for the sync folder and for Outlook.com mail: Microsoft
+//! (microsoft.rs) and Google (google.rs). On Android the system's own libraries do this (MsalPlugin.kt, DrivePlugin.kt).
 //!
 //! The sign-in is in the system browser (oauth.rs). The refresh token stays on this computer, in a
 //! file in the app's config folder sealed with a key from the operating system's secret store: a

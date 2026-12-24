@@ -18,14 +18,19 @@ mod gdrive;
 // the .mny import (Java + mdbtools) and opening pages in the system browser.
 #[cfg(desktop)]
 mod gmail;
+// Microsoft Graph, for OneDrive and Outlook.com.
+mod graph;
 // Sign-in to Google for Google Drive (Google Play services on Android).
 #[cfg(desktop)]
 mod google;
 #[cfg(desktop)]
 mod links;
+// Bills from mail: what Gmail and Outlook.com have in common.
+#[cfg(desktop)]
+mod mail;
 #[cfg(desktop)]
 mod mny;
-// Sign-in to Microsoft for OneDrive (MSAL on Android).
+// Sign-in to Microsoft for OneDrive (MSAL on Android) and Outlook.com.
 #[cfg(desktop)]
 mod microsoft;
 // Sign-in in the system browser, for all of these.
@@ -34,6 +39,9 @@ mod oauth;
 mod ocr;
 // The sync folder in OneDrive through Microsoft Graph.
 mod onedrive;
+// Bills from Outlook.com mail through Microsoft Graph (desktop only).
+#[cfg(desktop)]
+mod outlook;
 mod prefs;
 mod quotes;
 mod secrets;
@@ -74,6 +82,20 @@ pub fn run() {
             gmail::gmail_disconnect,
             #[cfg(desktop)]
             gmail::gmail_scan,
+            #[cfg(desktop)]
+            outlook::outlook_account,
+            #[cfg(desktop)]
+            outlook::outlook_connect,
+            #[cfg(desktop)]
+            outlook::outlook_cancel_connect,
+            #[cfg(desktop)]
+            outlook::outlook_disconnect,
+            #[cfg(desktop)]
+            outlook::outlook_folders,
+            #[cfg(desktop)]
+            outlook::outlook_scan,
+            #[cfg(desktop)]
+            mail::mail_discard,
             bills::bill_pdf,
             #[cfg(desktop)]
             bills::bill_open,
