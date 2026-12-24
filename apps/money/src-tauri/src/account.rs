@@ -6,7 +6,9 @@
 //! Microsoft token can be longer than Windows Credential Manager takes (2560 bytes). It never
 //! reaches the web view, the database or the sync folder. The access token is in memory only.
 
-use crate::oauth::{Loopback, Request, Texts};
+#[cfg(desktop)]
+use crate::oauth::Loopback;
+use crate::oauth::{Request, Texts};
 use crate::{crypt, secrets};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -29,6 +31,9 @@ pub struct Account {
     pub scope: &'static str,
     /// The host of the address on this computer that the browser returns to.
     pub redirect_host: &'static str,
+    /// iPhone and iPad: the address of this app that the sign-in page returns to.
+    #[cfg(target_os = "ios")]
+    pub app_redirect: &'static str,
     /// Further parameters of the sign-in page.
     pub query: &'static [(&'static str, &'static str)],
     /// What the page asks for, the first time and when the account is known.
@@ -189,15 +194,20 @@ impl Account {
 
     /// Opens the provider's page in the browser and returns its answer with the tokens, for
     /// `finish`. `expected`: the account the page offers first.
-    pub async fn authorize(&'static self, expected: Option<&str>) -> Result<Value, String> {
-        let number = self.state.sign_in.fetch_add(1, Ordering::SeqCst) + 1;
+    pub async fn authorize(&'static self, app: &AppHandle, expected: Option<&str>) -> Result<Value, String> {
         let request = Request::new()?;
-        let back = Loopback::new()?;
-        let redirect = format!("http://{}:{}", self.redirect_host, back.port());
+        let (code, redirect) = self.ask(app, &request, expected).await?;
+        self.post(&[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", &redirect), ("code_verifier", &request.verifier)])
+            .await
+            .map_err(|(_, message)| message)
+    }
+
+    /// The address of the provider's page, which returns to `redirect`.
+    fn page(&self, request: &Request, redirect: &str, expected: Option<&str>) -> Result<String, String> {
         let mut query = vec![
             ("client_id", self.client_id),
             ("response_type", "code"),
-            ("redirect_uri", redirect.as_str()),
+            ("redirect_uri", redirect),
             ("scope", self.scope),
             ("state", request.state.as_str()),
             ("code_challenge", request.challenge.as_str()),
@@ -212,8 +222,16 @@ impl Account {
             // The browser may be signed in to more than one account.
             None => query.push(("prompt", self.prompt)),
         }
-        let url = reqwest::Url::parse_with_params(self.auth_url, &query).map_err(|e| e.to_string())?;
-        open::that_detached(url.as_str()).map_err(|e| format!("Preglednik se ne može otvoriti: {e}"))?;
+        reqwest::Url::parse_with_params(self.auth_url, &query).map(String::from).map_err(|e| e.to_string())
+    }
+
+    /// The authorization code from the browser, and the address on this computer it came to.
+    #[cfg(desktop)]
+    async fn ask(&'static self, _app: &AppHandle, request: &Request, expected: Option<&str>) -> Result<(String, String), String> {
+        let number = self.state.sign_in.fetch_add(1, Ordering::SeqCst) + 1;
+        let back = Loopback::new()?;
+        let redirect = format!("http://{}:{}", self.redirect_host, back.port());
+        open::that_detached(self.page(request, &redirect, expected)?).map_err(|e| format!("Preglednik se ne može otvoriti: {e}"))?;
 
         let state = request.state.clone();
         let code = tauri::async_runtime::spawn_blocking(move || {
@@ -221,9 +239,17 @@ impl Account {
         })
         .await
         .map_err(|e| e.to_string())??;
-        self.post(&[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", &redirect), ("code_verifier", &request.verifier)])
-            .await
-            .map_err(|(_, message)| message)
+        Ok((code, redirect))
+    }
+
+    /// The same from Apple's sheet over the app, where the user can also cancel it.
+    #[cfg(target_os = "ios")]
+    async fn ask(&'static self, app: &AppHandle, request: &Request, expected: Option<&str>) -> Result<(String, String), String> {
+        let scheme = self.app_redirect.split(':').next().unwrap_or_default();
+        let address = crate::web_sign_in::run(app, self.page(request, self.app_redirect, expected)?, scheme).await?;
+        let address = reqwest::Url::parse(&address).map_err(|e| e.to_string())?;
+        let code = crate::oauth::code_of(&crate::oauth::params_of(&address), &request.state, &self.texts)?;
+        Ok((code, self.app_redirect.to_string()))
     }
 
     /// Keeps the sign-in after `authorize`, with the account it turned out to be. Another one than

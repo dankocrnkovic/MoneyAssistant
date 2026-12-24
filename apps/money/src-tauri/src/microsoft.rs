@@ -17,6 +17,11 @@ use tauri::AppHandle;
 const AUTH_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
 const TOKEN_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
 
+/// Registered in Microsoft Entra under "iOS / macOS" with the app's bundle id. It stays the same
+/// when a tool signs the app under another id: only the sheet (web_sign_in.rs) looks at it.
+#[cfg(target_os = "ios")]
+const APP_REDIRECT: &str = "msauth.hr.money.assistant://auth";
+
 const fn microsoft(id: &'static str, client_id: &'static str, scope: &'static str, words: [&'static str; 4]) -> Account {
     let [done, not_signed_in, expired, offline] = words;
     Account {
@@ -28,6 +33,8 @@ const fn microsoft(id: &'static str, client_id: &'static str, scope: &'static st
         scope,
         // Microsoft registers "http://localhost" and accepts any port with it.
         redirect_host: "localhost",
+        #[cfg(target_os = "ios")]
+        app_redirect: APP_REDIRECT,
         query: &[("response_mode", "query")],
         prompt: "select_account",
         prompt_again: None,
@@ -50,6 +57,7 @@ static ONEDRIVE: Account = microsoft("onedrive", "2676b8df-1ad4-4a0d-9c64-ab9e84
     "OneDrive nije dostupan",
 ]);
 
+#[cfg(desktop)]
 pub static OUTLOOK: Account = microsoft("outlook", "ee689a63-b63a-4396-857a-09d768254d50", "Mail.Read offline_access openid profile", [
     "Outlook.com je povezan s aplikacijom Money Assistant. Možeš zatvoriti ovu karticu.",
     "Outlook.com nije povezan.",
@@ -79,7 +87,7 @@ pub async fn sign_in(app: &AppHandle, expected: Option<String>) -> Result<String
 }
 
 pub async fn sign_in_to(service: &'static Account, app: &AppHandle, expected: Option<String>) -> Result<String, String> {
-    let json = service.authorize(expected.as_deref()).await?;
+    let json = service.authorize(app, expected.as_deref()).await?;
     let account = json["id_token"].as_str().and_then(account_of).ok_or("Prijava nije uspjela.")?;
     service.finish(app, &json, account, expected).await
 }

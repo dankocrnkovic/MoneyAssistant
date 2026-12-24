@@ -3,7 +3,7 @@ import {
   adoptSnapshot, exportChanges, folderProtection, folderState, getSyncMeta, getSyncStatus, listSnapshots, migrate, runSync, SyncError, type Db, type ImportResult, type SyncErrorCode,
 } from "@money/db";
 import { syncAiKeys } from "./ai.ts";
-import { mobileDbPath, inTauri, onAndroid, onIos, onMobile, onDbWrite, openDb, pickNewDbFile, protectionOf } from "./db.ts";
+import { mobileDbPath, inTauri, onAndroid, onMobile, onDbWrite, openDb, pickNewDbFile, protectionOf } from "./db.ts";
 import { convertAfterImport, syncFiles, type FilesRun, type FileStore } from "./files.ts";
 import { savePrefs } from "./prefs.ts";
 import { unlockFolder } from "./protection.ts";
@@ -30,8 +30,6 @@ export const cloudOf = (dir: string | null): Cloud | null =>
 
 /** The clouds this build can sign in to (Google Drive needs the app's own client). */
 export async function availableClouds(): Promise<Cloud[]> {
-  // Signing in on iPhone and iPad does not exist yet (src-tauri/src/no_account.rs).
-  if (onIos) return [];
   return (await invoke<boolean>("gdrive_available").catch(() => false)) ? ["onedrive", "gdrive"] : ["onedrive"];
 }
 

@@ -87,6 +87,13 @@ objc2-vision = { version = "0.3", default-features = false, features = [
   "VNTypes",
 ] }
 
+# Sign-in on iPhone and iPad (src/web_sign_in.rs).
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+objc2-authentication-services = { version = "0.3", default-features = false, features = ["std", "block2", "ASWebAuthenticationSession"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSSet", "NSURL"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIDevice", "UIResponder", "UIScene", "UIView", "UIWindow", "UIWindowScene"] }
+
 # Key derivation and page encryption are very slow without optimization, also while developing.
 [profile.dev.package]
 libsqlite3-sys = { opt-level = 3 }

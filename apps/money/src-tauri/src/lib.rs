@@ -1,5 +1,6 @@
 // The account of the sync folder's cloud on a computer: sign-in in the browser, tokens.
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 mod account;
 // Receipt photos read by an AI provider with the user's own key.
 mod ai;
@@ -33,12 +34,13 @@ mod mail;
 #[cfg(desktop)]
 mod mny;
 // Sign-in to Microsoft for OneDrive (MSAL on Android) and Outlook.com.
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
 mod microsoft;
 // Sign-in in the system browser, for all of these.
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 mod oauth;
-// iPhone and iPad: no cloud sign-in yet.
+// iPhone and iPad: no sign-in to Google Drive yet.
 #[cfg(target_os = "ios")]
 mod no_account;
 mod ocr;
@@ -52,6 +54,9 @@ mod quotes;
 mod secrets;
 mod sync;
 mod vault;
+// Sign-in on iPhone and iPad: Apple's sheet over the app.
+#[cfg(target_os = "ios")]
+mod web_sign_in;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

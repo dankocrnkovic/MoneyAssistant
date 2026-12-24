@@ -163,12 +163,18 @@ pub fn sync_device_name() -> String {
             return if maker.is_empty() || model.to_lowercase().starts_with(&maker.to_lowercase()) { model } else { format!("{maker} {model}") };
         }
     }
-    if cfg!(target_os = "ios") {
-        return "iPhone / iPad".into();
+    // "iPad" or "iPhone": iOS tells an app no more. A command without `async` runs on the main thread.
+    #[cfg(target_os = "ios")]
+    {
+        objc2::MainThreadMarker::new()
+            .map_or_else(|| "iPad / iPhone".into(), |mtm| objc2_ui_kit::UIDevice::currentDevice(mtm).model().to_string())
     }
-    std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "Desktop".into())
+    #[cfg(not(target_os = "ios"))]
+    {
+        std::env::var("COMPUTERNAME")
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .unwrap_or_else(|_| "Desktop".into())
+    }
 }
 
 #[cfg(test)]

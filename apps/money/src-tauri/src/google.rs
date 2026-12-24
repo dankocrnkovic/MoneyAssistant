@@ -58,7 +58,7 @@ pub async fn sign_in(app: &AppHandle, expected: Option<String>) -> Result<String
     if !available() {
         return Err("Ova verzija aplikacije nema prijavu u Google Drive.".into());
     }
-    let json = ACCOUNT.authorize(expected.as_deref()).await?;
+    let json = ACCOUNT.authorize(app, expected.as_deref()).await?;
     if !json["scope"].as_str().unwrap_or_default().split(' ').any(|s| s == SCOPE) {
         return Err(crate::gdrive::NO_ACCESS.into());
     }

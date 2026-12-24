@@ -1,9 +1,9 @@
-//! In place of a cloud account on iPhone and iPad, where signing in does not exist yet: the app
-//! offers no cloud there (src/sync.ts), and these answers are for anything that still asks.
+//! In place of the Google account on iPhone and iPad, where signing in to Google Drive does not
+//! exist yet: the app does not offer it, and these answers are for anything that still asks.
 
 use tauri::AppHandle;
 
-const MISSING: &str = "Prijava u oblak na ovom uređaju još nije moguća.";
+const MISSING: &str = "Prijava u Google Drive na ovom uređaju još nije moguća.";
 
 pub fn available() -> bool {
     false
