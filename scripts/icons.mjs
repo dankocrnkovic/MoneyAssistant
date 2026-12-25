@@ -2,7 +2,7 @@
  * Draws the app icon and generates its files for Windows, macOS, Android, iPhone and iPad:
  *   node scripts/icons.mjs
  * The drawing is here; everything in src-tauri/icons and the Android mipmaps is generated. The
- * Xcode project is made anew for each build, and .github/workflows/ios.yml puts icons/ios in it.
+ * Xcode project is made anew for each build, and ios.yml and release.yml in .github/workflows put icons/ios in it.
  */
 import { execSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";

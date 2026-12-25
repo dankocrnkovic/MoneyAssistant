@@ -1,8 +1,8 @@
 # Install on Android
 
-For phones with Android 7 or later and a 64-bit ARM processor, which almost every phone from recent years has. There is no app for the iPhone.
+For phones with Android 7 or later and a 64-bit ARM processor, which almost every phone from recent years has. For an iPhone see [Install on iPhone and iPad](install-ios.md).
 
-Other guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Bills from Gmail](bills-from-gmail.md) · [Bills from Outlook.com](bills-from-outlook.md) · [Sync between devices](sync.md)
+Other guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [iPhone and iPad](install-ios.md) · [Bills from Gmail](bills-from-gmail.md) · [Bills from Outlook.com](bills-from-outlook.md) · [Sync between devices](sync.md)
 
 ## Before you start: the app is not in Google Play
 

@@ -2,7 +2,7 @@
 
 If you receive bills by e-mail as PDFs, Money Assistant can find them, read the amount and the due date, and show the payment barcode ready to scan. You don't have to type anything in.
 
-Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md). See also: [Bills from Outlook.com](bills-from-outlook.md) · [Sync between devices](sync.md)
+Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md) · [iPhone and iPad](install-ios.md). See also: [Bills from Outlook.com](bills-from-outlook.md) · [Sync between devices](sync.md)
 
 ![The Bills screen](screenshots/guides/bills.png)
 
