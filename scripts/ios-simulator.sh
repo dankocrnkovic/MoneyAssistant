@@ -59,6 +59,19 @@ xcrun simctl terminate "$device" $id || true
 if ! [ -f "$data/selftest-$part.json" ]; then
   echo "::error::$part: the app did not finish"
   ls -la "$data"
+  # What it said last (on iOS its output goes to the system log), and the report if it crashed.
+  xcrun simctl spawn "$device" log show --last 5m --style compact --predicate 'process == "Money Assistant" OR process == "money"' 2> /dev/null \
+    | grep -iE 'panick|must |fatal|exception|assert|could not' | tail -n 20 > "$out/crash-$part.md" || true
+  report=$(ls -t ~/Library/Logs/DiagnosticReports/*oney*.ips 2> /dev/null | head -n 1 || true)
+  if [ -n "$report" ]; then
+    node -e '
+      const [, ...body] = require("node:fs").readFileSync(process.argv[1], "utf8").split("\n");
+      const r = JSON.parse(body.join("\n"));
+      const t = r.threads[r.faultingThread ?? 0];
+      console.log(JSON.stringify({ exception: r.exception, termination: r.termination, asi: r.asi }));
+      for (const f of t.frames.slice(0, 40)) console.log(`${r.usedImages[f.imageIndex]?.name} ${f.symbol ?? f.imageOffset}`);
+    ' "$report" >> "$out/crash-$part.md" || true
+  fi
   exit 1
 fi
 cp "$data/selftest-$part.json" "$out/"

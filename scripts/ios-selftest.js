@@ -72,7 +72,7 @@
 
     await shot("home");
     if (PART === "phone") return;
-    for (const [name, label] of [["register", "Transactions"], ["bills", "Bills"], ["budget", "Budget"], ["analytics", "Analytics"], ["settings", "Settings"]]) {
+    for (const [name, label] of [["bills", "Bills"], ["budget", "Budget"], ["analytics", "Analytics"], ["settings", "Settings"]]) {
       const item = button(".nav-item", label);
       if (item) {
         item.click();

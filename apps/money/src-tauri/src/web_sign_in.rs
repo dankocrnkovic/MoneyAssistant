@@ -26,9 +26,8 @@ define_class!(
 
     unsafe impl NSObjectProtocol for Anchor {}
 
-    unsafe impl ASWebAuthenticationPresentationContextProviding for Anchor {}
-
-    impl Anchor {
+    // The crate lists this method only for macOS; iOS requires it just the same.
+    unsafe impl ASWebAuthenticationPresentationContextProviding for Anchor {
         #[unsafe(method_id(presentationAnchorForWebAuthenticationSession:))]
         fn anchor(&self, _session: &ASWebAuthenticationSession) -> Retained<UIWindow> {
             // Without a window the sheet reports an error of its own.
