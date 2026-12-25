@@ -109,6 +109,15 @@ export const inTauri = isTauri();
  */
 export const onAndroid = inTauri && /Android/i.test(navigator.userAgent);
 
+/**
+ * The iPhone and iPad app. Rust says so before the page loads (src-tauri/src/ios.rs): an iPad's
+ * web view calls itself a Mac.
+ */
+export const onIos = inTauri && (globalThis as { __MONEY_OS__?: string }).__MONEY_OS__ === "ios";
+
+/** A phone or tablet: the database is in the app's own folder, without the desktop-only features. */
+export const onMobile = onAndroid || onIos;
+
 export async function openDb(path: string): Promise<Db> {
   if (inTauri) return openTauriDb(path);
   if (import.meta.env.DEV) return openDevHttpDb();
@@ -147,16 +156,16 @@ export async function pickNewDbFile(): Promise<string | null> {
 }
 
 /**
- * The database on Android: money.db in the app's own data folder. A file picker gives content://
- * addresses there, which SQLite cannot open; importing a copy of the desktop database comes later.
+ * The database on a phone or tablet: money.db in the app's own data folder. A file picker gives
+ * content:// addresses on Android, which SQLite cannot open; importing a copy of the desktop database comes later.
  */
-export async function androidDbPath(name = "money.db"): Promise<string> {
+export async function mobileDbPath(name = "money.db"): Promise<string> {
   const { appDataDir, join } = await import("@tauri-apps/api/path");
   return join(await appDataDir(), name);
 }
 
-/** A database in lists: on Android only its file name, since the folder is always the app's own. */
-export const dbLabel = (path: string) => (onAndroid ? path.split(/[\\/]/).pop()! : path);
+/** A database in lists: on a phone or tablet only its file name, since the folder is always the app's own. */
+export const dbLabel = (path: string) => (onMobile ? path.split(/[\\/]/).pop()! : path);
 
 /** Asks for a folder (e.g. for backups). */
 export async function pickFolder(): Promise<string | null> {

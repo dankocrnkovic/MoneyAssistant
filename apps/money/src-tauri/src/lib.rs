@@ -1,5 +1,6 @@
 // The account of the sync folder's cloud on a computer: sign-in in the browser, tokens.
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 mod account;
 // Receipt photos read by an AI provider with the user's own key.
 mod ai;
@@ -14,6 +15,8 @@ mod crypt;
 mod files;
 // The sync folder in Google Drive.
 mod gdrive;
+#[cfg(target_os = "ios")]
+mod ios;
 // Desktop only: Gmail sign-in (loopback redirect, OS credential store),
 // the .mny import (Java + mdbtools) and opening pages in the system browser.
 #[cfg(desktop)]
@@ -21,7 +24,7 @@ mod gmail;
 // Microsoft Graph, for OneDrive and Outlook.com.
 mod graph;
 // Sign-in to Google for Google Drive (Google Play services on Android).
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
 mod google;
 #[cfg(desktop)]
 mod links;
@@ -31,10 +34,11 @@ mod mail;
 #[cfg(desktop)]
 mod mny;
 // Sign-in to Microsoft for OneDrive (MSAL on Android) and Outlook.com.
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
 mod microsoft;
 // Sign-in in the system browser, for all of these.
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 mod oauth;
 mod ocr;
 // The sync folder in OneDrive through Microsoft Graph.
@@ -47,6 +51,9 @@ mod quotes;
 mod secrets;
 mod sync;
 mod vault;
+// Sign-in on iPhone and iPad: Apple's sheet over the app.
+#[cfg(target_os = "ios")]
+mod web_sign_in;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -60,6 +67,8 @@ pub fn run() {
         .plugin(tauri_plugin_process::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(gdrive::init()).plugin(ocr::mlkit::init()).plugin(secrets::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(ios::init());
     builder
         .invoke_handler(tauri::generate_handler![
             vault::db_open, vault::db_unlock, vault::db_check_password, vault::db_protect, vault::db_unprotect,

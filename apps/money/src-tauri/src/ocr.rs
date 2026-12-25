@@ -1,7 +1,7 @@
 //! Text of a bill photo, read on this computer: a photo has no text
 //! layer like a PDF, so the due date and the fallback without a barcode need OCR. Windows has
 //! its own (Windows.Media.Ocr), offline, with Croatian when that language is installed; macOS
-//! has Vision; Android has ML Kit (OcrPlugin.kt, the module `mlkit` below).
+//! and iOS have Vision; Android has ML Kit (OcrPlugin.kt, the module `mlkit` below).
 //! Other systems get no text for now (the barcode is still read in the web view).
 
 use crate::bills::bill_file;
@@ -50,7 +50,7 @@ pub async fn bill_ocr(
 #[tauri::command]
 pub async fn receipt_ocr(request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
     // No OCR here: answer that before looking at the body, which Android's IPC does not send raw.
-    if !cfg!(any(windows, target_os = "macos")) {
+    if !cfg!(any(windows, target_os = "macos", target_os = "ios")) {
         return Ok(None);
     }
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
@@ -227,14 +227,14 @@ fn engine() -> Option<windows::Media::Ocr::OcrEngine> {
 /// Dumbir); the receipt parser compares words without diacritics anyway. Which way up the
 /// photo is comes first, from a fast read of each quarter turn (the one with the most letters and digits wins, as on Windows), so
 /// the EXIF orientation does not matter; then one accurate read of that turn.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn recognize(file: &std::path::Path) -> Result<Option<String>, String> {
     let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
     let languages = vision_languages(&vision::supported_languages());
     vision::read(&bytes, &languages).map(Some)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod vision {
     use super::{TextBox, Turn, rows};
     use objc2::AnyThread;
@@ -326,7 +326,7 @@ mod vision {
 
 /// The languages Vision is asked for, best first: Croatian, then Latin languages with the same
 /// letters, then English. Only those this macOS supports (`supported`).
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
 fn vision_languages(supported: &[String]) -> Vec<&'static str> {
     const PREFERRED: [&str; 8] = ["hr-HR", "sl-SI", "cs-CZ", "sk-SK", "pl-PL", "de-DE", "it-IT", "en-US"];
     PREFERRED.into_iter().filter(|p| supported.iter().any(|s| s == p)).collect()
@@ -334,7 +334,7 @@ fn vision_languages(supported: &[String]) -> Vec<&'static str> {
 
 /// A quarter turn the photo is read at, as Vision's orientations (EXIF): `Left` is a photo whose
 /// top is on the right, which reads upright after a quarter turn to the left.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Turn {
     None,
@@ -343,14 +343,14 @@ enum Turn {
     Half,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 impl Turn {
     const ALL: [Turn; 4] = [Turn::None, Turn::Right, Turn::Left, Turn::Half];
 }
 
 /// A piece of text in the photo as read (upright), normalized to 0..1 with the origin at the
 /// bottom left (as Vision): `x` and `y` are its middle.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
 #[derive(Debug, PartialEq)]
 struct TextBox {
     x: f64,
@@ -362,7 +362,7 @@ struct TextBox {
 /// Vision gives each run of words on its own, so an item and its price on the far right of a
 /// receipt come apart. Boxes whose middles are within half a line of each other make one row
 /// (left to right, joined with a space), and the rows go top to bottom, as Windows gives lines.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
 fn rows(mut boxes: Vec<TextBox>) -> Vec<String> {
     boxes.sort_by(|a, b| b.y.total_cmp(&a.y));
     let mut rows: Vec<(f64, f64, Vec<(f64, String)>)> = Vec::new(); // (middle, height, pieces)
@@ -380,7 +380,7 @@ fn rows(mut boxes: Vec<TextBox>) -> Vec<String> {
         .collect()
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
 fn recognize(_file: &std::path::Path) -> Result<Option<String>, String> {
     Ok(None)
 }
@@ -390,7 +390,7 @@ mod tests {
     use super::{TextBox, rows, vision_languages};
 
     /// Run by hand: MONEY_OCR_IMAGE=<photo> cargo test --lib ocr -- --ignored --nocapture
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "ios"))]
     #[test]
     #[ignore]
     fn reads_a_photo() {
@@ -404,7 +404,7 @@ mod tests {
     /// where it is the only way to see what Vision reads. The text is printed to the log and,
     /// with MONEY_OCR_REPORT set (CI: a notice on the run's page), added to that file as
     /// Markdown.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     #[test]
     fn reads_the_sample_receipts() {
         use super::vision::supported_languages;
@@ -424,7 +424,7 @@ mod tests {
         let mut failures = Vec::new();
         for name in ["receipt-upright.png", "receipt-rotated.png"] {
             let started = std::time::Instant::now();
-            let text = super::recognize(&dir.join(name)).unwrap().expect("OCR on macOS");
+            let text = super::recognize(&dir.join(name)).unwrap().expect("OCR by Vision");
             let ms = started.elapsed().as_millis();
             println!("== {name} ({ms} ms)\n{text}\n");
             report.push_str(&format!(

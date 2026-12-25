@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Db } from "@money/db";
 import { getLang, LANGUAGES, setLang, t, tError, textLocale } from "../i18n/index.ts";
-import { dbLabel, inTauri, onAndroid, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
+import { dbLabel, inTauri, onIos, onMobile, pickDbFile, pickFolder, pickNewDbFile } from "../db.ts";
 import { Modal } from "../components/Modal.tsx";
 import { MnyImport } from "../components/MnyImport.tsx";
 import { MailSettings } from "../components/MailSettings.tsx";
@@ -122,7 +122,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           {inTauri ? (
             <>
               {/* Android: one database in the app's folder; no file picker paths. */}
-              {!onAndroid && <div className="settings-row">
+              {!onMobile && <div className="settings-row">
                 <span className="settings-label" />
                 <div className="form-inline">
                   <button className="btn" onClick={() => void chooseDb(false)}>{t("Otvori drugu bazu…")}</button>
@@ -150,7 +150,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
     inTauri && { id: "password", label: t("Zaštita lozinkom"), content: <ProtectionSettings db={db} dbPath={dbPath} /> },
     // Directly with a cloud; a computer can use a folder on disk instead.
     inTauri && { id: "sync", label: t("Sinkronizacija"), content: <SyncSettings db={db} dbPath={dbPath} onSwitchDb={onSwitchDb} onChanged={onSyncChanged} /> },
-    !onAndroid && {
+    !onMobile && {
       id: "backup", label: t("Sigurnosna kopija"), content: (
         <div className="card">
           <h2>{t("Sigurnosna kopija")}</h2>
@@ -204,9 +204,10 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
       ),
     },
     // Desktop only: sign-in to Gmail and Outlook.com.
-    !onAndroid && { id: "mail", label: t("Računi iz pošte"), content: <MailSettings db={db} dbPath={dbPath} /> },
+    !onMobile && { id: "mail", label: t("Računi iz pošte"), content: <MailSettings db={db} dbPath={dbPath} /> },
     aiAvailable && { id: "ai", label: t("AI obrada računa"), content: <AiSettings dbPath={dbPath} onKeyChanged={() => void syncNow(db, dbPath)} /> },
-    {
+    // iPhone and iPad: an app cannot update itself there.
+    !onIos && {
       id: "updates", label: t("Ažuriranja"), content: (
         <UpdateSettings db={db} dbPath={dbPath} checkOnStart={settings.checkUpdates}
           onCheckOnStart={(on) => update({ checkUpdates: on })} />

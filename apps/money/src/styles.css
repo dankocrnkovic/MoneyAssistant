@@ -112,6 +112,13 @@ input { font: inherit; }
 .view-header h1 { margin: 0; font-size: 22px; font-weight: 620; }
 /* Home: greeting and date in the header's vertical middle, the add button centred beside them. */
 .view-header.home-header { align-items: center; }
+/* In a narrow window and on a tablet the add button goes below the greeting instead, and the
+   balance stays right. */
+@media (min-width: 701px) {
+  .view-header.home-header { flex-wrap: nowrap; }
+  .home-title { min-width: 0; row-gap: 8px; }
+  .home-header > .balance-box { flex: none; }
+}
 .home-title { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .btn.home-add { display: inline-flex; align-items: center; gap: 5px; padding: 5px 14px 5px 10px; font-size: 13px; line-height: 18px;
   background: var(--accent-soft); color: var(--accent); border-color: transparent; border-radius: 999px; }
@@ -475,6 +482,13 @@ html.private .sensitive-chart :is(.y-label, .tt-row) { filter: blur(0.42em); use
 .btn.danger-outline { color: var(--neg); border-color: var(--neg); background: transparent; }
 .month-total { min-width: 170px; }
 .month-total .kpi-sub .amt, .kpi .kpi-sub .amt { font-size: inherit; font-weight: 500; }
+.header-right > .btn { flex: none; white-space: nowrap; }
+/* Upcoming on a tablet: the totals are below the title, so they start at the left like it. */
+@media (min-width: 701px) and (max-width: 1050px) {
+  .view-header:has(.month-total) .header-right { width: 100%; align-items: flex-start; }
+  .month-total { align-items: flex-start; }
+  .month-total ~ .btn { margin-left: auto; }
+}
 
 /* ---------- cash flow ---------- */
 .check.chip { border: 1px solid var(--border-strong); border-radius: 7px; padding: 4px 9px; color: var(--text); }
@@ -1155,4 +1169,14 @@ button.home-list-row:hover { background: var(--row-hover); }
   .pf-cols.line > :nth-child(6) { grid-area: gain; text-align: left; }
   .pf-cols.line > :nth-child(7) { grid-area: share; font-size: 12.5px; color: var(--muted); }
   .pf-cols.line > :nth-child(8) { grid-area: actions; }
+}
+
+/* ---------- iPhone and iPad: the page goes under the status bar (Android keeps it inside, MainActivity.kt) ---------- */
+html.ios .shell { box-sizing: border-box; padding-top: env(safe-area-inset-top); }
+html.ios .modal-backdrop { box-sizing: border-box; padding-top: env(safe-area-inset-top); }
+@media (min-width: 701px) {
+  html.ios .toast { top: calc(74px + env(safe-area-inset-top)); }
+}
+@media (max-width: 700px) {
+  html.ios .modal-backdrop.full .modal { height: calc(100dvh - env(safe-area-inset-top)); }
 }
