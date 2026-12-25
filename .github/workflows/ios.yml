@@ -135,8 +135,13 @@ jobs:
           retention-days: 14
 
   device:
-    # GitHub is often short of Macs with Apple silicon; building for a device works on Intel too.
-    runs-on: macos-26-intel
+    # GitHub is often short of Macs with Apple silicon, and Intel takes half an hour instead of six
+    # minutes: both build the same, and the first one done is used.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -188,6 +193,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: unsigned-ipa
+          name: unsigned-ipa-${{ matrix.runner }}
           path: out/*.ipa
           retention-days: 14
