@@ -1,4 +1,4 @@
-//! Sign-in to the user's Google account on a computer, for the Google Drive sync folder
+//! Sign-in to the user's Google account on a computer, iPhone and iPad, for the Google Drive sync folder
 //! (gdrive.rs); on Android Google Play services do this (DrivePlugin.kt). How it is kept:
 //! account.rs.
 //!
@@ -15,14 +15,32 @@ pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 
 /// The Desktop client, built in from google-drive-client.json by build.rs (absent in builds
 /// without that file: Google Drive is then not offered).
+#[cfg(desktop)]
 const CLIENT: Option<(&str, &str)> = match (option_env!("MONEY_DRIVE_CLIENT_ID"), option_env!("MONEY_DRIVE_CLIENT_SECRET")) {
     (Some(id), Some(secret)) => Some((id, secret)),
     _ => None,
 };
 
+/// The iOS client: its id without ".apps.googleusercontent.com". Such a client has no secret, and
+/// its id is not one (it can be read from the app). Empty: Google Drive is not offered.
+#[cfg(target_os = "ios")]
+macro_rules! ios_client {
+    () => {
+        ""
+    };
+}
+
 static ACCOUNT: Account = Account {
     id: "gdrive",
+    #[cfg(target_os = "ios")]
+    client_id: concat!(ios_client!(), ".apps.googleusercontent.com"),
+    #[cfg(target_os = "ios")]
+    client_secret: None,
+    #[cfg(target_os = "ios")]
+    app_redirect: concat!("com.googleusercontent.apps.", ios_client!(), ":/oauth2redirect"),
+    #[cfg(desktop)]
     client_id: match CLIENT { Some((id, _)) => id, None => "" },
+    #[cfg(desktop)]
     client_secret: match CLIENT { Some((_, secret)) => Some(secret), None => None },
     auth_url: "https://accounts.google.com/o/oauth2/v2/auth",
     token_url: "https://oauth2.googleapis.com/token",
@@ -42,6 +60,9 @@ static ACCOUNT: Account = Account {
 
 /// Whether this build has a client to sign in with.
 pub fn available() -> bool {
+    #[cfg(target_os = "ios")]
+    return !ios_client!().is_empty();
+    #[cfg(desktop)]
     CLIENT.is_some()
 }
 
