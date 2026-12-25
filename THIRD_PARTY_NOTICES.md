@@ -364,8 +364,8 @@ Some crates are under the Mozilla Public License 2.0; they are used unmodified, 
 
 | Component | Version | License | Text |
 |---|---|---|---|
+| [Amazon Corretto (OpenJDK) runtime](https://aws.amazon.com/corretto/) | 21 | GPL-2.0 WITH Classpath-exception-2.0 | [3](#text-3) |
 | [Bouncy Castle (bcprov-jdk18on)](https://www.bouncycastle.org) | 1.86 | MIT | [2](#text-2) |
-| [Eclipse Temurin (OpenJDK) runtime](https://adoptium.net) | 21 | GPL-2.0 WITH Classpath-exception-2.0 | [3](#text-3) |
 | [Jackcess](https://jackcess.sourceforge.io) | 5.0.4 | Apache-2.0 | [1](#text-1) |
 | [Jackcess Encrypt](https://jackcessencrypt.sourceforge.io) | 5.0.2 | Apache-2.0 | [1](#text-1) |
 
@@ -578,10 +578,10 @@ OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWA
 
 ### Text 3
 
-<a id="text-3"></a>Used by: Eclipse Temurin (OpenJDK) runtime 21
+<a id="text-3"></a>Used by: Amazon Corretto (OpenJDK) runtime 21
 
 ```text
-A runtime image made with jlink is installed in the mny-export\runtime folder. Its license (GPL-2.0 with the Classpath Exception) and the notices of the components it contains are in mny-export\runtime\legal. Source code: https://github.com/adoptium/jdk21u
+A runtime image made with jlink is installed in the mny-export\runtime folder. Its license (GPL-2.0 with the Classpath Exception) and the notices of the components it contains are in mny-export\runtime\legal. Source code: https://github.com/corretto/corretto-21
 ```
 
 ### Text 4
