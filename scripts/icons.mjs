@@ -1,7 +1,8 @@
 /**
- * Draws the app icon and generates its files for Windows, macOS and Android:
+ * Draws the app icon and generates its files for Windows, macOS, Android, iPhone and iPad:
  *   node scripts/icons.mjs
- * The drawing is here; everything in src-tauri/icons and the Android mipmaps is generated.
+ * The drawing is here; everything in src-tauri/icons and the Android mipmaps is generated. The
+ * Xcode project is made anew for each build, and .github/workflows/ios.yml puts icons/ios in it.
  */
 import { execSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -30,6 +31,8 @@ const sources = {
   "icon.svg": tile,
   // macOS icons keep a margin around the tile, so it is not larger than its neighbours in the Dock.
   "icon-macos.svg": scaled(824 / 1024, tile),
+  // iOS rounds the corners itself and wants no transparency.
+  "icon-ios.svg": `<rect width="512" height="512" fill="${BLUE}"/>${drawing(LIGHT, YELLOW, "#fff")}`,
   // Android cuts its own shape out of the middle two thirds of these layers.
   "android-background.svg": `<rect width="512" height="512" fill="${BLUE}"/>`,
   "android-foreground.svg": scaled(2 / 3, drawing(LIGHT, YELLOW, "#fff")),
@@ -51,7 +54,9 @@ try {
   generate("icon-macos.svg", join(tmp, "macos"));
   generate("icon.svg", join(tmp, "plain"));
   generate("icons.json", join(tmp, "all"));
-  for (const f of readdirSync(icons)) copyFileSync(join(tmp, f === "icon.icns" ? "macos" : "all", f), join(icons, f));
+  generate("icon-ios.svg", join(tmp, "apple"));
+  cpSync(join(tmp, "apple/ios"), join(icons, "ios"), { recursive: true });
+  for (const f of readdirSync(icons)) if (f !== "ios") copyFileSync(join(tmp, f === "icon.icns" ? "macos" : "all", f), join(icons, f));
   // Before Android 8 there are no layers, and the tool crops them too tightly: use the whole tile.
   const res = join(app, "src-tauri/gen/android/app/src/main/res");
   cpSync(join(tmp, "all/android"), res, { recursive: true });
