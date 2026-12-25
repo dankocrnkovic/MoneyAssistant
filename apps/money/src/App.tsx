@@ -5,7 +5,7 @@ import {
   type AccountSummary, type Db, type RecurringDraft,
 } from "@money/db";
 import { Amount, formatDate } from "./format.tsx";
-import { androidDbPath, dbLabel, DbLockedError, openDb, unlockDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri, onAndroid } from "./db.ts";
+import { mobileDbPath, dbLabel, DbLockedError, openDb, unlockDb, pickDbFile, pickNewDbFile, storeDbPath, storedDbPath, inTauri, onMobile } from "./db.ts";
 import { Settings } from "./views/Settings.tsx";
 import { AccountDialog } from "./components/AccountDialog.tsx";
 import { AccountSettingsDialog } from "./components/AccountSettingsDialog.tsx";
@@ -361,7 +361,7 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
     setPickError(null);
     try {
       // Android: the database is money.db in the app's folder (opened again if it is already there).
-      const p = onAndroid ? await androidDbPath() : create ? await pickNewDbFile() : await pickDbFile();
+      const p = onMobile ? await mobileDbPath() : create ? await pickNewDbFile() : await pickDbFile();
       if (p) onOpen(p);
     } catch (e) {
       setPickError(tError(e));
@@ -392,13 +392,13 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
           <Icon name="database" size={22} />
           <span>
             <b>
-              {step === "download" ? t("Preuzimam…") : step && !onAndroid ? t("Dovrši prijavu u pregledniku…")
-                : onAndroid ? t("Baza s računala preko {cloud}a", { cloud: name }) : t("Baza s drugog uređaja preko {cloud}a", { cloud: name })}
+              {step === "download" ? t("Preuzimam…") : step && !onMobile ? t("Dovrši prijavu u pregledniku…")
+                : onMobile ? t("Baza s računala preko {cloud}a", { cloud: name }) : t("Baza s drugog uređaja preko {cloud}a", { cloud: name })}
             </b>
             <span className="muted">{t("Prijava u {provider}, zatim kopija baze; dalje se promjene sinkroniziraju", { provider })}</span>
           </span>
         </button>
-        {step === "sign-in" && !onAndroid && <button className="link" onClick={() => void cancelCloudSignIn(c)}>{t("Odustani od prijave")}</button>}
+        {step === "sign-in" && !onMobile && <button className="link" onClick={() => void cancelCloudSignIn(c)}>{t("Odustani od prijave")}</button>}
       </Fragment>
     );
   });
@@ -423,7 +423,7 @@ function Welcome({ dbPath, error, onOpen, onUnlock }: {
             <h2 className="welcome-sub">{t("Uvoz iz Microsoft Money (.mny)")}</h2>
             <MnyImport onOpen={onOpen} onCancel={() => setImporting(false)} />
           </>
-        ) : onAndroid ? (
+        ) : onMobile ? (
           <div className="welcome-options">
             {cloudOptions}
             <button className="welcome-option" onClick={() => void choose(true)}>

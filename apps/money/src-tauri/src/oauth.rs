@@ -1,14 +1,18 @@
 //! Sign-in in the system browser for the desktop app (OAuth 2.0 for installed apps, RFC 8252):
 //! PKCE, and a page on this computer that the browser returns to with the authorization code.
-//! Used for Gmail (gmail.rs), OneDrive and Outlook.com (microsoft.rs) and Google Drive (google.rs).
+//! On iPhone and iPad the page is a sheet over the app instead (web_sign_in.rs). Used for Gmail (gmail.rs), OneDrive and Outlook.com (microsoft.rs) and Google Drive (google.rs).
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use sha2::{Digest, Sha256};
+#[cfg(desktop)]
 use std::io::{ErrorKind, Read, Write};
+#[cfg(desktop)]
 use std::net::{Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
+#[cfg(desktop)]
 use std::time::{Duration, Instant};
 
+#[cfg(desktop)]
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn random_b64(bytes: usize) -> Result<String, String> {
@@ -40,12 +44,30 @@ pub struct Texts {
     pub done: &'static str,
 }
 
+/// The query parameters of the address the provider's page returns to.
+pub fn params_of(address: &reqwest::Url) -> Vec<(String, String)> {
+    address.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect()
+}
+
+/// The authorization code in them, when they answer the sign-in with this `state`.
+pub fn code_of(params: &[(String, String)], state: &str, texts: &Texts) -> Result<String, String> {
+    let get = |k: &str| params.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    match (get("error"), get("code")) {
+        (Some("access_denied"), _) => Err("Prijava je otkazana.".into()),
+        (Some(err), _) => Err(format!("{} je odbio prijavu ({err}).", texts.provider)),
+        (None, Some(code)) if get("state") == Some(state) => Ok(code.to_string()),
+        _ => Err("Neispravan odgovor prijave.".into()),
+    }
+}
+
 /// The address on this computer that the browser returns to.
+#[cfg(desktop)]
 pub struct Loopback {
     listeners: Vec<TcpListener>,
     port: u16,
 }
 
+#[cfg(desktop)]
 impl Loopback {
     /// On a free port. Both of the computer's own addresses, where it has them: "localhost" can
     /// mean either one, by browser and system.
@@ -99,32 +121,24 @@ impl Loopback {
 }
 
 /// Answers one request of the browser; None when it was not the redirect (e.g. /favicon.ico).
+#[cfg(desktop)]
 fn answer(stream: &mut TcpStream, state: &str, texts: &Texts) -> Option<Result<String, String>> {
     let Some(params) = read_redirect(stream) else {
         respond(stream, "404 Not Found", "");
         return None;
     };
-    let get = |k: &str| params.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
-    if let Some(err) = get("error") {
+    let code = code_of(&params, state, texts);
+    if code.is_ok() {
+        respond(stream, "200 OK", texts.done);
+    } else if params.iter().any(|(k, _)| k == "error") {
         respond(stream, "200 OK", "Prijava je otkazana. Možeš zatvoriti ovu karticu.");
-        return Some(Err(if err == "access_denied" {
-            "Prijava je otkazana.".into()
-        } else {
-            format!("{} je odbio prijavu ({err}).", texts.provider)
-        }));
+    } else {
+        respond(stream, "400 Bad Request", "Neispravan odgovor prijave.");
     }
-    match get("code") {
-        Some(code) if get("state").as_deref() == Some(state) => {
-            respond(stream, "200 OK", texts.done);
-            Some(Ok(code))
-        }
-        _ => {
-            respond(stream, "400 Bad Request", "Neispravan odgovor prijave.");
-            Some(Err("Neispravan odgovor prijave.".into()))
-        }
-    }
+    Some(code)
 }
 
+#[cfg(desktop)]
 /// Query parameters of the request on the loopback port, when it carries code, state or error.
 fn read_redirect(stream: &mut TcpStream) -> Option<Vec<(String, String)>> {
     stream.set_nonblocking(false).ok()?;
@@ -134,10 +148,11 @@ fn read_redirect(stream: &mut TcpStream) -> Option<Vec<(String, String)>> {
     let request = String::from_utf8_lossy(&buf[..n]);
     let target = request.lines().next()?.split_whitespace().nth(1)?;
     let url = reqwest::Url::parse(&format!("http://127.0.0.1{target}")).ok()?;
-    let params: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let params = params_of(&url);
     params.iter().any(|(k, _)| k == "code" || k == "error" || k == "state").then_some(params)
 }
 
+#[cfg(desktop)]
 fn respond(stream: &mut TcpStream, status: &str, message: &str) {
     let body = format!(
         "<!doctype html><html lang=\"hr\"><meta charset=\"utf-8\"><title>Money Assistant</title>\
@@ -151,7 +166,7 @@ fn respond(stream: &mut TcpStream, status: &str, message: &str) {
     let _ = stream.flush();
 }
 
-#[cfg(test)]
+#[cfg(all(test, desktop))]
 mod tests {
     use super::*;
 
@@ -180,6 +195,14 @@ mod tests {
         assert!(sign_in(&["/?code=c1"]).is_err());
         assert_eq!(sign_in(&["/?error=access_denied&state=abc"]).unwrap_err(), "Prijava je otkazana.");
         assert_eq!(sign_in(&["/?error=server_error&state=abc"]).unwrap_err(), "Test je odbio prijavu (server_error).");
+    }
+
+    #[test]
+    fn reads_the_code_of_an_address_of_the_app() {
+        let code = |address: &str| code_of(&params_of(&reqwest::Url::parse(address).unwrap()), "abc", &TEXTS);
+        assert_eq!(code("msauth.hr.money.assistant://auth?code=c%2F1&state=abc&session_state=x").unwrap(), "c/1");
+        assert!(code("msauth.hr.money.assistant://auth?code=c1&state=other").is_err());
+        assert!(code("msauth.hr.money.assistant://auth").is_err());
     }
 
     #[test]

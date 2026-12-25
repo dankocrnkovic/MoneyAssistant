@@ -1,4 +1,4 @@
-import { inTauri, onAndroid } from "./db.ts";
+import { inTauri, onMobile } from "./db.ts";
 import type { ScannedPdf } from "./bills/files.ts";
 
 /**
@@ -10,7 +10,7 @@ import type { ScannedPdf } from "./bills/files.ts";
  * Mail needs the desktop app (Rust side); in a plain browser it is never connected. On Android
  * the bills arrive through the synced database instead.
  */
-export const mailAvailable = inTauri && !onAndroid;
+export const mailAvailable = inTauri && !onMobile;
 
 export interface MailPdf extends ScannedPdf {
   /** Saved by this scan; false when the file was already here. */

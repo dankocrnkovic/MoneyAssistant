@@ -1,4 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { inThisContainer } from "./container.ts";
+import { onIos } from "./db.ts";
 
 /**
  * The settings that must survive the web view's local storage starting over empty (WebView2 does
@@ -22,6 +24,7 @@ export async function restorePrefs(): Promise<string[]> {
     saved = JSON.parse((await invoke<string | null>("prefs_load")) ?? "{}") as Record<string, unknown>;
   } catch (e) {
     console.error("Settings file cannot be read", e);
+    if (onIos) await followContainer();
     return [];
   }
   const restored: string[] = [];
@@ -32,10 +35,21 @@ export async function restorePrefs(): Promise<string[]> {
       restored.push(key);
     }
   }
+  if (onIos) await followContainer();
   if (restored.length) console.warn("Settings restored from the settings file:", restored.join(", "));
   // Also the first time: a file from settings that were only in local storage until now.
   savePrefs();
   return restored;
+}
+
+/** Remembered paths in the app's folder as iOS has it now (container.ts). */
+async function followContainer(): Promise<void> {
+  const { appDataDir } = await import("@tauri-apps/api/path");
+  const dir = await appDataDir();
+  for (const key of DURABLE_KEYS) {
+    const value = localStorage.getItem(key);
+    if (value !== null) localStorage.setItem(key, inThisContainer(value, dir));
+  }
 }
 
 let pending: ReturnType<typeof setTimeout> | null = null;

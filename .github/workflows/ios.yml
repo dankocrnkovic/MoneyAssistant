@@ -1,0 +1,203 @@
+# Tries Money Assistant on iPhone and iPad without a Mac or an Apple account, on a GitHub macOS
+# runner: the Rust tests in the iOS simulator (with OCR by Vision on the made-up receipts), then
+# the app itself with a made-up database, with screenshots. Also makes an unsigned .ipa: it installs
+# only after a tool such as Sideloadly signs it with the user's own Apple account.
+# Everything is kept as workflow artifacts (Actions -> the run -> Artifacts). Releases are not touched.
+#
+# Runs on every push to the branch `ios` (or `ios/...`) and by hand (Actions -> iOS -> Run workflow).
+name: iOS
+
+on:
+  push:
+    branches: ['ios', 'ios/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# With pipefail, so a failed build is not hidden by `tee`.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/money/src-tauri
+          key: simulator
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Made-up database
+        run: |
+          mkdir -p data
+          pnpm demo:db
+
+      - name: Simulators
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          runtime=$(xcrun simctl list runtimes -j | node -e 'const r = JSON.parse(require("node:fs").readFileSync(0)).runtimes.filter((r) => r.platform === "iOS" && r.isAvailable); console.log(r.at(-1).identifier)')
+          pick() { xcrun simctl list devicetypes -j | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0)).devicetypes.filter((d) => new RegExp(process.argv[1]).test(d.name)); console.log(d.at(-1).identifier)' "$1"; }
+          echo "IPAD=$(xcrun simctl create 'Test iPad' "$(pick '^iPad Air 11')" "$runtime")" >> "$GITHUB_ENV"
+          echo "IPHONE=$(xcrun simctl create 'Test iPhone' "$(pick '^iPhone 17$')" "$runtime")" >> "$GITHUB_ENV"
+
+      - name: Xcode project
+        run: |
+          mkdir -p out
+          pnpm --filter money tauri ios init --ci 2>&1 | tee out/build.log
+          cp apps/money/src-tauri/icons/ios/*.png apps/money/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+          ls apps/money/src-tauri/gen/apple
+
+      # Not --no-sign: Xcode signs simulator builds without an account, and the keychain needs it.
+      - name: Build for the simulator
+        run: pnpm --filter money tauri ios build --debug --target aarch64-sim --ci 2>&1 | tee -a out/build.log
+
+      - name: Find the app
+        run: |
+          app=$(find apps/money/src-tauri/gen/apple/build -name '*.app' -type d | head -n 1)
+          echo "APP=$app" >> "$GITHUB_ENV"
+          du -sh "$app"
+          plutil -p "$app/Info.plist"
+          codesign -d --entitlements - "$app" 2>&1 || true
+
+      - name: iPad, first start
+        run: scripts/ios-simulator.sh "$APP" "$IPAD" welcome out 2>&1 | tee out/run-welcome.log
+
+      - name: iPad, through the screens
+        if: ${{ !cancelled() && env.APP != '' }}
+        run: scripts/ios-simulator.sh "$APP" "$IPAD" walk out 2>&1 | tee out/run-walk.log
+
+      - name: iPad, the encrypted database again
+        if: ${{ !cancelled() && env.APP != '' }}
+        run: scripts/ios-simulator.sh "$APP" "$IPAD" again out 2>&1 | tee out/run-again.log
+
+      - name: iPhone
+        if: ${{ !cancelled() && env.APP != '' }}
+        run: |
+          # One simulator at a time: the runner has little memory.
+          xcrun simctl shutdown "$IPAD" || true
+          scripts/ios-simulator.sh "$APP" "$IPHONE" phone out 2>&1 | tee out/run-phone.log
+
+      - name: Rust tests in the simulator
+        if: ${{ !cancelled() && env.IPAD != '' }}
+        working-directory: apps/money/src-tauri
+        run: |
+          xcrun simctl bootstatus "$IPAD" -b > /dev/null
+          export CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER="xcrun simctl spawn $IPAD"
+          export SIMCTL_CHILD_MONEY_OCR_REPORT="$GITHUB_WORKSPACE/out/ocr.md"
+          cargo test --lib --target aarch64-apple-ios-sim -- --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/out/rust-tests.log"
+          cat "$GITHUB_WORKSPACE/out/ocr.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # Logs and artifacts need a sign-in on GitHub; notes on the run (annotations) do not.
+      - name: Results as notes
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-notes.mjs out
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ios-simulator
+          path: out
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: xcode-project
+          path: |
+            apps/money/src-tauri/gen/apple
+            !apps/money/src-tauri/gen/apple/build
+            !apps/money/src-tauri/gen/apple/Externals
+          retention-days: 14
+
+  device:
+    # GitHub is often short of Macs with Apple silicon, and Intel takes half an hour instead of six
+    # minutes: both build the same, and the first one done is used.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/money/src-tauri
+          key: device
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Xcode project
+        run: |
+          mkdir -p out
+          pnpm --filter money tauri ios init --ci 2>&1 | tee out/build.log
+          cp apps/money/src-tauri/icons/ios/*.png apps/money/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+
+      - name: Unsigned .ipa
+        run: |
+          pnpm --filter money tauri ios build --target aarch64 --no-sign --ci 2>&1 | tee -a out/build.log
+          version=$(node -p "require('./apps/money/src-tauri/tauri.conf.json').version")
+          cp "$(find apps/money/src-tauri/gen/apple/build -name '*.ipa' | head -n 1)" "out/MoneyAssistant_${version}_unsigned.ipa"
+          unzip -l "out/MoneyAssistant_${version}_unsigned.ipa" | tail -n 15
+          # A framework that is not linked shows only as a crash on the device.
+          unzip -q "out/MoneyAssistant_${version}_unsigned.ipa" -d ipa
+          linked=$(otool -L "ipa/Payload/Money Assistant.app/Money Assistant")
+          for framework in AuthenticationServices Vision; do
+            grep -q "/$framework.framework/" <<< "$linked" || { echo "::error::$framework is not linked"; exit 1; }
+          done
+          # The app's icon as it is in the app, to look at from the run's notes.
+          sips -s format png "ipa/Payload/Money Assistant.app/AppIcon76x76@2x~ipad.png" --out icon.png
+          base64 -i icon.png > out/app-icon.png.base64.md
+          ls -la out
+
+      # Logs and artifacts need a sign-in on GitHub; notes on the run (annotations) do not.
+      - name: Results as notes
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-notes.mjs out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ipa-${{ matrix.runner }}
+          path: out/*.ipa
+          retention-days: 14

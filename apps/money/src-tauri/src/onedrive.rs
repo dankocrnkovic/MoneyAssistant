@@ -1,7 +1,7 @@
 //! The sync folder in OneDrive through Microsoft Graph: the same operations as the folder on disk
 //! in sync.rs, on the folder `Apps/Money Assistant` of the signed-in user's OneDrive. A computer
 //! that still syncs that folder through the OneDrive program sees the same files. The access token
-//! comes from the sign-in (MSAL in MsalPlugin.kt on Android, microsoft.rs on a computer) and stays
+//! comes from the sign-in (MSAL in MsalPlugin.kt on Android, microsoft.rs elsewhere) and stays
 //! on this side; only Graph and the download links it hands out are reached from here.
 //!
 //! Paths are relative to that folder and checked like the folder on disk. OneDrive stores an
@@ -79,7 +79,7 @@ mod account {
 }
 #[cfg(target_os = "android")]
 pub use account::init;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
 use crate::microsoft as account;
 
 /// An access token for Microsoft Graph. `refused`: the one Graph has just turned down.

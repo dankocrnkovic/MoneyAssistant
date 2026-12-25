@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { expiredOrphans, listFileRefs, type Db, type FileRef, type SyncStore } from "@money/db";
-import { onAndroid } from "./db.ts";
+import { onMobile } from "./db.ts";
 
 /**
  * Bill files between devices: PDFs and photos from
@@ -66,7 +66,7 @@ async function fetchFile(store: FileStore, dbPath: string, ref: FileRef, state: 
  * early (the password is being changed).
  */
 export async function syncFiles(
-  db: Db, dbPath: string, store: FileStore, complete: boolean, stop: () => boolean = () => false, fetchAll = !onAndroid,
+  db: Db, dbPath: string, store: FileStore, complete: boolean, stop: () => boolean = () => false, fetchAll = !onMobile,
 ): Promise<FilesRun> {
   const run: FilesRun = { sent: 0, received: 0, failed: 0, missing: 0 };
   const refs = await listFileRefs(db);
