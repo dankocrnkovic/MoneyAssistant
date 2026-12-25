@@ -135,7 +135,8 @@ jobs:
           retention-days: 14
 
   device:
-    runs-on: macos-26
+    # GitHub is often short of Macs with Apple silicon; building for a device works on Intel too.
+    runs-on: macos-26-intel
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
