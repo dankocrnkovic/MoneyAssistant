@@ -1,8 +1,8 @@
 # Sync between devices
 
-You can use the same data on several computers and a phone. Changes travel through your own **OneDrive** or **Google Drive**.
+You can use the same data on several computers, a phone and a tablet. Changes travel through your own **OneDrive** or **Google Drive**.
 
-Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md). See also: [Bills from Gmail](bills-from-gmail.md) · [Bills from Outlook.com](bills-from-outlook.md)
+Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md) · [iPhone and iPad](install-ios.md). See also: [Bills from Gmail](bills-from-gmail.md) · [Bills from Outlook.com](bills-from-outlook.md)
 
 ## How it works
 
@@ -23,7 +23,8 @@ Both work the same way in the app. Choose the one you already use.
 | Folder | `Apps/Money Assistant` | `Money Assistant` |
 | Permission you give | Microsoft's permission covers all your files. The app uses only its own folder. | Only files that the app made. It cannot see the rest of your Drive. |
 | Program on the computer | not needed | not needed |
-| Phone | works | works, needs Google Play services |
+| Android phone | works | works, needs Google Play services |
+| iPhone and iPad | works | works |
 
 Three rules:
 
@@ -53,15 +54,15 @@ Leave the app open until it says *Synced*. The first time can take a few minutes
 
 Sign in with the same account and choose where to save the new database. Give it a folder of its own. The database you had before stays as it is; the two are not joined.
 
-### 3. On a phone
+### 3. On a phone or iPad
 
-1. [Install the app](install-android.md) and open it.
+1. Install the app ([Android](install-android.md), [iPhone and iPad](install-ios.md)) and open it.
 2. Choose **Database from the computer through OneDrive** or **Google Drive**.
 3. Sign in with the same account.
 
 <img src="screenshots/guides/start-phone.png" alt="The start screen on a phone" width="280">
 
-If you already started a database on the phone, open *More → Settings → Sync with other devices*, sign in and tap **New database from…**.
+If you already started a database on the phone, open *More → Settings → Sync with other devices* (on an iPad just *Settings*), sign in and tap **New database from…**.
 
 If you set a password, the app asks for it once on each new device.
 

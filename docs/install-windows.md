@@ -2,7 +2,7 @@
 
 For Windows 10 and 11, 64-bit. You don't need administrator rights.
 
-Other guides: [macOS](install-macos.md) · [Android](install-android.md) · [Bills from Gmail](bills-from-gmail.md) · [Bills from Outlook.com](bills-from-outlook.md) · [Sync between devices](sync.md)
+Other guides: [macOS](install-macos.md) · [Android](install-android.md) · [iPhone and iPad](install-ios.md) · [Bills from Gmail](bills-from-gmail.md) · [Bills from Outlook.com](bills-from-outlook.md) · [Sync between devices](sync.md)
 
 ## Before you start: the app is not signed
 

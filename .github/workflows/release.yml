@@ -1,5 +1,5 @@
-# Builds the Windows installer, the macOS app (Apple silicon) and the Android APK (arm64) and
-# attaches them to a GitHub Release (as a draft to review).
+# Builds the Windows installer, the macOS app (Apple silicon), the Android APK (arm64) and the
+# unsigned app for iPhone and iPad, and attaches them to a GitHub Release (as a draft to review).
 #
 # Start it by pushing a tag that matches the version in apps/money/src-tauri/tauri.conf.json:
 #   git tag v0.1.0
@@ -26,12 +26,14 @@
 #
 # Assets: MoneyAssistant_<version>_x64-setup.exe (Windows install and update),
 # MoneyAssistant_<version>_aarch64.dmg (first install on a Mac),
-# MoneyAssistant_<version>_aarch64.app.tar.gz (the macOS update), and latest.json, which the
+# MoneyAssistant_<version>_aarch64.app.tar.gz (the macOS update),
+# MoneyAssistant_<version>_ios-unsigned.ipa (users sign it themselves, docs/install-ios.md; it
+# cannot update itself, so it has no entry in latest.json),
 # MoneyAssistant_<version>_android-aarch64.apk (Android install and update; the app reads its
 # entry "android-aarch64" in latest.json, src-tauri/src/apk_update.rs), and latest.json, which
 # the app's updater reads from the latest published release. The update signatures are inside
 # latest.json, so the .sig files are not attached. The release needs the Windows
-# build; when the macOS or Android build fails, it goes out without it (with a warning).
+# build; when the macOS, Android or iOS build fails, it goes out without it (with a warning).
 name: Release
 
 on:
@@ -377,9 +379,72 @@ jobs:
           path: release/
           retention-days: 7
 
+  # No Apple account and no secrets: the app is not signed. .github/workflows/ios.yml tries it in the
+  # simulator.
+  ios:
+    needs: version
+    # Intel for the same reason as macOS above.
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/money/src-tauri
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Xcode project
+        run: |
+          pnpm --filter money tauri ios init --ci
+          cp apps/money/src-tauri/icons/ios/*.png apps/money/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+
+      - name: Build the unsigned app
+        run: pnpm --filter money tauri ios build --target aarch64 --no-sign --ci
+
+      - name: Release files
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          ipa=$(find apps/money/src-tauri/gen/apple/build -name '*.ipa' | head -n 1)
+          if [ ! -f "$ipa" ]; then echo 'The .ipa is missing.'; exit 1; fi
+          # A framework that is not linked shows only as a crash on the device.
+          unzip -q "$ipa" -d ipa
+          linked=$(otool -L "ipa/Payload/Money Assistant.app/Money Assistant")
+          for framework in AuthenticationServices Vision; do
+            grep -q "/$framework.framework/" <<< "$linked" || { echo "::error::$framework is not linked"; exit 1; }
+          done
+          mkdir -p release
+          cp "$ipa" "release/MoneyAssistant_${VERSION}_ios-unsigned.ipa"
+          ls -la release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: release/
+          retention-days: 7
+
   release:
-    needs: [version, windows, macos, android]
-    # Windows is required; a failed macOS or Android build leaves the release without it.
+    needs: [version, windows, macos, android, ios]
+    # Windows is required; a failed macOS, Android or iOS build leaves the release without it.
     if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
@@ -410,6 +475,9 @@ jobs:
           }
           if (-not $platforms.Contains('android-aarch64')) {
             "::warning::No Android build: this release and its latest.json have no APK."
+          }
+          if (-not (Test-Path release/*_ios-unsigned.ipa)) {
+            "::warning::No iOS build: this release has no app for iPhone and iPad."
           }
           $latest = [ordered]@{
             version = $env:VERSION

@@ -4,7 +4,7 @@ A personal finance app for everyday use: a fast keyboard register, recurring bil
 
 Your data is a local SQLite file on your own device. If you want, one password encrypts it, and your computers and phone stay in sync through your own cloud folder. There is no server and no account with us, and nothing is sent to an AI service unless you turn that on with your own key.
 
-For Windows, macOS and Android. Built with Tauri 2, React, TypeScript and SQLite. The interface is in English and Croatian.
+For Windows, macOS, Android, iPhone and iPad. Built with Tauri 2, React, TypeScript and SQLite. The interface is in English and Croatian.
 
 [Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
@@ -18,7 +18,7 @@ Step by step, with pictures:
 
 | | |
 |---|---|
-| **Install** | [Windows](docs/install-windows.md) · [macOS](docs/install-macos.md) · [Android](docs/install-android.md) |
+| **Install** | [Windows](docs/install-windows.md) · [macOS](docs/install-macos.md) · [Android](docs/install-android.md) · [iPhone and iPad](docs/install-ios.md) |
 | **Use** | [Bills from Gmail](docs/bills-from-gmail.md) · [Bills from Outlook.com](docs/bills-from-outlook.md) · [Sync through OneDrive or Google Drive](docs/sync.md) |
 
 The app is not signed with a paid certificate and is not in an app store, so each system warns you before the first start. The install guides show what to do.
@@ -46,7 +46,7 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 
 *Add expense* on Home or in an account's register opens a short form for a single expense: account, amount, date, payee, category and memo. Pick or drop a photo of a fiscal receipt from a café, a restaurant or a shop, and the form fills itself in:
 
-- the amount and date come from the receipt's QR code, and the shop's name, tax number (OIB) and total from the receipt text, read on the device (Windows OCR, Vision on a Mac, ML Kit on Android);
+- the amount and date come from the receipt's QR code, and the shop's name, tax number (OIB) and total from the receipt text, read on the device (Windows OCR, Vision on a Mac, iPhone and iPad, ML Kit on Android);
 - the payee is found by the shop's tax number or name, and remembered for next time;
 - the category comes from what you used for that payee before, or from the kind of shop.
 
@@ -143,7 +143,7 @@ For demos and screenshots: *Settings → Privacy* blurs account balances, income
 - **More than one database?** Keep each in its own folder: databases in the same folder share `bills/`.
 - **Settings.** Pick the database, keep a list of recent ones, choose the interface language, and install updates from GitHub Releases.
 
-The Android app has the same screens in a phone layout. Money import, connecting Gmail or Outlook.com and backups to a folder are only on computers.
+The app for Android and iPhone has the same screens in a phone layout; an iPad shows them as on a computer. Money import, connecting Gmail or Outlook.com and backups to a folder are only on computers.
 
 ## Privacy
 
@@ -176,14 +176,15 @@ The database is not part of the installation, so uninstalling or upgrading never
 
 ### Releases
 
-`.github/workflows/release.yml` builds the Windows installer, the macOS app and the Android APK on GitHub Actions, side by side. The Windows and macOS builds also make the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`). A last job attaches the files to a **draft** release:
+`.github/workflows/release.yml` builds the Windows installer, the macOS app, the Android APK and the app for iPhone and iPad on GitHub Actions, side by side. The Windows and macOS builds also make the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`). A last job attaches the files to a **draft** release:
 
 - Windows: `MoneyAssistant_<version>_x64-setup.exe`, for the first install and for updates;
 - macOS: `MoneyAssistant_<version>_aarch64.dmg` for the first install, and `MoneyAssistant_<version>_aarch64.app.tar.gz` for updates;
 - Android: `MoneyAssistant_<version>_android-aarch64.apk`, for the first install and for updates;
-- `latest.json` with all platforms and the update signatures (so no `.sig` files are attached).
+- iPhone and iPad: `MoneyAssistant_<version>_ios-unsigned.ipa`, which users sign with their own Apple account;
+- `latest.json` with all platforms except iPhone and iPad, and the update signatures (so no `.sig` files are attached).
 
-The Windows build is required. If the macOS or Android build fails, the draft is made without it, with a warning on the run, so check the files before publishing. To release:
+The Windows build is required. If the macOS, Android or iOS build fails, the draft is made without it, with a warning on the run, so check the files before publishing. To release:
 
 1. bump `version` in `apps/money/src-tauri/tauri.conf.json` (and to match in `Cargo.toml` and `apps/money/package.json`) and commit;
 2. push a matching tag: `git tag v0.2.0` and `git push origin v0.2.0` (or run *Release* by hand in the Actions tab; with *draft* unticked it is a trial run that keeps the files as an artifact and touches no release);
@@ -234,6 +235,18 @@ pnpm --filter money tauri android build --apk --debug --target aarch64    # a de
 - **Test native plugins on a release APK too.** R8 removes classes that ML Kit creates by reflection, unless `proguard-rules.pro` keeps them; a debug APK does not show this.
 - **OneDrive sign-in** uses an app registered in Microsoft Entra for personal accounts, with the delegated permissions `Files.ReadWrite` and `offline_access`. Computers use the same registration, which has `http://localhost` under *Mobile and desktop applications*; its id is also in `src/microsoft.rs`. For Android the registration lists the package `hr.money.app` and the signature hash of each signing key. The same hash is in `res/raw/msal_config.json` (debug and release) and `msalSignatureHash` in `app/build.gradle.kts`. A new signing key must be added in all these places.
 - **Google Drive sign-in** goes through Google Play services, which recognize the app by its package and signing key. Each signing key needs its own Android client in Google Cloud (see *Google Drive setup*); nothing is written in the code.
+
+## iPhone and iPad
+
+**To install the app, follow the [iPhone and iPad guide](docs/install-ios.md).** It needs iOS or iPadOS 15 or later, and a computer every 7 days.
+
+There is no paid Apple Developer account behind the project, so the app is built unsigned (`tauri ios build --no-sign`), and `.github/workflows/release.yml` attaches it to each release. The Xcode project is not in git: `tauri ios init` makes it for each build.
+
+`.github/workflows/ios.yml` tries the app without a Mac, on every push to the `ios` branch or by hand. It runs the Rust tests in the iOS simulator (with OCR on the made-up receipts), walks through the screens on an iPad and an iPhone with a made-up database (`scripts/ios-selftest.js`), and keeps the screenshots and the `.ipa` as artifacts for 14 days.
+
+- **Frameworks.** Xcode does not know which Apple frameworks the Rust code uses: list each one in `tauri.ios.conf.json`, or the app closes on the device when it needs it.
+- **OneDrive sign-in** uses the same registration as Android and computers. It lists the bundle ID `hr.money.assistant` under *iOS / macOS*, with the redirect `msauth.hr.money.assistant://auth`.
+- **Google Drive sign-in** needs an iOS client (see *Google Drive setup*).
 
 ## Development
 

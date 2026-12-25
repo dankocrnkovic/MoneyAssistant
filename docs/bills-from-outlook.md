@@ -2,7 +2,7 @@
 
 If you receive bills at an address like `@outlook.com`, `@hotmail.com` or `@live.com`, Money Assistant can find them, read the amount and the due date, and show the payment barcode ready to scan. You don't have to type anything in.
 
-Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md). See also: [Bills from Gmail](bills-from-gmail.md) · [Sync between devices](sync.md)
+Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [Android](install-android.md) · [iPhone and iPad](install-ios.md). See also: [Bills from Gmail](bills-from-gmail.md) · [Sync between devices](sync.md)
 
 *The screenshot shows made-up data.*
 

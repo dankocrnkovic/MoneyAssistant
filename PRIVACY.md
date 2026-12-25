@@ -1,8 +1,8 @@
 # Privacy policy
 
-**Money Assistant** · Effective 24 December 2026
+**Money Assistant** · Effective 25 December 2026
 
-> **In short:** Money Assistant runs on your computer or phone and keeps your data there. The developer does not collect, receive or store any of your data. The app has no servers, no accounts, no analytics of its own and no advertising. A few optional features contact other services directly; they are listed below, and reading receipts with AI is off until you turn it on.
+> **In short:** Money Assistant runs on your computer, phone or tablet and keeps your data there. The developer does not collect, receive or store any of your data. The app has no servers, no accounts, no analytics of its own and no advertising. A few optional features contact other services directly; they are listed below, and reading receipts with AI is off until you turn it on.
 
 ## Who we are
 
@@ -10,7 +10,7 @@ Money Assistant is a free, open-source personal finance app by Danko Crnković, 
 
 ## Data stored on your device
 
-- **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose, or on Android in the app's private folder. It is encrypted if you set a password (see below); otherwise anyone who gets a copy can read it, so keep it somewhere safe.
+- **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose, or on Android, iPhone and iPad in the app's private folder. It is encrypted if you set a password (see below); otherwise anyone who gets a copy can read it, so keep it somewhere safe. On iPhone and iPad, the backups that the device itself makes (to iCloud or to a computer) can contain it.
 - **Backups:** copies of the database are saved to a folder you choose. This happens only if you turn on backups in Settings, and the app makes a copy before upgrading a database.
 - **Settings:** the open and recent databases, the backup folder, the sync folder, the Gmail labels, the connected Outlook.com account and its chosen folders, and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (on Windows `%APPDATA%\hr.money.app`).
 - **Bills and receipt photos:** PDF and picture files saved in a `bills` folder next to your database.
@@ -25,7 +25,7 @@ In *Settings → Password protection* you can set one password. From then on the
 - the saved bills and receipt photos;
 - the files it writes to the sync folder. What stays visible there is the number, size and time of the files and random identifiers of your devices.
 
-The password itself is not stored or sent anywhere. The keys made from it are kept in the secure store of your system, so the app opens on that device without asking: Windows Credential Manager, the macOS keychain, or on Android a file encrypted with a key in the Android Keystore. Anyone who can use your unlocked device can therefore still open the app. If you lose the password and every device that has the key, nobody, including the developer, can recover the data.
+The password itself is not stored or sent anywhere. The keys made from it are kept in the secure store of your system, so the app opens on that device without asking: Windows Credential Manager, the keychain on a Mac, iPhone or iPad, or on Android a file encrypted with a key in the Android Keystore. Anyone who can use your unlocked device can therefore still open the app. If you lose the password and every device that has the key, nobody, including the developer, can recover the data.
 
 Copies made before you set the password are not changed or deleted by this step and stay readable. So may earlier versions and deleted files that your cloud provider keeps for a while.
 
@@ -69,7 +69,7 @@ You can disconnect Outlook.com at any time in the app (*Settings → Bills from 
 
 ## Bills you add yourself (PDFs and photos)
 
-You can add bills by hand: PDF files, or photos of paper bills (JPG, PNG, WebP). They are read entirely on your device. The payment barcode is read inside the app. The text of a photo, such as the due date, is read with text recognition that works offline: Windows OCR, Apple's Vision on a Mac, or Google's ML Kit on Android (see *Text recognition on Android*). The file is copied into the `bills/` folder next to your database. It leaves your device only if you turn on sync, and then only to your sync folder.
+You can add bills by hand: PDF files, or photos of paper bills (JPG, PNG, WebP). They are read entirely on your device. The payment barcode is read inside the app. The text of a photo, such as the due date, is read with text recognition that works offline: Windows OCR, Apple's Vision on a Mac, iPhone or iPad, or Google's ML Kit on Android (see *Text recognition on Android*). The file is copied into the `bills/` folder next to your database. It leaves your device only if you turn on sync, and then only to your sync folder.
 
 ## Receipt photos
 
@@ -95,7 +95,7 @@ Account names, balances, transactions and the rest of your database are not sent
 
 **What OpenAI does with it.** You use your own OpenAI account, so [OpenAI's terms and privacy policy](https://openai.com/policies/) apply between you and OpenAI. According to its [API documentation](https://developers.openai.com/api/docs/guides/your-data) (read in December 2026), data sent to the API is not used to train its models unless you choose to share it, and logs for monitoring abuse, which may contain the content, are kept for up to 30 days, or longer if the law requires it. The app asks OpenAI not to store the answer (`store: false`). OpenAI also scans images for child sexual abuse material and may keep an image it flags. The developer of Money Assistant receives none of this.
 
-**Your API key** is kept in the secure store of your system: Windows Credential Manager, the macOS keychain, or on Android a file encrypted with a key in the Android Keystore. It is sent only to OpenAI, and it is never saved in the database, the settings or backups. It stays on that device, unless you use both sync and a password: then the app also puts it, encrypted, in your sync folder, so that your other devices get it. If you remove the password, the app removes the key from the folder. Sending photos is still turned on separately on each device. *Check key* sends one short test question without any of your data.
+**Your API key** is kept in the secure store of your system: Windows Credential Manager, the keychain on a Mac, iPhone or iPad, or on Android a file encrypted with a key in the Android Keystore. It is sent only to OpenAI, and it is never saved in the database, the settings or backups. It stays on that device, unless you use both sync and a password: then the app also puts it, encrypted, in your sync folder, so that your other devices get it. If you remove the password, the app removes the key from the folder. Sending photos is still turned on separately on each device. *Check key* sends one short test question without any of your data.
 
 To stop, untick the option or delete the key in Settings. With sync and a password, deleting the key also deletes it from your other devices when they sync. Deleting the key there does not revoke it at OpenAI; do that at [platform.openai.com/api-keys](https://platform.openai.com/api-keys).
 
@@ -109,9 +109,9 @@ Sync is off until you turn it on. You sign in to your personal OneDrive, where t
 - your OpenAI API key, only if a password protects the folder, and always encrypted;
 - the name of this device and the version of the app on it, so other devices can tell where changes came from.
 
-With OneDrive the app itself connects to Microsoft, for sign-in and for the files (Microsoft Graph). Microsoft's sign-in asks you for the permission `Files.ReadWrite`, which covers all files in your OneDrive; the app reads and writes only its own folder. The sign-in stays on the device: on Android in the app's private storage, on a computer in a file encrypted with a key in the system's secure store (Windows Credential Manager or the macOS keychain). *Sign out* in Settings removes it. You can also remove the app's access in your [Microsoft account](https://account.live.com/consent/Manage).
+With OneDrive the app itself connects to Microsoft, for sign-in and for the files (Microsoft Graph). Microsoft's sign-in asks you for the permission `Files.ReadWrite`, which covers all files in your OneDrive; the app reads and writes only its own folder. The sign-in stays on the device: on Android in the app's private storage, on a computer, iPhone or iPad in a file encrypted with a key in the system's secure store (Windows Credential Manager or Apple's keychain). *Sign out* in Settings removes it. You can also remove the app's access in your [Microsoft account](https://account.live.com/consent/Manage).
 
-With Google Drive the app itself connects to Google (`accounts.google.com`, `oauth2.googleapis.com` and `www.googleapis.com`), for sign-in and for the files. It asks for the permission `https://www.googleapis.com/auth/drive.file`, which covers only the files the app itself made; it cannot see anything else in your Drive. It also reads the e-mail address of the account, to show you which one is in use. On a computer the sign-in is kept in the same way as for OneDrive. On Android Google Play services keep it, and the app remembers only the e-mail address. *Sign out* in Settings makes this device forget it; your other devices stay signed in. To remove the app's access on all devices, use your [Google account](https://myaccount.google.com/connections). The Limited Use statement in the Gmail section applies here too.
+With Google Drive the app itself connects to Google (`accounts.google.com`, `oauth2.googleapis.com` and `www.googleapis.com`), for sign-in and for the files. It asks for the permission `https://www.googleapis.com/auth/drive.file`, which covers only the files the app itself made; it cannot see anything else in your Drive. It also reads the e-mail address of the account, to show you which one is in use. On a computer, iPhone or iPad the sign-in is kept in the same way as for OneDrive. On Android Google Play services keep it, and the app remembers only the e-mail address. *Sign out* in Settings makes this device forget it; your other devices stay signed in. To remove the app's access on all devices, use your [Google account](https://myaccount.google.com/connections). The Limited Use statement in the Gmail section applies here too.
 
 With a folder on disk the app only writes files to it, and the program you use uploads them to your own account. In all cases the files are kept under your cloud provider's terms, and nothing goes to the developer. The files are encrypted by the app only if you set a password (see *Password protection*); without one, anyone with access to the folder can read them. A bill or photo that you delete is removed from the folder after about 30 days. To stop syncing, turn it off in Settings and delete the folder.
 
