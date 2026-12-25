@@ -101,7 +101,7 @@ jobs:
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: 21
 
       - name: Install
@@ -198,14 +198,14 @@ jobs:
       - uses: actions/setup-java@v4
         id: jdk-arm
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: 21
           architecture: aarch64
           check-latest: true
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: 21
           check-latest: true
 
@@ -321,7 +321,7 @@ jobs:
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: 17
 
       - name: Android SDK and NDK

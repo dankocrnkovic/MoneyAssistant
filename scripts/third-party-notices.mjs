@@ -104,11 +104,11 @@ components.push(
     texts: [{ file: "LICENSE.md", text: clean(readFileSync(join(javaLicenses, "bouncycastle-LICENSE.md"), "utf8")) }],
   },
   {
-    name: "Eclipse Temurin (OpenJDK) runtime", version: "21", license: "GPL-2.0 WITH Classpath-exception-2.0",
-    url: "https://adoptium.net", kind: "Java",
+    name: "Amazon Corretto (OpenJDK) runtime", version: "21", license: "GPL-2.0 WITH Classpath-exception-2.0",
+    url: "https://aws.amazon.com/corretto/", kind: "Java",
     texts: [{
       file: "note",
-      text: "A runtime image made with jlink is installed in the mny-export\\runtime folder. Its license (GPL-2.0 with the Classpath Exception) and the notices of the components it contains are in mny-export\\runtime\\legal. Source code: https://github.com/adoptium/jdk21u",
+      text: "A runtime image made with jlink is installed in the mny-export\\runtime folder. Its license (GPL-2.0 with the Classpath Exception) and the notices of the components it contains are in mny-export\\runtime\\legal. Source code: https://github.com/corretto/corretto-21",
     }],
   },
 );
