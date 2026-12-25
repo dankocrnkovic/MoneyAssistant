@@ -340,6 +340,7 @@ Sync through Google Drive needs its own Google Cloud project. It must not be the
 2. **Consent screen**, as for Gmail: external, with the scope `https://www.googleapis.com/auth/drive.file`. It covers only files the app made and is not a sensitive scope. Click **Publish app**, otherwise the sign-in expires every 7 days.
 3. **Desktop client.** Create a **Desktop app** client and save its JSON as `apps/money/src-tauri/google-drive-client.json` (git-ignored, never commit it). `build.rs` builds it into the app. Without the file, the app for computers does not offer Google Drive.
 4. **Android clients.** Create one **Android** client for each signing key, with the package `hr.money.app` and the key's SHA-1 (`keytool -list -v -keystore <file>`): one for the release key and one for the debug key of each developer. They need no file.
+5. **iOS client.** Create an **iOS** client with the bundle ID `hr.money.assistant`. It has no secret: put its id, without `.apps.googleusercontent.com`, in `ios_client!` in `apps/money/src-tauri/src/google.rs`. While that is empty, the app for iPhone and iPad does not offer Google Drive.
 
 All these clients must be in the same project, because Google shows an app's files only to clients of the project that made them.
 

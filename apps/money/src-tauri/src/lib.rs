@@ -24,7 +24,7 @@ mod gmail;
 // Microsoft Graph, for OneDrive and Outlook.com.
 mod graph;
 // Sign-in to Google for Google Drive (Google Play services on Android).
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
 mod google;
 #[cfg(desktop)]
 mod links;
@@ -40,9 +40,6 @@ mod microsoft;
 #[cfg(any(desktop, target_os = "ios"))]
 #[cfg_attr(target_os = "ios", allow(dead_code))]
 mod oauth;
-// iPhone and iPad: no sign-in to Google Drive yet.
-#[cfg(target_os = "ios")]
-mod no_account;
 mod ocr;
 // The sync folder in OneDrive through Microsoft Graph.
 mod onedrive;

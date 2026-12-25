@@ -555,10 +555,8 @@ mod account {
 }
 #[cfg(target_os = "android")]
 pub use account::init;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
 use crate::google as account;
-#[cfg(target_os = "ios")]
-use crate::no_account as account;
 
 // ---------- commands ----------
 
