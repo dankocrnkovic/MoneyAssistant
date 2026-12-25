@@ -116,11 +116,12 @@ mod tests {
     #[test]
     fn the_same_registration_as_on_android() {
         for build in ["debug", "release"] {
-            let config = std::fs::read_to_string(format!("gen/android/app/src/{build}/res/raw/msal_config.json")).unwrap();
+            let config = std::fs::read_to_string(format!("{}/gen/android/app/src/{build}/res/raw/msal_config.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
             assert!(config.contains(ONEDRIVE.client_id), "{build}");
         }
     }
 
+    #[cfg(desktop)]
     #[test]
     fn mail_and_files_have_separate_permissions() {
         assert_ne!(ONEDRIVE.client_id, OUTLOOK.client_id);
