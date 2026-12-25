@@ -70,6 +70,7 @@ jobs:
         run: |
           mkdir -p out
           pnpm --filter money tauri ios init --ci 2>&1 | tee out/build.log
+          cp apps/money/src-tauri/icons/ios/*.png apps/money/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
           ls apps/money/src-tauri/gen/apple
 
       # Not --no-sign: Xcode signs simulator builds without an account, and the keychain needs it.
@@ -171,6 +172,7 @@ jobs:
         run: |
           mkdir -p out
           pnpm --filter money tauri ios init --ci 2>&1 | tee out/build.log
+          cp apps/money/src-tauri/icons/ios/*.png apps/money/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
 
       - name: Unsigned .ipa
         run: |
@@ -184,6 +186,9 @@ jobs:
           for framework in AuthenticationServices Vision; do
             grep -q "/$framework.framework/" <<< "$linked" || { echo "::error::$framework is not linked"; exit 1; }
           done
+          # The app's icon as it is in the app, to look at from the run's notes.
+          sips -s format png "ipa/Payload/Money Assistant.app/AppIcon76x76@2x~ipad.png" --out icon.png
+          base64 -i icon.png > out/app-icon.png.base64.md
           ls -la out
 
       # Logs and artifacts need a sign-in on GitHub; notes on the run (annotations) do not.
