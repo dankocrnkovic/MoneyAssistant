@@ -26,7 +26,7 @@ const CLIENT: Option<(&str, &str)> = match (option_env!("MONEY_DRIVE_CLIENT_ID")
 #[cfg(target_os = "ios")]
 macro_rules! ios_client {
     () => {
-        ""
+        "747121823098-4rjjt30jn5ktn2j0r8ge7im2sdb7hcqo"
     };
 }
 
