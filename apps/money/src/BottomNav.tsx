@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AccountSummary } from "@money/db";
 import { Amount } from "./format.tsx";
 import { accountTypeLabel } from "./components/AccountDialog.tsx";
+import { AppVersion } from "./components/AppVersion.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { t } from "./i18n/index.ts";
 import type { View } from "./Sidebar.tsx";
@@ -122,8 +123,8 @@ export function AccountsList({ accounts, portfolioValue, onSelect, onAddAccount,
 }
 
 /** "Više…" on a phone: every screen that has no place on the bottom bar. */
-export function MoreMenu({ billsToHandle = 0, dbPath, onSelect }: {
-  billsToHandle?: number; dbPath: string; onSelect: (v: View) => void;
+export function MoreMenu({ billsToHandle = 0, onSelect }: {
+  billsToHandle?: number; onSelect: (v: View) => void;
 }) {
   const items: { label: string; icon: IconName; to: View; count?: number }[] = [
     { label: t("Računi"), icon: "account", to: { kind: "accounts" } },
@@ -150,7 +151,7 @@ export function MoreMenu({ billsToHandle = 0, dbPath, onSelect }: {
             </button>
           ))}
         </div>
-        <div className="muted small-note menu-db" title={dbPath}>{dbPath.split(/[\\/]/).pop()}</div>
+        <AppVersion className="muted small-note menu-version" />
       </div>
     </section>
   );

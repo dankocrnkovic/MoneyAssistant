@@ -40,11 +40,11 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 - The gear next to an account's name (on a phone, in the list of accounts) changes its name and type, makes it the default, and closes or reopens it. The choice of default account syncs to your other devices.
 - Closed accounts stay in their own list, and can be deleted after a confirmation that says what goes with them. Transfers to other accounts stay there as ordinary transactions, so their balances do not change.
 
-### Add an expense from a receipt photo
+### Add a transaction, also from a receipt photo
 
-![New expense dialog with the receipt photo button](docs/screenshots/add-expense.png)
+![New transaction dialog with the receipt photo button](docs/screenshots/add-expense.png)
 
-*Add expense* on Home or in an account's register opens a short form for a single expense: account, amount, date, payee, category and memo. Pick or drop a photo of a fiscal receipt from a café, a restaurant or a shop, or of a payment slip, and the form fills itself in:
+*Add transaction* on Home or in an account's register opens a short form for an expense, a deposit or a transfer to another of your accounts. Pick or drop a photo of a fiscal receipt from a café, a restaurant or a shop, or of a payment slip, and the form fills itself in:
 
 - the amount and date come from the receipt's QR code, and the shop's name, tax number (OIB) and total from the receipt text, read on the device (Windows OCR, Vision on a Mac, iPhone and iPad, ML Kit on Android);
 - from a payment slip (HUB 3A), also one below a letter, the barcode gives the payee, the amount and the description, and the date is today;
@@ -69,7 +69,7 @@ Recurring bills and deposits, with overdue items on top and the totals for this 
 
 ![Paying a bill: the HUB3 barcode next to the transaction it becomes](docs/screenshots/bill-barcode.png)
 
-- The app reads PDF bills from the Gmail labels and Outlook.com folders you choose (read-only access). You can connect both. Paper bills work too: add a PDF or a phone photo (JPG, PNG, WebP).
+- The app reads PDF bills from the Gmail labels and Outlook.com folders you choose (read-only access). You can connect both, up to five accounts of each. Paper bills work too: add a PDF or a phone photo (JPG, PNG, WebP).
 - It decodes the Croatian HUB3 (PDF417) payment barcode, also from tilted photos, and reads the due date from the bill text on your device.
 - Each bill is matched to its recurring item by IBAN, sender and reference pattern, and to the occurrence nearest its due date. Bills already paid in the register are marked paid.
 - When you pay, the barcode is on screen next to the transaction it becomes, ready to scan with a mobile banking app, with every field one click from the clipboard.
@@ -330,7 +330,7 @@ Reading bills from Gmail needs a Google Cloud project that represents the app. S
 
 Labels, filters and connecting the app are the same for everyone: see [Bills from Gmail](docs/bills-from-gmail.md).
 
-You can revoke access in the app (*Disconnect Gmail*) or in your [Google account](https://myaccount.google.com/connections).
+You can revoke access in the app (*Disconnect…* in the menu of the account) or in your [Google account](https://myaccount.google.com/connections).
 
 ## Outlook.com setup
 
@@ -348,7 +348,7 @@ How to use it: [Bills from Outlook.com](docs/bills-from-outlook.md).
 
 ## Google Drive setup
 
-Sync through Google Drive needs its own Google Cloud project. It must not be the Gmail one: *Disconnect Gmail* withdraws the user's consent for the whole project, which would also sign every device out of sync. Again, whoever builds the app creates it once.
+Sync through Google Drive needs its own Google Cloud project. It must not be the Gmail one: disconnecting Gmail withdraws the user's consent for the whole project, which would also sign every device out of sync. Again, whoever builds the app creates it once.
 
 1. **Project.** [Create a project](https://console.cloud.google.com/projectcreate), for example "Money Assistant sync", and enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in it.
 2. **Consent screen**, as for Gmail: external, with the scope `https://www.googleapis.com/auth/drive.file`. It covers only files the app made and is not a sensitive scope. Click **Publish app**, otherwise the sign-in expires every 7 days.

@@ -55,7 +55,7 @@ try {
   await shot("portfolio");
   await click(".nav-item", "Home");
   await sleep(500);
-  await click("button", "Add expense");
+  await click("button", "Add transaction");
   await shot("add-expense");
   await run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
   await sleep(300);

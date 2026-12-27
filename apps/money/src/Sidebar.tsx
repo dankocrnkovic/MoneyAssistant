@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { formatMoney } from "@money/core";
 import type { AccountSummary } from "@money/db";
 import { Amount } from "./format.tsx";
+import { AppVersion } from "./components/AppVersion.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { t } from "./i18n/index.ts";
 import { usePrivateMode } from "./privacy.ts";
@@ -174,7 +175,7 @@ export function Sidebar({ accounts, portfolioValue, billsToHandle = 0, view, onS
           title={collapsed ? `${t("Postavke")} · ${dbPath}` : dbPath}>
           <Icon name="settings" />
           <span className="name">{t("Postavke")}</span>
-          <span className="db-name">{dbPath.split(/[\\/]/).pop()}</span>
+          <AppVersion className="app-version" />
         </button>
       </nav>
     </aside>

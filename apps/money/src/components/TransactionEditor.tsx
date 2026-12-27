@@ -49,8 +49,23 @@ export function TransactionEditor(props: Props) {
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "?";
   const catPath = useMemo(() => new Map(categories.map((c) => [c.id, c.path])), [categories]);
 
+  const form = props.layout === "form";
+  // The form has a transfer as a kind of its own, with the other account below the amount; in the
+  // register's line the other account is picked like a category.
+  const [transfer, setTransfer] = useState(form && !!initial?.transferAccountId);
+  const [otherId, setOtherId] = useState(form ? initial?.transferAccountId ?? "" : "");
+  const others = accounts.filter((a) => a.id !== accountId && (!a.closed || a.id === otherId));
+  /** The form's direction, also while there is no amount: money comes into this account. */
+  const [deposit, setDeposit] = useState(!!initial && initial.amount > 0);
+  /** The user has said what kind it is: a payee's last transaction does not change it. */
+  const [kindChosen, setKindChosen] = useState(false);
+  const pickTransfer = (id: string) => {
+    setTransfer(true);
+    setOtherId(id);
+  };
+
   const initialPick: CategoryPick = initial?.transferAccountId
-    ? { kind: "xfer", accountId: initial.transferAccountId }
+    ? form ? null : { kind: "xfer", accountId: initial.transferAccountId }
     : initial?.categoryId ? { kind: "cat", id: initial.categoryId } : null;
   const pickLabel = (p: CategoryPick) =>
     !p ? "" : p.kind === "xfer" ? `[${accountName(p.accountId)}]` : catPath.get(p.id) ?? "";
@@ -71,7 +86,13 @@ export function TransactionEditor(props: Props) {
   const dateRef = useRef<HTMLInputElement>(null);
   const payeeRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
-  const form = props.layout === "form";
+
+  // The other account chosen as the transaction's own: the two change places.
+  const [ownId, setOwnId] = useState(accountId);
+  if (ownId !== accountId) {
+    setOwnId(accountId);
+    if (otherId === accountId) setOtherId(ownId);
+  }
 
   useEffect(() => {
     // In a dialog the amount is what usually changes (a bill's actual sum); Enter then saves.
@@ -96,6 +117,7 @@ export function TransactionEditor(props: Props) {
   const applyAmount = (cents: number) => {
     setOutText(cents < 0 ? formatMoney(-cents) : "");
     setInText(cents > 0 ? formatMoney(cents) : "");
+    if (cents) setDeposit(cents > 0);
   };
 
   const onPayeePick = async (o: ComboOption) => {
@@ -104,14 +126,18 @@ export function TransactionEditor(props: Props) {
     // Money-style autofill from the payee's last transaction, for a new one without a category
     // yet: with no amount entered, the whole transaction; with one (typed, or read from a
     // receipt), only its category, a split taking the new amount on its largest line.
-    if (initial?.id || initial?.recurring || pick || splits.length) return;
+    if (initial?.id || initial?.recurring || pick || splits.length || transfer) return;
     const last = await lastForPayee(db, o.id, accountId);
     if (!last) return;
     const p: CategoryPick = last.transferAccountId && last.transferAccountId !== accountId
       ? { kind: "xfer", accountId: last.transferAccountId }
       : last.categoryId ? { kind: "cat", id: last.categoryId } : null;
     const amount = signedAmount();
-    if (amount === null) {
+    if (kindChosen && (p?.kind === "xfer" || last.amount > 0 !== deposit)) return;
+    if (form && p?.kind === "xfer") {
+      pickTransfer(p.accountId);
+      if (amount === null) applyAmount(last.amount);
+    } else if (amount === null) {
       setPick(p);
       setCatText(pickLabel(p));
       setSplits(last.splits);
@@ -126,6 +152,9 @@ export function TransactionEditor(props: Props) {
     if (!memo) setMemo(last.memo ?? "");
   };
 
+  // A new transfer needs no payee; one that has it (from Money) keeps it.
+  const payeeShown = !transfer || (!!initial?.transferAccountId && !!initial.payeeName);
+
   const save = async () => {
     if (saving) return;
     const date = parseHrDate(dateText);
@@ -133,23 +162,24 @@ export function TransactionEditor(props: Props) {
     let amount = signedAmount();
     if (Number.isNaN(amount)) return setError(t("Neispravan iznos."));
     if (amount === null) {
-      if (!splits.length) return setError(t("Upiši iznos isplate ili uplate."));
+      if (!splits.length || transfer) return setError(t("Upiši iznos isplate ili uplate."));
       amount = splits.reduce((s, l) => s + l.amount, 0);
     }
-    if (catText.trim() && !pick && !splits.length) return setError(t("Odaberi kategoriju ili račun za prijenos s popisa."));
+    if (transfer && !otherId) return setError(t("Odaberi drugi račun za transfer."));
+    if (!transfer && catText.trim() && !pick && !splits.length) return setError(t("Odaberi kategoriju ili račun za prijenos s popisa."));
     const samePayee = payeeId && payees.find((p) => p.id === payeeId)?.name === payeeText.trim();
     const input: TransactionInput = {
       id: initial?.id,
       accountId,
       date,
       amount,
-      payeeId: samePayee ? payeeId : null,
-      payeeName: payeeText.trim() || null,
-      categoryId: !splits.length && pick?.kind === "cat" ? pick.id : null,
-      transferAccountId: !splits.length && pick?.kind === "xfer" ? pick.accountId : null,
+      payeeId: samePayee && payeeShown ? payeeId : null,
+      payeeName: (payeeShown && payeeText.trim()) || null,
+      categoryId: !transfer && !splits.length && pick?.kind === "cat" ? pick.id : null,
+      transferAccountId: transfer ? otherId : !splits.length && pick?.kind === "xfer" ? pick.accountId : null,
       memo: memo || null,
       number: number || null,
-      splits,
+      splits: transfer ? [] : splits,
       // Entering a recurring item: keep the link so the schedule advances.
       recurring: initial && !initial.id ? initial.recurring : undefined,
     };
@@ -203,6 +233,10 @@ export function TransactionEditor(props: Props) {
         invalid={!!catText.trim() && !pick && !splits.length}
         onTextChange={(t) => { setCatText(t); setPick(null); }}
         onPick={(o) => {
+          if (form && o.id.startsWith("x:")) {
+            setCatText("");
+            return pickTransfer(o.id.slice(2));
+          }
           setCatText(o.label);
           setPick(o.id.startsWith("x:") ? { kind: "xfer", accountId: o.id.slice(2) } : { kind: "cat", id: o.id.slice(2) });
         }}
@@ -218,7 +252,7 @@ export function TransactionEditor(props: Props) {
       categories={categories}
       splits={splits}
       total={amountForSplit === null || Number.isNaN(amountForSplit) ? null : amountForSplit}
-      sign={amountForSplit !== null && amountForSplit > 0 ? 1 : -1}
+      sign={(amountForSplit ? amountForSplit > 0 : form && deposit) ? 1 : -1}
       initialCategoryId={pick?.kind === "cat" ? pick.id : null}
       onClose={() => setSplitOpen(false)}
       onSave={(lines, total) => {
@@ -235,36 +269,65 @@ export function TransactionEditor(props: Props) {
   );
 
   if (form) {
-    const deposit = !!inText && !outText;
     const amountText = deposit ? inText : outText;
-    const setDirection = (toDeposit: boolean) => {
-      if (toDeposit === deposit) return;
+    const setKind = (kind: "out" | "in" | "transfer") => {
+      setKindChosen(true);
+      setTransfer(kind === "transfer");
+      setError(null);
+      if (kind === "transfer" && !otherId && others.length === 1) setOtherId(others[0].id);
+      // A transfer already there may also be one into this account.
+      if (kind === "transfer" && transfer) return;
+      const toDeposit = kind === "in";
+      setDeposit(toDeposit);
       setInText(toDeposit ? amountText : "");
       setOutText(toDeposit ? "" : amountText);
     };
+    const kinds = [
+      { kind: "out" as const, label: t("Trošak"), on: !transfer && !deposit },
+      { kind: "in" as const, label: t("Uplata"), on: !transfer && deposit },
+      ...(others.length ? [{ kind: "transfer" as const, label: t("Transfer"), on: transfer }] : []),
+    ];
     return (
       <div className="editor-form" onKeyDown={(e) => e.stopPropagation()}>
         <div className="form-grid">
           <label>{t("Iznos")}</label>
           <div className="form-inline">
             <div className="seg">
-              <button className={deposit ? "" : "on"} onClick={() => setDirection(false)}>{t("Isplata")}</button>
-              <button className={deposit ? "on" : ""} onClick={() => setDirection(true)}>{t("Uplata")}</button>
+              {kinds.map((k) => (
+                <button key={k.kind} className={k.on ? "on" : ""} aria-pressed={k.on} onClick={() => setKind(k.kind)}>{k.label}</button>
+              ))}
             </div>
             <span className="form-amount big-amount">
               <AmountInput ref={amountRef} value={amountText} ariaLabel={t("Iznos")} placeholder="0,00"
                 onChange={(v) => (deposit ? setInText(v) : setOutText(v))} onKeyDown={onKey} />
             </span>
           </div>
+          {transfer && (
+            <>
+              <label htmlFor="transfer-account">{deposit ? t("S računa") : t("Na račun")}</label>
+              <select id="transfer-account" className="cell select" value={otherId} onChange={(e) => { setOtherId(e.target.value); setError(null); }}>
+                {!otherId && <option value="">{t("Odaberi račun…")}</option>}
+                {others.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </>
+          )}
           <label>{t("Datum")}</label>
           <div className="form-inline">
             <DateInput ref={dateRef} value={dateText} onChange={setDateText} onKeyDown={onDateKey} ariaLabel={t("Datum")} />
           </div>
-          <label>{t("Primatelj")}</label>
-          <Combobox ref={payeeRef} className="cell" text={payeeText} options={payeeOptions} placeholder={t("Primatelj")}
-            onTextChange={(v) => { setPayeeText(v); setPayeeId(null); }} onPick={onPayeePick} onKeyDown={onKey} />
-          <label>{t("Kategorija")}</label>
-          {categoryField}
+          {payeeShown && (
+            <>
+              <label>{t("Primatelj")}</label>
+              <Combobox ref={payeeRef} className="cell" text={payeeText} options={payeeOptions} placeholder={t("Primatelj")}
+                onTextChange={(v) => { setPayeeText(v); setPayeeId(null); }} onPick={onPayeePick} onKeyDown={onKey} />
+            </>
+          )}
+          {!transfer && (
+            <>
+              <label>{t("Kategorija")}</label>
+              {categoryField}
+            </>
+          )}
           <label>{t("Bilješka")}</label>
           <input className="cell" value={memo} onChange={(e) => setMemo(e.target.value)} onKeyDown={onKey} aria-label={t("Bilješka")} />
           <label>{t("Broj")}</label>

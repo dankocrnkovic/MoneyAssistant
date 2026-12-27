@@ -7,6 +7,8 @@
   border: 1px solid var(--border); font-size: 12.5px; line-height: 1.5; }
 .expense-notes li.warn { color: var(--warn); }
 .expense-account { margin-bottom: 9px; }
+/* In line with the fields of the editor below it. */
+@media (min-width: 700px) { .form-grid.expense-account { grid-template-columns: 110px minmax(0, 1fr); } }
 .expense-photo { position: sticky; top: 0; }
 .expense-photo img { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
 @media (max-width: 900px) {

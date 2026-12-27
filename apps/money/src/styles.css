@@ -773,8 +773,8 @@ button.home-list-row:hover { background: var(--row-hover); }
 
 /* ---------- menu bottom, add account ---------- */
 .sidebar-bottom { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--side-line); }
-.sidebar-bottom .db-name { font-size: 11px; color: var(--side-muted); overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
-.sidebar.collapsed .sidebar-bottom .db-name { display: none; }
+.sidebar-bottom .app-version { font-size: 11px; color: var(--side-muted); }
+.sidebar.collapsed .sidebar-bottom .app-version { display: none; }
 .section-right { display: inline-flex; align-items: center; gap: 6px; }
 .side-add {
   display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0;
@@ -940,7 +940,7 @@ button.home-list-row:hover { background: var(--row-hover); }
   .menu-tool { flex: none; width: 48px; height: 48px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
   .menu-del { color: var(--neg); }
   .btn.menu-add { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
-  .menu-db { padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-version { display: block; padding: 0 4px; }
 
   /* the floating add button, above the bottom bar */
   .fab {

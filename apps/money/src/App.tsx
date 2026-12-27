@@ -230,7 +230,7 @@ export default function App() {
           <AccountsList accounts={accounts} portfolioValue={portfolio} onSelect={setView}
             onAddAccount={() => setAddingAccount(true)} onAccountSettings={setSettingsFor} onDeleteAccount={setDeletingAccount} />
         )}
-        {view.kind === "more" && <MoreMenu billsToHandle={billsToHandle} dbPath={dbPath} onSelect={setView} />}
+        {view.kind === "more" && <MoreMenu billsToHandle={billsToHandle} onSelect={setView} />}
         {account && (view.kind === "account" || view.kind === "transactions") && (
           <Register db={db} account={account} accounts={accounts} version={version} onChanged={onChanged}
             onSelectAccount={(id) => setView({ kind: view.kind, id })} onAccountSettings={setSettingsFor} onOpenPortfolio={() => setView({ kind: "portfolio" })} />

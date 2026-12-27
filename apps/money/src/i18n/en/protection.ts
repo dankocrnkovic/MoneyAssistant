@@ -13,15 +13,15 @@ export const protection: Record<string, string> = {
   "Baza u ovoj mapi zaštićena je lozinkom. Upiši lozinku postavljenu na drugom uređaju.":
     "The database in this folder is protected by a password. Enter the password set on the other device.",
   "Upiši lozinku postavljenu na drugom uređaju.": "Enter the password set on the other device.",
-  "Ova vrsta slike ne može se spremiti uz trošak. Spremi je kao JPG pa je ponovno otvori.":
-    "This kind of picture cannot be kept with the expense. Save it as JPG and open it again.",
-  "Trošak je spremljen, ali fotografija nije: {error}": "The expense was saved, but its photo was not: {error}",
-  "Fotografija računa ili uplatnice popunit će obrazac i ostati uz trošak.": "A photo of a receipt or payment slip fills in the form and stays with the expense.",
+  "Ova vrsta slike ne može se spremiti uz transakciju. Spremi je kao JPG pa je ponovno otvori.":
+    "This kind of picture cannot be kept with the transaction. Save it as JPG and open it again.",
+  "Transakcija je spremljena, ali fotografija nije: {error}": "The transaction was saved, but its photo was not: {error}",
+  "Fotografija računa ili uplatnice popunit će obrazac i ostati uz transakciju.": "A photo of a receipt or payment slip fills in the form and stays with the transaction.",
   "Otvaram račun…": "Opening the bill…",
   "Ukloni fotografiju": "Remove photo",
   "Otvori u drugom programu": "Open in another program",
-  "Fotografija će se maknuti s ovog troška na svim uređajima. Trošak ostaje.":
-    "The photo will be removed from this expense on all devices. The expense stays.",
+  "Fotografija će se maknuti s ove transakcije na svim uređajima. Transakcija ostaje.":
+    "The photo will be removed from this transaction on all devices. The transaction stays.",
   "Ova datoteka nije na ovom uređaju. Uređaj koji je ima poslat će je kad se sinkronizira.":
     "This file is not on this device. The device that has it will send it when it syncs.",
   "Prikaži lozinku": "Show password",

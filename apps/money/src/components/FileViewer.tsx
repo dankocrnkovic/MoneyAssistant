@@ -71,7 +71,7 @@ function FileViewer({ db, dbPath, path, onClose, onChanged }: {
         <button className="btn primary" onClick={onClose}>{t("Zatvori")}</button>
       </div>
       {removing && attachment && (
-        <ConfirmDialog title={t("Ukloni fotografiju")} message={t("Fotografija će se maknuti s ovog troška na svim uređajima. Trošak ostaje.")}
+        <ConfirmDialog title={t("Ukloni fotografiju")} message={t("Fotografija će se maknuti s ove transakcije na svim uređajima. Transakcija ostaje.")}
           confirmLabel={t("Ukloni")} onCancel={() => setRemoving(false)}
           onConfirm={() => void deleteAttachment(db, attachment.id).then(() => {
             onChanged();

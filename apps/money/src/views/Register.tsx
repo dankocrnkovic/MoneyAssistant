@@ -195,8 +195,8 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
         </div>
         <div className="register-tools">
           {!account.closed && (
-            <button className="btn home-add" onClick={() => setAddingExpense(true)} title={t("Novi trošak, upisan ili s fotografije računa")}>
-              <Icon name="plus" size={15} /> {t("Dodaj trošak")}
+            <button className="btn home-add" onClick={() => setAddingExpense(true)} title={t("Nova transakcija, upisana ili s fotografije računa")}>
+              <Icon name="plus" size={15} /> {t("Dodaj transakciju")}
             </button>
           )}
           <input
@@ -386,7 +386,7 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
         />
       )}
       {addingExpense && (
-        <AddExpenseDialog db={db} accounts={accounts} defaultAccountId={account.id} anyKind={narrow} onClose={() => setAddingExpense(false)}
+        <AddExpenseDialog db={db} accounts={accounts} defaultAccountId={account.id} onClose={() => setAddingExpense(false)}
           onSaved={() => { setAddingExpense(false); onChanged(); }} />
       )}
     </section>

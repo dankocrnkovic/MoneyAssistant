@@ -22,7 +22,7 @@ export const ai: Record<string, string> = {
     "You need your own API key with credit (OpenAI: platform.openai.com/api-keys); you pay the provider, about 0.001 USD per receipt. A ChatGPT subscription does not include the API. Checking the key sends only a short test question.",
   // What is sent, before turning it on
   "Slanje računa: {name}": "Sending receipts: {name}",
-  "Kad slikaš ili otvoriš račun u obrascu za novi trošak, {name} dobiva:": "When you take or open a receipt photo in the new expense form, {name} receives:",
+  "Kad slikaš ili otvoriš račun u obrascu za novu transakciju, {name} dobiva:": "When you take or open a receipt photo in the new transaction form, {name} receives:",
   "fotografiju računa, smanjenu i bez podataka o mjestu snimanja;": "the receipt photo, made smaller and without the place it was taken;",
   "nazive svih kategorija;": "the names of all your categories;",
   "nazive najviše 300 primatelja kojima najčešće plaćaš, među njima i osoba.": "the names of up to 300 payees you pay most often, including people.",

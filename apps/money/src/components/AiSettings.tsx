@@ -137,7 +137,7 @@ export function AiSettings({ dbPath, onKeyChanged }: { dbPath: string; onKeyChan
       {dialog === "consent" && provider && (
         <Modal title={t("Slanje računa: {name}", { name: provider.name })} onClose={() => setDialog(null)} width={520} fullScreen={false}>
           <div className="modal-body">
-            <p>{t("Kad slikaš ili otvoriš račun u obrascu za novi trošak, {name} dobiva:", { name: provider.name })}</p>
+            <p>{t("Kad slikaš ili otvoriš račun u obrascu za novu transakciju, {name} dobiva:", { name: provider.name })}</p>
             <ul>
               <li>{t("fotografiju računa, smanjenu i bez podataka o mjestu snimanja;")}</li>
               <li>{t("nazive svih kategorija;")}</li>

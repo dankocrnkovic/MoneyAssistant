@@ -21,7 +21,7 @@ import "./AddExpenseDialog.css";
 /** A phone or tablet: a photo is taken with the camera or picked from the gallery. */
 const hasCamera = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
-/** Account types an everyday expense is paid from (as in @money/db receipts.ts). */
+/** Account types an everyday transaction is paid from (as in @money/db receipts.ts). */
 const SPENDING_TYPES = ["bank", "cash", "credit", "other"];
 
 interface Note {
@@ -37,7 +37,7 @@ function notesFor(photo: ReceiptPhoto, fields: ReceiptFields, s: ReceiptSuggesti
   const warn = (text: string) => notes.push({ text, warn: true });
   if (photo.slip) return [...slipNotes(fields), ...suggestionNotes(s)];
   if (!photo.qr && !photo.text.trim()) {
-    warn(t("Na fotografiji nije pronađen ni QR kod ni tekst. Upiši trošak ručno."));
+    warn(t("Na fotografiji nije pronađen ni QR kod ni tekst. Upiši podatke ručno."));
     return notes;
   }
   if (!photo.ocr) info(t("Tekst računa nije pročitan jer ovdje nema OCR-a; podaci su samo s QR koda."));
@@ -116,23 +116,22 @@ function suggestionNotes(s: ReceiptSuggestion): Note[] {
 }
 
 /**
- * A new expense, typed in or read from a photo of a receipt: the
+ * A new transaction (expense, income or transfer), typed in or read from a photo of a receipt: the
  * QR code and the text fill the transaction editor, the user corrects them and saves.
  */
-export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = false, onClose, onSaved }: {
+export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSaved }: {
   db: Db;
   accounts: AccountSummary[];
-  /** Account chosen at first (the register's own), when it is one expenses are paid from. */
+  /** Account chosen at first (the register's own). */
   defaultAccountId?: string;
-  /** The round button of a phone's register: any new transaction (income, transfer), so in any open account. */
-  anyKind?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const spending = accounts.filter((a) => !a.closed && (anyKind || SPENDING_TYPES.includes(a.type)));
-  const title = anyKind ? t("Nova transakcija") : t("Novi trošak");
+  const open = accounts.filter((a) => !a.closed);
+  const title = t("Nova transakcija");
   const [accountId, setAccountId] = useState(() =>
-    (spending.find((a) => a.id === defaultAccountId) ?? spending.find((a) => a.isDefault) ?? spending.find((a) => a.favorite) ?? spending[0])?.id ?? "");
+    (open.find((a) => a.id === defaultAccountId) ?? open.find((a) => a.isDefault)
+      ?? open.find((a) => a.favorite && SPENDING_TYPES.includes(a.type)) ?? open.find((a) => SPENDING_TYPES.includes(a.type)) ?? open[0])?.id ?? "");
   const { data: payees } = useAsync(() => listPayees(db), [db]);
   const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
   const [draft, setDraft] = useState<TransactionInput | null>(null);
@@ -144,9 +143,9 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = fal
   const [notes, setNotes] = useState<Note[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  // The photo as it is kept with the expense: reduced, without the camera's data (place, time).
+  // The photo as it is kept with the transaction: reduced, without the camera's data (place, time).
   const [kept, setKept] = useState<Promise<string | null> | null>(null);
-  // The expense is saved but its photo is not: said once, before closing.
+  // The transaction is saved but its photo is not: said once, before closing.
   const [photoError, setPhotoError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -187,7 +186,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = fal
       setNonce((n) => n + 1);
       const noPhoto = inTauri && (await small) === null;
       setNotes([
-        ...(noPhoto ? [{ text: t("Ova vrsta slike ne može se spremiti uz trošak. Spremi je kao JPG pa je ponovno otvori."), warn: true }] : []),
+        ...(noPhoto ? [{ text: t("Ova vrsta slike ne može se spremiti uz transakciju. Spremi je kao JPG pa je ponovno otvori."), warn: true }] : []),
         ...(reading.aiError ? [{ text: t("AI nije pročitao račun, pa se koristi čitanje na uređaju. {reason}", { reason: aiErrorText(reading.aiError) }), warn: true }] : []),
         ...(ai || !photo ? aiNotesFor(reading, provider ?? null, s) : notesFor(photo, fields, s)),
       ]);
@@ -198,13 +197,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = fal
     }
   };
 
-  const changeAccount = (id: string) => {
-    setAccountId(id);
-    if (draft) setDraft({ ...draft, accountId: id });
-    setNonce((n) => n + 1);
-  };
-
-  /** After the expense is saved: its photo is kept, and its seller remembered with the payee. */
+  /** After the transaction is saved: its photo is kept, and its seller remembered with the payee. */
   const finish = async (id: string | undefined) => {
     if (id && receipt) await rememberReceiptPayee(db, receipt, id).catch(() => undefined);
     const photo = await kept;
@@ -224,7 +217,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = fal
   if (photoError) {
     return (
       <Modal title={title} onClose={onSaved} width={420} fullScreen={false}>
-        <div className="modal-body">{t("Trošak je spremljen, ali fotografija nije: {error}", { error: photoError })}</div>
+        <div className="modal-body">{t("Transakcija je spremljena, ali fotografija nije: {error}", { error: photoError })}</div>
         <div className="modal-actions"><button className="btn primary" autoFocus onClick={onSaved}>{t("Zatvori")}</button></div>
       </Modal>
     );
@@ -243,7 +236,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = fal
             <button className="btn" onClick={() => fileRef.current?.click()} disabled={busy}>
               <Icon name="image" size={16} /> {hasCamera ? t("Odaberi sliku") : t("Otvori sliku računa")}
             </button>
-            <span className="muted">{busy ? t("Čitam račun…") : t("Fotografija računa ili uplatnice popunit će obrazac i ostati uz trošak.")}</span>
+            <span className="muted">{busy ? t("Čitam račun…") : t("Fotografija računa ili uplatnice popunit će obrazac i ostati uz transakciju.")}</span>
             {/* `capture` opens the camera at once; without it Android offers the gallery and files. */}
             <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e)} />
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void onFile(e)} />
@@ -262,13 +255,13 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = fal
           )}
           <div className="form-grid expense-account">
             <label htmlFor="expense-account">{t("Račun")}</label>
-            <select id="expense-account" className="cell select" value={accountId} onChange={(e) => changeAccount(e.target.value)}>
-              {spending.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            <select id="expense-account" className="cell select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {open.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </div>
           {accountId && payees && categories ? (
             <TransactionEditor
-              key={`${accountId}:${nonce}`}
+              key={nonce}
               db={db}
               layout="form"
               accountId={accountId}
@@ -281,8 +274,8 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = fal
               onSaved={(id) => void finish(id)}
               onCancel={onClose}
             />
-          ) : !spending.length ? (
-            <p className="muted">{t("Nema otvorenog računa za troškove.")}</p>
+          ) : !open.length ? (
+            <p className="muted">{t("Nema otvorenog računa.")}</p>
           ) : null}
         </div>
         {photoUrl && (

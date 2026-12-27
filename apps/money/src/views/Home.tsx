@@ -108,8 +108,8 @@ export function Home({ db, version, accounts, onNavigate, onChanged }: Props) {
             <h1>{greeting()}</h1>
             <div className="sub">{longDate(new Date(`${today}T12:00:00`))}</div>
           </div>
-          <button className="btn home-add" onClick={() => setAdding(true)} title={t("Novi trošak, upisan ili s fotografije računa")}>
-            <Icon name="plus" size={15} /> {t("Dodaj trošak")}
+          <button className="btn home-add" onClick={() => setAdding(true)} title={t("Nova transakcija, upisana ili s fotografije računa")}>
+            <Icon name="plus" size={15} /> {t("Dodaj transakciju")}
           </button>
         </div>
         <div className="balance-box sensitive-nums">
@@ -125,7 +125,7 @@ export function Home({ db, version, accounts, onNavigate, onChanged }: Props) {
         {data && <HomeBody db={db} version={version} data={data} today={today} month={month} monthIdx={monthIdx} accounts={open} onNavigate={onNavigate} />}
       </div>
       {/* On a phone the add button floats above the bottom bar, within the thumb's reach. */}
-      <button className="fab" onClick={() => setAdding(true)} title={t("Dodaj trošak")} aria-label={t("Dodaj trošak")}>
+      <button className="fab" onClick={() => setAdding(true)} title={t("Dodaj transakciju")} aria-label={t("Dodaj transakciju")}>
         <Icon name="plus" size={26} />
       </button>
       {adding && (
