@@ -66,4 +66,4 @@ Updates carry the project's own signature, and the app refuses any that don't ma
 
 Your database, bills and backups stay in the folders you chose. If the uninstaller offers to delete the application data, that means the app's settings, such as the list of databases and the sync folder.
 
-If your database has a [password](../README.md#password-protection), make sure you know it before you uninstall. You may need it to open the database again.
+If your database has a [password](https://github.com/dankocrnkovic/MoneyAssistant#password-protection), make sure you know it before you uninstall. You may need it to open the database again.

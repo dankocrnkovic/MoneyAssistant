@@ -84,4 +84,4 @@ Text from photos of bills and receipts is read by macOS itself, which does not k
 
 Drag *Money Assistant* from *Applications* to the Trash. Your database, bills and backups stay in the folders you chose.
 
-If your database has a [password](../README.md#password-protection), make sure you know it before you uninstall. You may need it to open the database again.
+If your database has a [password](https://github.com/dankocrnkovic/MoneyAssistant#password-protection), make sure you know it before you uninstall. You may need it to open the database again.

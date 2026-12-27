@@ -12,6 +12,7 @@
     "notices": "node scripts/third-party-notices.mjs",
     "icons": "node scripts/icons.mjs",
     "demo:db": "node scripts/demo-db.ts data/demo.db",
+    "site": "node scripts/site-pages.mjs",
     "screenshots": "node scripts/screenshots.ts",
     "screenshots:guides": "node scripts/guide-screenshots.ts"
   },

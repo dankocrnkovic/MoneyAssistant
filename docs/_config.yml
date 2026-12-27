@@ -1,0 +1,12 @@
+# The website, https://dankocrnkovic.github.io/MoneyAssistant/. GitHub Pages builds it from this folder.
+title: Money Assistant
+description: A personal finance app for Windows, macOS, Android, iPhone and iPad. Your data stays in a file on your own device.
+lang: en
+repository: dankocrnkovic/MoneyAssistant
+defaults:
+  - scope: { path: "" }
+    values: { layout: default }
+# Notes for developers, not for visitors.
+exclude:
+  - 02-izvoz-podataka.md
+  - 03-ponavljajuce-i-budzet.md

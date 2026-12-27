@@ -322,7 +322,7 @@ Reading bills from Gmail needs a Google Cloud project that represents the app. S
      - terms: `https://github.com/xxx/MoneyAssistant/blob/main/TERMS.md`;
      - authorized domain: `github.com`.
 
-     If Google does not accept `github.com`, turn on GitHub Pages (*Settings → Pages*, branch `main`, folder `/`). It renders the same Markdown files at `https://xxx.github.io/MoneyAssistant/` (`PRIVACY.html`, `TERMS.html`), and the authorized domain becomes `xxx.github.io`.
+     If Google does not accept `github.com`, turn on GitHub Pages (*Settings → Pages*, branch `main`, folder `/docs`). The website is then at `https://xxx.github.io/MoneyAssistant/`, with `privacy.html` and `terms.html`. After you change `PRIVACY.md` or `TERMS.md`, run `pnpm site` to copy them there, and the authorized domain becomes `xxx.github.io`.
    - **Audience:** External.
    - **Data access:** add the scope `https://www.googleapis.com/auth/gmail.readonly`.
 4. **Client.** Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client and download its JSON. Save it as `apps/money/src-tauri/google-client.json`; `build.rs` builds it into the app. The file is git-ignored and must never be committed. Without it, the Client ID and secret can be entered in Settings.

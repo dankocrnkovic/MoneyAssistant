@@ -14,7 +14,7 @@ Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [A
 
 You can connect Gmail and Outlook.com at the same time, up to five accounts of each.
 
-**What the app can do in your mail:** only read. It cannot send, change or delete anything. Microsoft's permission covers all your mail, but the app looks only at mails with attachments in the folders you choose. Reading happens on your computer, and the bills are not sent to anyone. If sync is on, they are also copied to your own cloud. Details are in the [privacy policy](../PRIVACY.md#outlookcom-optional).
+**What the app can do in your mail:** only read. It cannot send, change or delete anything. Microsoft's permission covers all your mail, but the app looks only at mails with attachments in the folders you choose. Reading happens on your computer, and the bills are not sent to anyone. If sync is on, they are also copied to your own cloud. Details are in the [privacy policy](privacy.md#outlookcom-optional).
 
 Outlook.com is connected on a **computer**. On a phone you see the same bills through [sync](sync.md).
 

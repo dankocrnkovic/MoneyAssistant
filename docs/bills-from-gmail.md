@@ -16,7 +16,7 @@ Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [A
 4. The bill shows on the *Bills* screen. You link it to a recurring item once, and later bills from the same sender link themselves.
 5. When you pay, you scan the barcode with your banking app and save the transaction with one click.
 
-**What the app can do in your Gmail:** only read. It cannot send, change or delete anything. Google's permission covers all your mail, but the app looks only for mails with your labels that have a PDF. Reading happens on your computer, and the bills are not sent to anyone. If sync is on, they are also copied to your own cloud. Details are in the [privacy policy](../PRIVACY.md#gmail-optional).
+**What the app can do in your Gmail:** only read. It cannot send, change or delete anything. Google's permission covers all your mail, but the app looks only for mails with your labels that have a PDF. Reading happens on your computer, and the bills are not sent to anyone. If sync is on, they are also copied to your own cloud. Details are in the [privacy policy](privacy.md#gmail-optional).
 
 Gmail is connected on a **computer**. On a phone you see the same bills through [sync](sync.md).
 
@@ -92,7 +92,7 @@ On the *Bills* screen click **Add bill…** and pick a PDF or a photo of a paper
 | **Gmail has no labels: …** | The label was renamed or deleted in Gmail. Correct its name in Settings. |
 | **A bill is marked *text*** | It has no barcode, so the details come from its text. Check them before you pay. |
 | **The Gmail sign-in has expired or was revoked** | Click *Reconnect* next to the account in Settings. |
-| **Google does not let you sign in at all** | An app without Google's review may have only 100 users. Save the PDFs from your mail and add them with *Add bill…*. If you build the app yourself, you can use [your own Google project](../README.md#gmail-setup). |
+| **Google does not let you sign in at all** | An app without Google's review may have only 100 users. Save the PDFs from your mail and add them with *Add bill…*. If you build the app yourself, you can use [your own Google project](https://github.com/dankocrnkovic/MoneyAssistant#gmail-setup). |
 
 ## Disconnect
 
