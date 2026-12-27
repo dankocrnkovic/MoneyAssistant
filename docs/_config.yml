@@ -6,5 +6,3 @@ repository: dankocrnkovic/MoneyAssistant
 defaults:
   - scope: { path: "" }
     values: { layout: default }
-# Microsoft reads a file there to check who publishes the apps for OneDrive and Outlook.com.
-include: [".well-known"]
