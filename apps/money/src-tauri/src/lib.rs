@@ -50,6 +50,7 @@ mod prefs;
 mod quotes;
 mod secrets;
 mod sync;
+mod theme;
 mod vault;
 // Sign-in on iPhone and iPad: Apple's sheet over the app.
 #[cfg(target_os = "ios")]
@@ -66,7 +67,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(gdrive::init()).plugin(ocr::mlkit::init()).plugin(secrets::init());
+    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(gdrive::init()).plugin(ocr::mlkit::init()).plugin(secrets::init()).plugin(theme::init());
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(ios::init());
     builder
@@ -114,6 +115,7 @@ pub fn run() {
             ocr::receipt_ocr,
             prefs::prefs_load,
             prefs::prefs_save,
+            theme::app_theme,
             #[cfg(desktop)]
             links::open_project_page,
             ai::ai_providers,

@@ -26,6 +26,8 @@
 -keep class hr.money.app.DrivePlugin { *; }
 -keep class hr.money.app.DriveArgs { *; }
 -keep class hr.money.app.SecretsPlugin { *; }
+-keep class hr.money.app.ThemePlugin { *; }
+-keep class hr.money.app.BarsArgs { *; }
 -keep class hr.money.app.SecretArgs { *; }
 # MSAL and its dependencies (reflection, Gson models).
 -keep class com.microsoft.identity.** { *; }

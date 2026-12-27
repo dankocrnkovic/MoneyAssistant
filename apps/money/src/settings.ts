@@ -18,6 +18,7 @@ export interface AppSettings {
   checkUpdates: boolean;
   /** Blur balances and income (for demos and screenshots). */
   privateMode: boolean;
+  theme: "system" | "light" | "dark";
   /** Receipt photos go to an AI provider. Its API key is never here. */
   aiReceipts: boolean;
   aiProvider: string;
@@ -25,7 +26,7 @@ export interface AppSettings {
 
 const KEY = "money.settings";
 const DEFAULTS: AppSettings = {
-  backupOnClose: false, backupDir: null, backupKeep: 10, recentDbs: [], checkUpdates: true, privateMode: false,
+  backupOnClose: false, backupDir: null, backupKeep: 10, recentDbs: [], checkUpdates: true, privateMode: false, theme: "system",
   aiReceipts: false, aiProvider: "openai",
 };
 

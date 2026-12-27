@@ -142,7 +142,7 @@ For demos and screenshots: *Settings → Privacy* blurs account balances, income
 - **Categories and payees.** Categories have up to three levels (Car : Fuel : Diesel). Add, rename, move, hide, merge, or delete with transactions moved elsewhere.
 - **Backups.** The database is copied to a folder of your choice when the app closes, if anything changed since the last copy, and before every upgrade of its format. The `bills/` folder is not part of these copies.
 - **More than one database?** Keep each in its own folder: databases in the same folder share `bills/`.
-- **Settings.** Pick the database, keep a list of recent ones, choose the interface language, and install updates from GitHub Releases.
+- **Settings.** Pick the database, keep a list of recent ones, choose the interface language and a light or dark theme, and install updates from GitHub Releases.
 
 The app for Android and iPhone has the same screens in a phone layout; an iPad shows them as on a computer. Money import, connecting Gmail or Outlook.com and backups to a folder are only on computers.
 

@@ -14,6 +14,7 @@ import { aiAvailable } from "../ai.ts";
 import { syncNow } from "../sync.ts";
 import { AboutSettings } from "../components/AboutSettings.tsx";
 import { setPrivateMode } from "../privacy.ts";
+import { setTheme, type Theme } from "../theme.ts";
 import { isMac } from "../platform.ts";
 import { backupDatabase, lastBackup, loadSettings, saveSettings, type BackupResult } from "../settings.ts";
 
@@ -33,7 +34,7 @@ interface Section {
   content: ReactNode;
 }
 
-/** Settings of this installation: language, which database is open, backups on close. */
+/** Settings of this installation: language, theme, which database is open, backups on close. */
 export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
   const [settings, setSettings] = useState(loadSettings);
   const [dirText, setDirText] = useState(settings.backupDir ?? "");
@@ -90,6 +91,21 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
           <p className="muted small-note">
             {t("Iznosi i datumi i dalje se pišu u obliku 1.234,56 i 19.12.2026., bez obzira na jezik.")}
           </p>
+        </div>
+      ),
+    },
+    {
+      id: "appearance", label: t("Izgled"), content: (
+        <div className="card">
+          <h2>{t("Tema")}</h2>
+          <div className="settings-row">
+            <div className="seg">
+              {([["system", t("Prema sustavu")], ["light", t("Svijetla")], ["dark", t("Tamna")]] as [Theme, string][]).map(([id, label]) => (
+                <button key={id} className={settings.theme === id ? "on" : ""} aria-pressed={settings.theme === id}
+                  onClick={() => { setTheme(id); setSettings(loadSettings()); }}>{label}</button>
+              ))}
+            </div>
+          </div>
         </div>
       ),
     },

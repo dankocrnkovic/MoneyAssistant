@@ -92,7 +92,7 @@ objc2-vision = { version = "0.3", default-features = false, features = [
 block2 = "0.6"
 objc2-authentication-services = { version = "0.3", default-features = false, features = ["std", "block2", "ASWebAuthenticationSession"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSSet", "NSURL"] }
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIDevice", "UIResponder", "UIScene", "UIView", "UIWindow", "UIWindowScene"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIDevice", "UIInterface", "UIResponder", "UIScene", "UIView", "UIWindow", "UIWindowScene"] }
 
 # Key derivation and page encryption are very slow without optimization, also while developing.
 [profile.dev.package]

@@ -42,7 +42,7 @@ thread_local! {
 }
 
 /// The app's window on screen.
-fn window(mtm: MainThreadMarker) -> Option<Retained<UIWindow>> {
+pub fn window(mtm: MainThreadMarker) -> Option<Retained<UIWindow>> {
     let scenes = UIApplication::sharedApplication(mtm).connectedScenes();
     let windows: Vec<_> = scenes
         .iter()

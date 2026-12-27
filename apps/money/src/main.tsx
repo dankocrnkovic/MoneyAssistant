@@ -5,6 +5,7 @@ import { getLang, onLangChange, setLang, setOnLangSaved, type Lang } from "./i18
 import { onIos } from "./db.ts";
 import { restorePrefs, savePrefs } from "./prefs.ts";
 import { applyPrivateMode } from "./privacy.ts";
+import { applyTheme, followSystemTheme } from "./theme.ts";
 import { keepFocusedFieldVisible } from "./narrow.ts";
 import "./styles.css";
 
@@ -30,6 +31,8 @@ void restorePrefs().then((restored) => {
   const lang = localStorage.getItem("money.lang");
   if (restored.includes("money.lang") && (lang === "hr" || lang === "en") && lang !== getLang()) setLang(lang as Lang);
   setOnLangSaved(savePrefs);
+  applyTheme();
+  followSystemTheme();
   applyPrivateMode();
   keepFocusedFieldVisible();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
