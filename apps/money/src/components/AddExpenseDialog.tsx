@@ -35,6 +35,7 @@ function notesFor(photo: ReceiptPhoto, fields: ReceiptFields, s: ReceiptSuggesti
   const notes: Note[] = [];
   const info = (text: string) => notes.push({ text, warn: false });
   const warn = (text: string) => notes.push({ text, warn: true });
+  if (photo.slip) return [...slipNotes(fields), ...suggestionNotes(s)];
   if (!photo.qr && !photo.text.trim()) {
     warn(t("Na fotografiji nije pronađen ni QR kod ni tekst. Upiši trošak ručno."));
     return notes;
@@ -48,13 +49,23 @@ function notesFor(photo: ReceiptPhoto, fields: ReceiptFields, s: ReceiptSuggesti
   return [...notes, ...suggestionNotes(s)];
 }
 
+/** For a payment slip: the barcode has everything but the date. */
+function slipNotes(fields: ReceiptFields): Note[] {
+  const notes: Note[] = [{ text: t("Podaci su s barkoda uplatnice, a datum je današnji."), warn: false }];
+  if (fields.total === null) notes.push({ text: t("Iznos nije prepoznat."), warn: true });
+  return notes;
+}
+
 /** The same for a receipt the AI read. */
 function aiNotesFor({ fields, ai }: ReceiptReading, provider: AiProvider | null, s: ReceiptSuggestion): Note[] {
   const notes: Note[] = [];
   const warn = (text: string) => notes.push({ text, warn: true });
   notes.push({ text: t("Račun je pročitao {name}. Provjeri podatke prije spremanja.", { name: providerName(provider) }), warn: false });
-  if (fields.total === null) warn(t("Iznos nije prepoznat."));
-  if (fields.date === null) warn(t("Datum nije prepoznat; upisan je današnji."));
+  if (fields.slip) notes.push(...slipNotes(fields));
+  else {
+    if (fields.total === null) warn(t("Iznos nije prepoznat."));
+    if (fields.date === null) warn(t("Datum nije prepoznat; upisan je današnji."));
+  }
   if (fields.conflicts.includes("total")) warn(t("Iznos na QR kodu i u tekstu se razlikuju; upisan je iznos s QR koda."));
   if (fields.conflicts.includes("date")) warn(t("Datum na QR kodu i u tekstu se razlikuju; upisan je datum s QR koda."));
   if (!ai) return notes;
@@ -232,7 +243,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, anyKind = fal
             <button className="btn" onClick={() => fileRef.current?.click()} disabled={busy}>
               <Icon name="image" size={16} /> {hasCamera ? t("Odaberi sliku") : t("Otvori sliku računa")}
             </button>
-            <span className="muted">{busy ? t("Čitam račun…") : t("Fotografija fiskalnog računa popunit će obrazac i ostati uz trošak.")}</span>
+            <span className="muted">{busy ? t("Čitam račun…") : t("Fotografija računa ili uplatnice popunit će obrazac i ostati uz trošak.")}</span>
             {/* `capture` opens the camera at once; without it Android offers the gallery and files. */}
             <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e)} />
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void onFile(e)} />

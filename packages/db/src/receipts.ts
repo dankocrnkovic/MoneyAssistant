@@ -151,7 +151,7 @@ export async function suggestReceiptExpense(
     if (d) duplicate = d;
   }
 
-  const memo = [opts.ai?.note, r.time, r.receiptNumber ? `račun ${r.receiptNumber}` : null].filter(Boolean).join(" · ") || null;
+  const memo = [opts.ai?.note ?? r.slip?.description, r.time, r.receiptNumber ? `račun ${r.receiptNumber}` : null].filter(Boolean).join(" · ") || null;
   return {
     input: {
       accountId, date, amount,
@@ -176,7 +176,7 @@ const LEARNED = "receipt_payee:";
  * next receipt from there gets it (and through its history, the category) without guessing.
  */
 export async function rememberReceiptPayee(
-  db: Db, r: Pick<ReceiptFields, "oib" | "merchant">, transactionId: string,
+  db: Db, r: Pick<ReceiptFields, "oib" | "merchant" | "slip">, transactionId: string,
 ): Promise<void> {
   const [t] = await db.select<{ payee_id: string | null }>("SELECT payee_id FROM txn WHERE id = ?", [transactionId]);
   if (!t?.payee_id) return;

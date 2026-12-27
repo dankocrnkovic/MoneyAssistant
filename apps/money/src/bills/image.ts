@@ -48,18 +48,24 @@ export async function decodeImage(bytes: Uint8Array): Promise<ImageBitmap> {
   }
 }
 
+/** HUB3 records of the payment slips in a photo, turned by `angles` degrees when there is none as taken. */
+export async function photoSlips(bitmap: ImageBitmap, angles: readonly number[] = DESKEW_ANGLES): Promise<string[]> {
+  const image = pixels(bitmap, MAX_SIDE, 0);
+  let slips = await hub3Slips(image);
+  // Uneven light and grain on paper: once more with a global threshold and denoising.
+  if (!slips.length) slips = await hub3Slips(image, { binarizer: "GlobalHistogram", tryDenoise: true });
+  for (const angle of angles) {
+    if (slips.length) break;
+    slips = await hub3Slips(pixels(bitmap, MAX_SIDE, angle));
+  }
+  return slips;
+}
+
 export async function readBillImage(bytes: Uint8Array, ocr?: () => Promise<string | null>): Promise<BillPdf> {
   const bitmap = await decodeImage(bytes);
   let slips: string[];
   try {
-    const image = pixels(bitmap, MAX_SIDE, 0);
-    slips = await hub3Slips(image);
-    // Uneven light and grain on paper: once more with a global threshold and denoising.
-    if (!slips.length) slips = await hub3Slips(image, { binarizer: "GlobalHistogram", tryDenoise: true });
-    for (const angle of DESKEW_ANGLES) {
-      if (slips.length) break;
-      slips = await hub3Slips(pixels(bitmap, MAX_SIDE, angle));
-    }
+    slips = await photoSlips(bitmap);
   } finally {
     bitmap.close();
   }

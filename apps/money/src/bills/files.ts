@@ -58,6 +58,39 @@ export function importBillFiles(dbPath: string, paths: readonly string[]): Promi
   return invoke<ImportedFile[]>("bill_import", { dbPath, paths: [...paths] });
 }
 
+/** Base64 of a file, without building a huge string by hand. */
+export function toBase64(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(new Error("Datoteka se ne može pročitati."));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Largest bill file taken (MAX_IMPORT_BYTES in src-tauri/src/bills.rs). */
+const MAX_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Phone or tablet: saves picked files in bills/, like importBillFiles. The web view reads them, because
+ * the system's file dialog gives no paths there (content:// on Android, file:// on iOS).
+ */
+export async function importPickedFiles(dbPath: string, files: readonly File[]): Promise<ImportedFile[]> {
+  const out: ImportedFile[] = [];
+  // One at a time: each photo is held in memory as text.
+  for (const f of files) {
+    try {
+      if (f.size > MAX_BYTES) throw new Error("Datoteka je veća od 25 MB.");
+      out.push(await invoke<ImportedFile>("bill_import_data", {
+        dbPath, fileName: f.name, modifiedMs: Math.round(f.lastModified || Date.now()), data: await toBase64(f),
+      }));
+    } catch (e) {
+      out.push({ fileName: f.name, pdf: null, modifiedMs: 0, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return out;
+}
+
 /** Kinds of bill files the app reads: PDFs, and photos of paper bills as phone cameras save them. */
 export const BILL_FILE_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "webp"];
 

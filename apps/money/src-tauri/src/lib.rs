@@ -109,6 +109,7 @@ pub fn run() {
             #[cfg(desktop)]
             bills::bill_open,
             bills::bill_import,
+            bills::bill_import_data,
             ocr::bill_ocr,
             ocr::receipt_ocr,
             prefs::prefs_load,

@@ -3,7 +3,7 @@ import { addInboxBill, getInboxBill, getSetting, knownMessageIds, reconcileBills
 import { GMAIL } from "../gmail.ts";
 import { loadUnfinished, saveUnfinished, type MailSource } from "../mail.ts";
 import { OUTLOOK } from "../outlook.ts";
-import { billOcr, billPdf, discardPdfs, importBillFiles, isBillImage } from "./files.ts";
+import { billOcr, billPdf, discardPdfs, importBillFiles, importPickedFiles, isBillImage, type ImportedFile } from "./files.ts";
 import type { BillPdf } from "./pdf.ts";
 
 /**
@@ -293,7 +293,15 @@ export async function importBillPdfs(
  * their text from the OCR built into Windows or macOS.
  */
 export async function importBillPaths(db: Db, dbPath: string, paths: readonly string[]): Promise<ImportSummary> {
-  const files = await importBillFiles(dbPath, paths);
+  return importSaved(db, dbPath, await importBillFiles(dbPath, paths));
+}
+
+/** Phone or tablet: files picked in the web view → copies in bills/ → bills, like importBillPaths. */
+export async function importBillPicked(db: Db, dbPath: string, files: readonly File[]): Promise<ImportSummary> {
+  return importSaved(db, dbPath, await importPickedFiles(dbPath, files));
+}
+
+async function importSaved(db: Db, dbPath: string, files: readonly ImportedFile[]): Promise<ImportSummary> {
   const inputs: PdfInput[] = files.filter((f) => f.pdf).map((f) => {
     const path = f.pdf!.path;
     const bytes = () => billPdf(dbPath, path);

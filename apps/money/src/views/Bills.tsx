@@ -6,11 +6,11 @@ import {
 } from "@money/db";
 import { t, tc, tError, textLocale } from "../i18n/index.ts";
 import { Amount, formatDate } from "../format.tsx";
-import { inTauri } from "../db.ts";
+import { inTauri, onMobile } from "../db.ts";
 import { RowActions } from "../components/RowMenu.tsx";
 import { isBillImage, pickBillFiles } from "../bills/files.ts";
 import { viewFile } from "../components/FileViewer.tsx";
-import { importBillBlobs, importBillPaths, lastMailScan, MAIL_SOURCES, scanAllMail, type ImportSummary } from "../bills/scan.ts";
+import { importBillBlobs, importBillPaths, importBillPicked, lastMailScan, MAIL_SOURCES, scanAllMail, type ImportSummary } from "../bills/scan.ts";
 import { EnterBillDialog, LinkBillDialog } from "../components/BillDialogs.tsx";
 import "./Bills.css";
 
@@ -115,7 +115,8 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
     }
   };
   const addFiles = async () => {
-    if (!inTauri) return fileInput.current?.click();
+    // A phone's file dialog gives no paths, so there the web view picks and reads the files.
+    if (!inTauri || onMobile) return fileInput.current?.click();
     const paths = await pickBillFiles();
     if (paths.length) await importing(() => importBillPaths(db, dbPath, paths));
   };
@@ -235,7 +236,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
-          if (files.length) void importing(() => importBillBlobs(db, files));
+          if (files.length) void importing(() => (inTauri ? importBillPicked(db, dbPath, files) : importBillBlobs(db, files)));
         }} />
       <header className="view-header">
         <div>

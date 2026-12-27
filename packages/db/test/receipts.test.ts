@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { readReceipt, type ReceiptFields } from "@money/core";
+import { parseHub3, readReceipt, slipFields, type ReceiptFields } from "@money/core";
 import { NodeDb } from "../src/node.ts";
 import { listReceiptPayees, migrate, rememberReceiptPayee, saveTransaction, suggestReceiptExpense } from "../src/index.ts";
 
@@ -133,5 +133,16 @@ describe("suggestReceiptExpense with an AI's choice", () => {
     const names = (await listReceiptPayees(db)).map((p) => p.name);
     expect(names[0]).toBe("Konzum");
     expect(names).not.toContain("Poslodavac");
+  });
+
+  it("fills in a payment slip and remembers its payee, also when the AI writes the whole name", async () => {
+    const slip = parseHub3(["HRVHUB30", "EUR", "000000000004250", "", "", "", "PRIMJER ZAVOD ZA OSIGURAN", "", "", "HR1210010051863000160", "HR63", "1-2", "", "Premija za prosinac"].join("\n"))!;
+    const fields = slipFields(slip, readReceipt(""));
+    const first = await suggestReceiptExpense(db, fields, { accountId: "A", today: "2026-12-20" });
+    expect(first.payee.kind).toBe("new");
+    expect(first.input).toMatchObject({ accountId: "A", date: "2026-12-20", amount: -4250, memo: "Premija za prosinac" });
+    await rememberReceiptPayee(db, fields, await tx("A", "2026-11-12", -6000, "home", "Osiguranje"));
+    const next = await suggestReceiptExpense(db, { ...fields, merchant: "Primjer zavod za osiguranje" }, { ...at, today: "2026-12-20" });
+    expect(next).toMatchObject({ payee: { name: "Osiguranje", via: "learned" }, input: { categoryId: "home" } });
   });
 });

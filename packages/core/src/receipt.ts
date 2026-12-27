@@ -1,6 +1,7 @@
 import { parseMoney, type Cents } from "./money.ts";
 import { isValidDate, type IsoDate } from "./dates.ts";
 import { payeeWords } from "./bills.ts";
+import type { Hub3 } from "./hub3.ts";
 
 /**
  * A Croatian fiscal receipt (café, restaurant, shop) read from a photo: the QR code and the OCR
@@ -81,6 +82,25 @@ export interface ReceiptFields {
   jir: string | null;
   /** Total and date read from both the QR and the text, and they differ: the QR wins. */
   conflicts: ("total" | "date")[];
+  /** Set when the photo shows a payment slip (HUB3 barcode), not a fiscal receipt. */
+  slip?: { payeeName: string; description: string | null };
+}
+
+/**
+ * The fields of a photographed payment slip: the barcode tells the payee, the amount and what it
+ * is for. The text around it (a letter, a reminder) names other sums, people and dates, so nothing
+ * else is taken from it. No date: the expense is made when the slip is paid.
+ */
+export function slipFields(slip: Hub3, local: ReceiptFields): ReceiptFields {
+  const name = slip.payee.name.trim();
+  return {
+    merchant: name || local.merchant,
+    headerLines: name ? [name] : local.headerLines,
+    oib: null, date: null, time: null,
+    total: slip.amount || null,
+    payment: "transfer", receiptNumber: null, jir: null, conflicts: [],
+    slip: { payeeName: name, description: slip.description.trim() || null },
+  };
 }
 
 /** Labels before the total, most specific first. */
@@ -309,12 +329,17 @@ export function plainWords(text: string): Set<string> {
   );
 }
 
-/** Keys under which the payee chosen for a seller is remembered: its OIB, and its cleaned name. */
-export function sellerKeys(r: Pick<ReceiptFields, "oib" | "merchant">): string[] {
+/**
+ * Keys under which the payee chosen for a seller is remembered: its OIB, and its cleaned name. A
+ * slip's payee also by the name in the barcode, which is cut to 25 characters but always the same.
+ */
+export function sellerKeys(r: Pick<ReceiptFields, "oib" | "merchant" | "slip">): string[] {
   const keys: string[] = [];
   if (r.oib) keys.push(`oib:${r.oib}`);
-  const name = [...plainWords(payeeNameFromMerchant(r.merchant) ?? "")].join(" ");
-  if (name) keys.push(`name:${name}`);
+  for (const merchant of [r.slip?.payeeName ?? null, r.merchant]) {
+    const name = [...plainWords(payeeNameFromMerchant(merchant) ?? "")].join(" ");
+    if (name && !keys.includes(`name:${name}`)) keys.push(`name:${name}`);
+  }
   return keys;
 }
 

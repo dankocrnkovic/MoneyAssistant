@@ -1,5 +1,5 @@
 import {
-  aiReceiptFields, askAboutReceipt, linesByCategory, parseAiReceipt, readReceipt,
+  aiReceiptFields, askAboutReceipt, linesByCategory, parseAiReceipt, readReceipt, slipFields,
   type AiReceipt, type ReceiptFields, type ReceiptLines,
 } from "@money/core";
 import type { CategoryOption } from "@money/db";
@@ -61,7 +61,7 @@ export interface ReceiptReading {
   ai: {
     receipt: AiReceipt;
     lines: ReceiptLines;
-    /** Without a QR code: a total or date read differently on the device. */
+    /** Without a QR code or slip: a total or date read differently on the device. */
     localTotal: ReceiptFields["total"];
     localDate: ReceiptFields["date"];
   } | null;
@@ -83,7 +83,8 @@ export async function readReceiptWithAi(
 
   const photo = device.status === "fulfilled" ? device.value : null;
   const qr = photo?.qr ?? null;
-  const local = readReceipt(photo?.text ?? "", qr);
+  const printed = readReceipt(photo?.text ?? "", qr);
+  const local = photo?.slip ? slipFields(photo.slip, printed) : printed;
   if (!receipt) return { photo, fields: local, ai: null, aiError };
 
   const fields = aiReceiptFields(receipt, qr, local);
@@ -94,8 +95,8 @@ export async function readReceiptWithAi(
     ai: {
       receipt,
       lines: linesByCategory(receipt.items, fields.total ?? receipt.items.reduce((s, i) => s + i.amount, 0)),
-      localTotal: qr?.amount != null ? null : differs(local.total, receipt.total),
-      localDate: qr?.date ? null : differs(local.date, receipt.date),
+      localTotal: local.slip || qr?.amount != null ? null : differs(local.total, receipt.total),
+      localDate: local.slip || qr?.date ? null : differs(local.date, receipt.date),
     },
     aiError: null,
   };

@@ -1,6 +1,6 @@
 # Privacy policy
 
-**Money Assistant** · Effective 25 December 2026
+**Money Assistant** · Effective 27 December 2026
 
 > **In short:** Money Assistant runs on your computer, phone or tablet and keeps your data there. The developer does not collect, receive or store any of your data. The app has no servers, no accounts, no analytics of its own and no advertising. A few optional features contact other services directly; they are listed below, and reading receipts with AI is off until you turn it on.
 
@@ -73,7 +73,7 @@ You can add bills by hand: PDF files, or photos of paper bills (JPG, PNG, WebP).
 
 ## Receipt photos
 
-When you add an expense from a photo of a receipt, the photo is read the same way, on your device. For the text recognition the photo may be written to a temporary file that is deleted right after. When you save the expense, a smaller copy of the photo, without the data the camera adds to it (such as the place it was taken), is saved with it in the `bills/` folder. You can remove it from the expense at any time. If you do not save the expense, the photo is not kept.
+When you add an expense from a photo of a receipt or payment slip, the photo is read the same way, on your device. For the text recognition the photo may be written to a temporary file that is deleted right after. When you save the expense, a smaller copy of the photo, without the data the camera adds to it (such as the place it was taken), is saved with it in the `bills/` folder. You can remove it from the expense at any time. If you do not save the expense, the photo is not kept.
 
 This is all that happens unless you turn on AI receipt reading.
 
@@ -85,9 +85,9 @@ On Android, text in photos is read with Google's ML Kit. The photo and its text 
 
 This is **off by default**. It works only after you enter your own API key and turn it on in *Settings → AI receipt reading*, where the app first tells you what is sent. The only provider at this time is OpenAI.
 
-While it is on, each receipt photo you take or open in the *New expense* form is sent from your device directly to OpenAI (`api.openai.com`), together with what its model needs to fill in the form:
+While it is on, each photo of a receipt or payment slip you take or open in the *New expense* form is sent from your device directly to OpenAI (`api.openai.com`), together with what its model needs to fill in the form:
 
-- the **photo of the receipt**, made smaller and without the data the camera adds to it (such as the place it was taken). Everything visible in the photo is sent, for example the shop, the items, and a loyalty card number or a name if they are printed on it;
+- the **photo**, made smaller and without the data the camera adds to it (such as the place it was taken). Everything visible in the photo is sent, for example the shop, the items, and a loyalty card number or a name if they are printed on it. A payment slip or the letter above it can show your name, address and policy or customer number;
 - the **names of all your categories**;
 - the **names of up to 300 payees** you pay most often. These can include names of people.
 

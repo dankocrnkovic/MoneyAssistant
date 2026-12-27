@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { FiscalQr } from "@money/core";
+import { parseHub3, type FiscalQr } from "@money/core";
 import type { CategoryOption } from "@money/db";
 import { aiAsk, aiErrorText, AiFailure } from "../src/ai.ts";
 import { askAi, readReceiptWithAi } from "../src/bills/aiReceipt.ts";
@@ -42,6 +42,18 @@ describe("readReceiptWithAi", () => {
     expect(r.fields).toMatchObject({ total: 1050, conflicts: ["total"] });
     expect(r.ai?.lines.lines.reduce((s, l) => s + l.amount, 0)).toBe(1050);
     expect(r.ai?.lines.difference).toBe(50);
+  });
+
+  it("takes the payee and amount from a payment slip, with or without the AI", async () => {
+    const slip = parseHub3(["HRVHUB30", "EUR", "000000000004250", "", "", "", "PRIMJER ZAVOD ZA OSIGURAN", "", "", "HR1210010051863000160", "HR63", "1-2", "", "Premija"].join("\n"));
+    // The letter above the slip has other sums and dates.
+    const letter = local({ slip, text: "OPOMENA\nDatum: 10.12.2026.\nUKUPNO 310,40" });
+    const device = await readReceiptWithAi(bytes, null, letter);
+    expect(device.fields).toMatchObject({ merchant: "PRIMJER ZAVOD ZA OSIGURAN", total: 4250, date: null, slip: { description: "Premija" } });
+    const answer = reply({ merchant: "Primjer zavod za osiguranje", total: 310.40, date: "2026-12-10", items: [{ name: "Premija", amount: 42.50, category: "c2" }] });
+    const both = await readReceiptWithAi(bytes, ai(async () => answer), letter);
+    expect(both.fields).toMatchObject({ merchant: "Primjer zavod za osiguranje", total: 4250, date: null });
+    expect(both.ai).toMatchObject({ localTotal: null, localDate: null, lines: { lines: [{ categoryId: "home", amount: 4250 }] } });
   });
 
   it("tells when the device read another amount and there is no QR code", async () => {

@@ -164,6 +164,7 @@ export const entry: Record<string, string> = {
   "Fotografija fiskalnog računa popunit će obrazac.": "A photo of a fiscal receipt fills in the form.",
   "Fotografija računa": "Receipt photo",
   "Nema otvorenog računa za troškove.": "No open account for expenses.",
+  "Podaci su s barkoda uplatnice, a datum je današnji.": "The details come from the payment slip's barcode, and the date is today.",
   "Na fotografiji nije pronađen ni QR kod ni tekst. Upiši trošak ručno.": "No QR code or text was found in the photo. Enter the expense by hand.",
   "Tekst računa nije pročitan jer ovdje nema OCR-a; podaci su samo s QR koda.": "The receipt text was not read because there is no OCR here; the details come from the QR code only.",
   "Iznos nije prepoznat.": "The amount was not recognized.",

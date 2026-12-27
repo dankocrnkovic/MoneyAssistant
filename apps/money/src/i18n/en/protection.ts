@@ -16,7 +16,7 @@ export const protection: Record<string, string> = {
   "Ova vrsta slike ne može se spremiti uz trošak. Spremi je kao JPG pa je ponovno otvori.":
     "This kind of picture cannot be kept with the expense. Save it as JPG and open it again.",
   "Trošak je spremljen, ali fotografija nije: {error}": "The expense was saved, but its photo was not: {error}",
-  "Fotografija fiskalnog računa popunit će obrazac i ostati uz trošak.": "A photo of the receipt fills in the form and stays with the expense.",
+  "Fotografija računa ili uplatnice popunit će obrazac i ostati uz trošak.": "A photo of a receipt or payment slip fills in the form and stays with the expense.",
   "Otvaram račun…": "Opening the bill…",
   "Ukloni fotografiju": "Remove photo",
   "Otvori u drugom programu": "Open in another program",

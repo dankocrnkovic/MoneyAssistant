@@ -62,6 +62,9 @@ pub(crate) fn db_folder(db_path: &str) -> Result<PathBuf, String> {
 /// Bill files kept in bills/: PDFs, and photos of paper bills as phone cameras save them.
 const BILL_EXTENSIONS: &[&str] = &["pdf", "jpg", "jpeg", "png", "webp"];
 
+const NOT_A_BILL: &str = "Nije PDF ni fotografija (JPG, PNG, WebP).";
+const HEIC: &str = "HEIC fotografije nisu podržane: spremi ih kao JPG.";
+
 /// The kind of a bill file by its extension (lower case), when it is one the app reads.
 fn bill_extension(path: &Path) -> Option<String> {
     let ext = path.extension()?.to_string_lossy().to_lowercase();
@@ -77,6 +80,16 @@ fn has_signature(ext: &str, bytes: &[u8]) -> bool {
         "webp" => bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
         _ => false,
     }
+}
+
+/// The kind of a bill file by how it starts, for a file without a usable name.
+fn kind_of(bytes: &[u8]) -> Option<&'static str> {
+    ["pdf", "jpg", "png", "webp"].into_iter().find(|ext| has_signature(ext, bytes))
+}
+
+/// Whether `bytes` are a HEIC/HEIF photo (an ISO media file of one of these brands).
+fn is_heic(bytes: &[u8]) -> bool {
+    bytes.len() >= 12 && &bytes[4..8] == b"ftyp" && [&b"heic"[..], b"heix", b"heif", b"hevc", b"mif1", b"msf1"].contains(&&bytes[8..12])
 }
 
 /// A saved bill file: `rel` must be a plain path below bills/ (no "..", no absolute path).
@@ -148,14 +161,41 @@ fn import_all(keys: &FileKeys, db_path: &str, paths: &[String]) -> Result<Vec<Im
     Ok(paths.iter().map(|p| import_one(keys, &root, Path::new(p))).collect())
 }
 
+/// A bill picked on a phone or tablet, where the web view reads the file: its content as base64
+/// (Android's IPC sends no raw bytes). The system's file dialog gives no path there, and on Android
+/// often no real name either ("image:1000038051"), so the kind comes from the content.
+#[tauri::command]
+pub async fn bill_import_data(
+    instances: State<'_, DbInstances>, db_path: String, file_name: String, modified_ms: i64, data: String,
+) -> Result<ImportedFile, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|_| "Datoteka se ne može pročitati.".to_string())?;
+    let root = db_folder(&db_path)?;
+    Ok(import_bytes(&FileKeys::of(&instances, &db_path).await?, &root, file_name, modified_ms, bytes))
+}
+
+fn failed(file_name: &str, error: &str) -> ImportedFile {
+    ImportedFile { file_name: file_name.to_string(), pdf: None, modified_ms: 0, error: Some(error.to_string()) }
+}
+
+fn import_bytes(keys: &FileKeys, root: &Path, file_name: String, modified_ms: i64, bytes: Vec<u8>) -> ImportedFile {
+    if bytes.len() as u64 > MAX_IMPORT_BYTES {
+        return failed(&file_name, "Datoteka je veća od 25 MB.");
+    }
+    match kind_of(&bytes) {
+        Some(ext) => save_import(keys, root, file_name, ext, modified_ms, bytes),
+        None => failed(&file_name, if is_heic(&bytes) { HEIC } else { NOT_A_BILL }),
+    }
+}
+
 fn import_one(keys: &FileKeys, root: &Path, source: &Path) -> ImportedFile {
     let file_name = source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let fail = |error: &str| ImportedFile { file_name: file_name.clone(), pdf: None, modified_ms: 0, error: Some(error.to_string()) };
+    let fail = |error: &str| failed(&file_name, error);
     let lower = file_name.to_lowercase();
     if lower.ends_with(".heic") || lower.ends_with(".heif") {
-        return fail("HEIC fotografije nisu podržane: spremi ih kao JPG.");
+        return fail(HEIC);
     }
-    let Some(ext) = bill_extension(source) else { return fail("Nije PDF ni fotografija (JPG, PNG, WebP).") };
+    let Some(ext) = bill_extension(source) else { return fail(NOT_A_BILL) };
     let Ok(meta) = std::fs::metadata(source) else { return fail("Datoteka se ne može otvoriti.") };
     if !meta.is_file() {
         return fail("Nije datoteka.");
@@ -173,12 +213,17 @@ fn import_one(keys: &FileKeys, root: &Path, source: &Path) -> ImportedFile {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
+    save_import(keys, root, file_name, &ext, modified_ms, bytes)
+}
+
+/// Saves a checked bill file of the kind `ext` in bills/, once per content.
+fn save_import(keys: &FileKeys, root: &Path, file_name: String, ext: &str, modified_ms: i64, bytes: Vec<u8>) -> ImportedFile {
     let (sha256, size) = (sha256_hex(&bytes), bytes.len() as u64);
-    let rel = keys.place(root, &format!("{BILLS_DIR}/{}/file-{}-{}", year_of(modified_ms), &sha256[..12], safe_file_name(&file_name, &ext)));
+    let rel = keys.place(root, &format!("{BILLS_DIR}/{}/file-{}-{}", year_of(modified_ms), &sha256[..12], safe_file_name(&file_name, ext)));
     let full = root.join(&rel);
     if !full.is_file() {
         if let Err(e) = keys.write(&full, bytes) {
-            return fail(&e);
+            return failed(&file_name, &e);
         }
     }
     ImportedFile {
@@ -221,6 +266,23 @@ mod tests {
             assert!(bill_file(&db, bad).is_err(), "{bad}");
         }
         assert!(bill_file(&dir.join("nope.db").to_string_lossy(), "bills/a.pdf").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn imports_what_a_phone_picks() {
+        let dir = std::env::temp_dir().join(format!("money-import-data-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let import = |name: &str, bytes: &[u8]| import_bytes(&FileKeys::default(), &dir, name.to_string(), 1_798_675_200_000, bytes.to_vec());
+        // Android's name of a photo has no extension.
+        let photo = import("image:1000038051", &[0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10]).pdf.expect("the photo is taken");
+        assert!(photo.path.starts_with("bills/2026/") && photo.path.ends_with("-image_1000038051.jpg"), "{}", photo.path);
+        assert!(dir.join(&photo.path).is_file() && bill_extension(Path::new(&photo.path)).is_some());
+        assert!(import("Račun.pdf", b"%PDF-1.7 test").pdf.unwrap().path.ends_with("-Ra_un.pdf"));
+        // The content decides, not the name.
+        assert!(import("racun.pdf", b"\x89PNG\r\n\x1a\n").pdf.unwrap().path.ends_with("-racun.pdf.png"));
+        assert_eq!(import("racun.pdf", b"text").error.as_deref(), Some(NOT_A_BILL));
+        assert_eq!(import("image:7", b"\0\0\0\x18ftypheic").error.as_deref(), Some(HEIC));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

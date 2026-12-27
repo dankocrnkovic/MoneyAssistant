@@ -44,9 +44,10 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 
 ![New expense dialog with the receipt photo button](docs/screenshots/add-expense.png)
 
-*Add expense* on Home or in an account's register opens a short form for a single expense: account, amount, date, payee, category and memo. Pick or drop a photo of a fiscal receipt from a café, a restaurant or a shop, and the form fills itself in:
+*Add expense* on Home or in an account's register opens a short form for a single expense: account, amount, date, payee, category and memo. Pick or drop a photo of a fiscal receipt from a café, a restaurant or a shop, or of a payment slip, and the form fills itself in:
 
 - the amount and date come from the receipt's QR code, and the shop's name, tax number (OIB) and total from the receipt text, read on the device (Windows OCR, Vision on a Mac, iPhone and iPad, ML Kit on Android);
+- from a payment slip (HUB 3A), also one below a letter, the barcode gives the payee, the amount and the description, and the date is today;
 - the payee is found by the shop's tax number or name, and remembered for next time;
 - the category comes from what you used for that payee before, or from the kind of shop.
 
