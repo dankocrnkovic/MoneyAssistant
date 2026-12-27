@@ -630,7 +630,7 @@ button.home-list-row:hover { background: var(--row-hover); }
 
 /* ---------- portfolio ---------- */
 /* Columns shrink with the card; a narrow card (small window, menu open) drops the Share column. */
-.card:has(.pf-cols) { container-type: inline-size; }
+.card:has(:is(.pf-cols, .bill-cols, .cf-cols, .cfm-cols, .an-cols, .payee-cols)) { container-type: inline-size; }
 .pf-cols {
   display: grid;
   grid-template-columns:
@@ -864,6 +864,8 @@ button.home-list-row:hover { background: var(--row-hover); }
 .row-menu-button { min-width: 28px; font-size: 15px; line-height: 1; padding-left: 6px; padding-right: 6px; letter-spacing: 1px; }
 .row-menu-button.open { opacity: 1; border-color: var(--accent); }
 .row-actions:has(.row-menu-button.open) { opacity: 1; }
+/* A touch screen has no mouse to bring the buttons out. */
+@media (hover: none) { .row-actions { opacity: 1; } }
 .row-menu {
   position: fixed; z-index: 70; min-width: 190px; padding: 4px; outline: none;
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: 0 10px 28px #0004;
@@ -898,6 +900,52 @@ button.home-list-row:hover { background: var(--row-hover); }
 /* Portfolio: price in EUR, with the quote in its own currency below, and its date when it is stale. */
 .price-cell { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.25; white-space: nowrap; }
 .price-cell .stale { color: var(--warn); }
+
+/* ---------- wide tables in a narrow card (a tablet held upright, a small window) ----------
+   Columns get narrower and long texts take two lines; then the least needed column goes, and what
+   still does not fit scrolls sideways inside its card. Phones have their own layout below. */
+@media (min-width: 701px) {
+  .card:has(> .table > .grid-head:is(.pf-cols, .bill-cols, .cf-cols, .cfm-cols, .an-cols, .payee-cols)),
+  .card:has(> .grid-head:is(.pf-cols, .bill-cols, .cf-cols, .cfm-cols, .an-cols, .payee-cols)) { overflow-x: auto; flex: none; }
+
+  @container (max-width: 780px) {
+    .an-cols:not(.no-prev) { grid-template-columns: minmax(120px, 1.6fr) 84px minmax(96px, 1fr) 84px 66px 48px 84px; gap: 8px; }
+  }
+  @container (max-width: 750px) {
+    :is(.pf-cols, .bill-cols, .cf-cols, .cfm-cols).grid-head { align-items: end; }
+    :is(.pf-cols, .cfm-cols).grid-head > * { white-space: normal; }
+
+    /* Portfolio: name with its ticker, and gain with its percentage, in two lines */
+    .pf-cols {
+      grid-template-columns:
+        minmax(122px, 1.6fr) minmax(56px, 0.5fr) minmax(74px, 0.7fr) minmax(82px, 0.8fr)
+        minmax(84px, 0.8fr) minmax(74px, 0.7fr) 104px;
+      gap: 8px;
+    }
+    .pf-cols.line { padding-top: 5px; padding-bottom: 5px; }
+    .pf-cols .pf-name > .ellipsis { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
+    .pf-cols.line > :nth-child(6) .small-note { display: block; line-height: 1.25; }
+    .pf-hist-cols { grid-template-columns: 78px 64px 130px 90px minmax(0, 1.2fr) minmax(0, 1fr) 84px; gap: 8px; }
+
+    /* Upcoming and Cash flow: without the account; months narrower */
+    .bill-cols { grid-template-columns: 80px minmax(110px, 1.3fr) minmax(100px, 1.4fr) 110px 88px 104px; }
+    .cf-cols { grid-template-columns: 80px minmax(116px, 1.3fr) minmax(90px, 1.2fr) 88px 90px 104px; }
+    .bill-cols > :nth-child(5), .cf-cols > :nth-child(4) { display: none; }
+    .cfm-cols { grid-template-columns: minmax(120px, 1fr) repeat(4, 100px); }
+  }
+  @container (max-width: 680px) {
+    .payee-cols { grid-template-columns: minmax(150px, 1fr) 90px 84px 96px 120px; gap: 10px; }
+  }
+  @container (max-width: 655px) {
+    .pf-cols { grid-template-columns: minmax(122px, 1.6fr) minmax(56px, 0.5fr) minmax(82px, 0.8fr) minmax(84px, 0.8fr) minmax(74px, 0.7fr) 104px; }
+    .pf-cols > :nth-child(3) { display: none; }
+    .bill-cols { grid-template-columns: 80px minmax(110px, 1.3fr) minmax(100px, 1.4fr) 88px 104px; }
+    .bill-cols > :nth-child(4) { display: none; }
+    .cf-cols { gap: 8px; grid-template-columns: 78px minmax(110px, 1.3fr) minmax(80px, 1fr) 86px 86px 104px; }
+    .an-cols:not(.no-prev) { grid-template-columns: minmax(120px, 1.6fr) 90px minmax(96px, 1fr) 90px 66px 52px; }
+    .an-cols:not(.no-prev) > :nth-child(7) { display: none; }
+  }
+}
 
 /* ---------- phone-sized screen (narrow.ts) ----------
    Everything below 700px only; the desktop sees just these three neutral rules: the dialog's
