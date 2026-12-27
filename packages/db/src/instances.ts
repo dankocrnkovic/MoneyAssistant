@@ -1,6 +1,7 @@
 import { dueDatesUntil, nextDue, type Cents, type Frequency, type IsoDate } from "@money/core";
 import type { Db, Statement } from "./driver.ts";
 import { resolvePayee, validateTransaction, type SplitInput, type TransactionInput } from "./write.ts";
+import { CATEGORY_PARENTS, CATEGORY_PATH } from "./categoryTree.ts";
 
 /**
  * Changes to a single instance of a recurring item ("this occurrence only"): a different date,
@@ -146,8 +147,7 @@ export async function listUpcomingInstances(
   const accounts = new Map((await db.select<{ id: string; name: string }>("SELECT id, name FROM account")).map((a) => [a.id, a.name]));
   const payees = new Map((await db.select<{ id: string; name: string }>("SELECT id, name FROM payee")).map((p) => [p.id, p.name]));
   const paths = new Map((await db.select<{ id: string; path: string }>(
-    `SELECT c.id, CASE WHEN p.id IS NULL OR p.parent_id IS NULL THEN c.name ELSE p.name || ' : ' || c.name END AS path
-       FROM category c LEFT JOIN category p ON p.id = c.parent_id`)).map((c) => [c.id, c.path]));
+    `SELECT c.id, ${CATEGORY_PATH} AS path FROM category c ${CATEGORY_PARENTS}`)).map((c) => [c.id, c.path]));
   const overrides = await loadInstanceOverrides(db);
   const label = (transfer: string | null, split: boolean, category: string | null) =>
     transfer ? `[${accounts.get(transfer) ?? "?"}]` : split ? "(split)" : category ? paths.get(category) ?? null : null;

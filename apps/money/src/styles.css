@@ -350,6 +350,7 @@ input { font: inherit; }
 .cat-row:last-child { border-bottom: 0; }
 .cat-row.depth-1 { font-weight: 550; }
 .cat-row.depth-2 { padding-left: 24px; font-weight: 400; }
+.cat-row.depth-3 { padding-left: 48px; font-weight: 400; }
 .cat-row:hover { background: var(--row-hover); }
 .cat-row:hover .row-actions { opacity: 1; }
 .cat-row.hidden-cat .cat-name { opacity: 0.55; }
@@ -614,6 +615,7 @@ button.home-list-row:hover { background: var(--row-hover); }
 /* A selected or edited register row keeps its own colour under the mouse. */
 .row.selected:hover { background: var(--row-sel); }
 .cat-row.depth-2 { padding-left: 32px; }
+.cat-row.depth-3 { padding-left: 56px; }
 .notice-banner { margin: 8px 24px 0; }
 .banner-actions { display: flex; gap: 8px; }
 

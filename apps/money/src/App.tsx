@@ -482,7 +482,7 @@ function AnalyticsFor({ db, version, categoryId }: { db: Db; version: number; ca
     if (!categoryId) return;
     listCategoryTree(db).then((tree) => {
       const n = tree.find((c) => c.id === categoryId);
-      setSel(n ? { type: "category", id: n.id, name: n.name, depth: n.depth === 2 ? 2 : 1 } : null);
+      setSel(n ? { type: "category", id: n.id, name: n.name, depth: n.depth || 1 } : null);
     });
   }, [db, categoryId]);
   if (sel === undefined) return null;

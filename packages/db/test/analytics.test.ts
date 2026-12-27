@@ -59,6 +59,25 @@ describe("analytics", () => {
     expect(payees.map((r) => [r.name, r.value])).toEqual([["INA", 7500], ["Konzum", 4000], ["Servis", 1000]]);
   });
 
+  it("goes down three levels, each with everything below it", async () => {
+    await db.batch([
+      { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('diesel','fuel','Diesel','expense')" },
+      { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('winter','fuel','Winter diesel','expense')" },
+    ]);
+    await tx("2024-03-01", -700, "diesel", "INA");
+    await tx("2024-03-02", -200, "winter", "INA");
+    await tx("2024-03-03", -100, "fuel", "INA");
+    await tx("2024-03-04", -50, "auto", "Servis");
+    const y = { kind: "expense" as const, from: "2024-01-01", to: "2024-12-31" };
+    const down = async (categoryId?: string) => (await analyticsBreakdown(db, { ...y, categoryId }, "category")).map((r) => [r.id, r.name, r.value]);
+    expect(await down()).toEqual([["auto", "Automobile", 1050]]);
+    expect(await down("auto")).toEqual([["fuel", "Gasoline", 1000], ["auto", "Automobile (izravno)", 50]]);
+    expect(await down("fuel")).toEqual([["diesel", "Diesel", 700], ["winter", "Winter diesel", 200], ["fuel", "Gasoline (izravno)", 100]]);
+    expect(await analyticsSeries(db, { ...y, categoryId: "fuel" }, "year")).toEqual([{ period: "2024", value: 1000, count: 3 }]);
+    expect((await analyticsTransactions(db, { ...y, categoryId: "auto" }, 10)).map((r) => r.category)).toEqual([
+      "Automobile", "Automobile : Gasoline", "Automobile : Gasoline : Winter diesel", "Automobile : Gasoline : Diesel"]);
+  });
+
   it("gives values per day for a short period", async () => {
     const feb = { kind: "expense" as const, from: "2026-02-01", to: "2026-02-28" };
     expect((await analyticsSeries(db, feb, "day")).map((p) => [p.period, p.value])).toEqual([

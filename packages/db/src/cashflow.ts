@@ -2,6 +2,7 @@ import { addDays, addMonths, dueDatesUntil, type Cents, type Frequency, type Iso
 import type { Db } from "./driver.ts";
 import { PORTFOLIO_JOIN, PORTFOLIO_LABEL } from "./portfolio.ts";
 import { loadInstanceOverrides } from "./instances.ts";
+import { CATEGORY_PARENTS, CATEGORY_PATH } from "./categoryTree.ts";
 
 export interface ForecastOptions {
   /** Accounts whose combined balance is forecast. */
@@ -60,7 +61,6 @@ export interface CashFlowForecast {
   daily: Cents[];
 }
 
-const CATEGORY_PATH = `CASE WHEN p.id IS NULL OR p.parent_id IS NULL THEN c.name ELSE p.name || ' : ' || c.name END`;
 const SOURCE_ORDER: Record<ForecastSource, number> = { entered: 0, scheduled: 1, estimate: 2 };
 const firstOfMonth = (d: IsoDate): IsoDate => `${d.slice(0, 7)}-01`;
 
@@ -96,7 +96,7 @@ export async function cashFlowForecast(db: Db, o: ForecastOptions): Promise<Cash
        FROM txn t ${PORTFOLIO_JOIN}
        LEFT JOIN payee pay ON pay.id = t.payee_id
        LEFT JOIN category c ON c.id = t.category_id
-       LEFT JOIN category p ON p.id = c.parent_id
+       ${CATEGORY_PARENTS}
       WHERE t.account_id IN (${marks}) AND t.date > ? AND t.date <= ?`,
     [...ids, o.today, o.until]);
   for (const t of entered) {
@@ -122,13 +122,13 @@ export async function cashFlowForecast(db: Db, o: ForecastOptions): Promise<Cash
        FROM recurring r
        LEFT JOIN payee pay ON pay.id = r.payee_id
        LEFT JOIN category c ON c.id = r.category_id
-       LEFT JOIN category p ON p.id = c.parent_id
+       ${CATEGORY_PARENTS}
       WHERE r.finished = 0 AND (r.account_id IN (${marks}) OR r.transfer_account_id IN (${marks}))`,
     [...ids, ...ids]);
   const overrides = await loadInstanceOverrides(db);
   const payeeNames = new Map((await db.select<{ id: string; name: string }>("SELECT id, name FROM payee")).map((p) => [p.id, p.name]));
   const categoryPaths = new Map((await db.select<{ id: string; path: string }>(
-    `SELECT c.id, ${CATEGORY_PATH} AS path FROM category c LEFT JOIN category p ON p.id = c.parent_id`)).map((c) => [c.id, c.path]));
+    `SELECT c.id, ${CATEGORY_PATH} AS path FROM category c ${CATEGORY_PARENTS}`)).map((c) => [c.id, c.path]));
   for (const r of recurring) {
     const mine = selected.has(r.account_id);
     const other = r.transfer_account_id;
@@ -217,7 +217,7 @@ async function estimates(
      SELECT l.account_id, c.kind, ${CATEGORY_PATH} AS category, sum(l.amount) AS amount
        FROM lines l
        JOIN category c ON c.id = l.category_id
-       LEFT JOIN category p ON p.id = c.parent_id
+       ${CATEGORY_PARENTS}
       WHERE l.category_id NOT IN (SELECT category_id FROM scheduled)
       GROUP BY l.account_id, c.kind, l.category_id`,
     [from, thisMonth, ...ids, from, thisMonth, ...ids]);
@@ -294,7 +294,7 @@ export async function balanceHistory(db: Db, accountIds: string[], from: IsoDate
        FROM txn t ${PORTFOLIO_JOIN}
        LEFT JOIN payee pay ON pay.id = t.payee_id
        LEFT JOIN category c ON c.id = t.category_id
-       LEFT JOIN category p ON p.id = c.parent_id
+       ${CATEGORY_PARENTS}
       WHERE t.account_id IN (${marks}) AND t.date >= ? AND t.date <= ?
       ORDER BY t.date, t.seq`,
     [...ids, from, today]);

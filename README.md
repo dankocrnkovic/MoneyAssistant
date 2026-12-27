@@ -119,7 +119,7 @@ Plan against actual for each month, for income and expenses, monthly or yearly a
 
 ![Analytics: expenses by month, compared with the year before](docs/screenshots/analytics.png)
 
-Expenses or income by category or by payee, for the last 30 days, the last 12 months, a calendar year, one month of it or all time, compared with the period before. Drill down from a category to its subcategories and payees, open a month or a day to see its transactions, and follow trend lines per row.
+Expenses or income by category or by payee, for the last 30 days, the last 12 months, a calendar year, one month of it or all time, compared with the period before. Drill down from a category to its subcategories, level by level, and to its payees, open a month or a day to see its transactions, and follow trend lines per row.
 
 ### Portfolio
 
@@ -139,7 +139,7 @@ For demos and screenshots: *Settings → Privacy* blurs account balances, income
 
 ### And also
 
-- **Categories and payees.** Add, rename, move, hide, merge, or delete with transactions moved elsewhere.
+- **Categories and payees.** Categories have up to three levels (Car : Fuel : Diesel). Add, rename, move, hide, merge, or delete with transactions moved elsewhere.
 - **Backups.** The database is copied to a folder of your choice when the app closes, if anything changed since the last copy, and before every upgrade of its format. The `bills/` folder is not part of these copies.
 - **More than one database?** Keep each in its own folder: databases in the same folder share `bills/`.
 - **Settings.** Pick the database, keep a list of recent ones, choose the interface language, and install updates from GitHub Releases.

@@ -7,6 +7,7 @@ import {
 import type { Db } from "./driver.ts";
 import { getSetting, PORTFOLIO_JOIN, PORTFOLIO_LABEL } from "./portfolio.ts";
 import { listUpcomingInstances } from "./instances.ts";
+import { CATEGORY_PARENTS, CATEGORY_PATH } from "./categoryTree.ts";
 
 export interface AccountSummary {
   id: string;
@@ -79,9 +80,6 @@ export interface RegisterRow {
   splits: RegisterSplit[];
 }
 
-const CATEGORY_PATH = `
-  CASE WHEN p.id IS NULL OR p.parent_id IS NULL THEN c.name ELSE p.name || ' : ' || c.name END`;
-
 /** All transactions of an account in register order with running balance. */
 export async function getRegister(db: Db, accountId: string): Promise<RegisterRow[]> {
   const [acct] = await db.select<{ opening_balance: number }>(
@@ -99,7 +97,7 @@ export async function getRegister(db: Db, accountId: string): Promise<RegisterRo
        FROM txn t ${PORTFOLIO_JOIN}
        LEFT JOIN payee pay ON pay.id = t.payee_id
        LEFT JOIN category c ON c.id = t.category_id
-       LEFT JOIN category p ON p.id = c.parent_id
+       ${CATEGORY_PARENTS}
        LEFT JOIN account ta ON ta.id = t.transfer_account_id
       WHERE t.account_id = ?
       ORDER BY t.date, t.seq`,
@@ -110,7 +108,7 @@ export async function getRegister(db: Db, accountId: string): Promise<RegisterRo
        FROM txn_split s
        JOIN txn t ON t.id = s.transaction_id
        LEFT JOIN category c ON c.id = s.category_id
-       LEFT JOIN category p ON p.id = c.parent_id
+       ${CATEGORY_PARENTS}
       WHERE t.account_id = ?
       ORDER BY s.transaction_id, s.line_no`,
     [accountId],
@@ -202,7 +200,7 @@ export async function recentTransactions(db: Db, today: IsoDate, limit = 10): Pr
        JOIN account a ON a.id = t.account_id
        LEFT JOIN payee pay ON pay.id = t.payee_id
        LEFT JOIN category c ON c.id = t.category_id
-       LEFT JOIN category p ON p.id = c.parent_id
+       ${CATEGORY_PARENTS}
        LEFT JOIN account ta ON ta.id = t.transfer_account_id
       WHERE t.date <= ?
       ORDER BY t.date DESC, t.seq DESC

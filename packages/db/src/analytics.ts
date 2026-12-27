@@ -21,29 +21,36 @@ export interface AnalyticsFilter {
   payeeId?: string | null;
 }
 
+/**
+ * Every line with its category and the categories above it: l1 is the top-level one, l2 and l3
+ * those below it, down to the line's own (NULL below that).
+ */
 const LINES = `
-  WITH lines AS (
+  WITH RECURSIVE cat(id, path, l1, l2, l3) AS (
+    SELECT c.id, c.name, c.id, NULL, NULL FROM category c JOIN category r ON r.id = c.parent_id WHERE r.parent_id IS NULL
+    UNION ALL
+    SELECT c.id, cat.path || ' : ' || c.name, cat.l1, coalesce(cat.l2, c.id),
+           CASE WHEN cat.l2 IS NOT NULL THEN coalesce(cat.l3, c.id) END
+      FROM category c JOIN cat ON c.parent_id = cat.id
+  ), lines AS (
     SELECT t.id AS txn_id, t.date, t.amount, t.category_id, t.payee_id
       FROM txn t WHERE t.category_id IS NOT NULL
     UNION ALL
     SELECT t.id, t.date, s.amount, s.category_id, coalesce(s.payee_id, t.payee_id)
       FROM txn_split s JOIN txn t ON t.id = s.transaction_id WHERE s.category_id IS NOT NULL
   ), cl AS (
-    SELECT l.*, c.kind, c.name AS cat_name,
-           CASE WHEN p.parent_id IS NULL THEN c.id ELSE p.id END AS top_id,
-           CASE WHEN p.parent_id IS NULL THEN c.name ELSE p.name END AS top_name,
-           CASE WHEN p.parent_id IS NULL THEN 1 ELSE 2 END AS depth
+    SELECT l.*, c.kind, cat.path, cat.l1, cat.l2, cat.l3
       FROM lines l
       JOIN category c ON c.id = l.category_id
-      JOIN category p ON p.id = c.parent_id
+      JOIN cat ON cat.id = l.category_id
   )`;
 
 function where(f: AnalyticsFilter): { sql: string; params: SqlValue[] } {
   const parts = ["kind = ?", "date >= ?", "date <= ?"];
   const params: SqlValue[] = [f.kind, f.from, f.to];
   if (f.categoryId) {
-    parts.push("(category_id = ? OR top_id = ?)");
-    params.push(f.categoryId, f.categoryId);
+    parts.push("? IN (l1, l2, l3)");
+    params.push(f.categoryId);
   }
   if (f.payeeId) {
     parts.push("payee_id = ?");
@@ -86,8 +93,9 @@ export interface BreakdownRow {
 
 /**
  * Breakdown of the filtered amounts:
- *  - by "category": top-level categories, or — when filtering on a top-level category — its
- *    subcategories (amounts booked on the category itself appear under its own name);
+ *  - by "category": top-level categories, or - when filtering on a category - the ones directly
+ *    below it, each with everything below that (amounts booked on the category itself appear
+ *    under its own name);
  *  - by "payee": payees ("(bez primatelja)" for none).
  * Sorted by value, largest first.
  */
@@ -95,19 +103,17 @@ export async function analyticsBreakdown(
   db: Db, f: AnalyticsFilter, by: "category" | "payee", per: "day" | "month" = "month",
 ): Promise<BreakdownRow[]> {
   const w = where(f);
-  const [key, label] = by === "payee"
-    ? ["cl.payee_id", "coalesce(pay.name, '(bez primatelja)')"]
-    : f.categoryId
-      ? ["cl.category_id", "CASE WHEN cl.depth = 1 THEN cl.cat_name || ' (izravno)' ELSE cl.cat_name END"]
-      : ["cl.top_id", "cl.top_name"];
+  const direct = by === "category" ? f.categoryId ?? null : null;
+  const key = by === "payee" ? "payee_id"
+    : direct ? "CASE ? WHEN l1 THEN coalesce(l2, l1) WHEN l2 THEN coalesce(l3, l2) ELSE l3 END" : "l1";
   const rows = await db.select<{ id: string | null; name: string; period: string; value: number; count: number }>(
     `${LINES}
-     SELECT ${key} AS id, ${label} AS name, substr(cl.date, 1, ${PERIOD[per]}) AS period,
-            ${sign(f)} * sum(cl.amount) AS value, count(DISTINCT cl.txn_id) AS count
-       FROM cl LEFT JOIN payee pay ON pay.id = cl.payee_id
-      WHERE ${w.sql.replace(/\b(kind|date|category_id|top_id|payee_id)\b/g, "cl.$1")}
-      GROUP BY ${key}, period`,
-    w.params);
+     SELECT x.k AS id, ${by === "payee" ? "coalesce(n.name, '(bez primatelja)')" : direct ? "n.name || CASE WHEN x.k = ? THEN ' (izravno)' ELSE '' END" : "n.name"} AS name,
+            x.period, ${sign(f)} * sum(x.amount) AS value, count(DISTINCT x.txn_id) AS count
+       FROM (SELECT ${key} AS k, substr(date, 1, ${PERIOD[per]}) AS period, amount, txn_id FROM cl WHERE ${w.sql}) x
+       LEFT JOIN ${by === "payee" ? "payee" : "category"} n ON n.id = x.k
+      GROUP BY x.k, x.period`,
+    [...(direct ? [direct, direct] : []), ...w.params]);
   const byId = new Map<string, BreakdownRow>();
   for (const r of rows) {
     const k = r.id ?? "";
@@ -137,11 +143,11 @@ export async function analyticsTransactions(db: Db, f: AnalyticsFilter, limit = 
   return db.select<AnalyticsTransaction>(
     `${LINES}
      SELECT cl.txn_id AS id, cl.date, a.name AS account, pay.name AS payee,
-            CASE WHEN cl.depth = 1 THEN cl.cat_name ELSE cl.top_name || ' : ' || cl.cat_name END AS category,
+            cl.path AS category,
             t.memo, ${sign(f)} * cl.amount AS value
        FROM cl JOIN txn t ON t.id = cl.txn_id JOIN account a ON a.id = t.account_id
        LEFT JOIN payee pay ON pay.id = cl.payee_id
-      WHERE ${w.sql.replace(/\b(kind|date|category_id|top_id|payee_id)\b/g, "cl.$1")}
+      WHERE ${w.sql.replace(/\b(kind|date|payee_id|l[123])\b/g, "cl.$1")}
       ORDER BY cl.date DESC, t.seq DESC LIMIT ${Math.max(1, Math.floor(limit))}`,
     w.params);
 }

@@ -43,12 +43,14 @@ describe("category editing", () => {
     expect(tree.find((n) => n.id === "fuel")).toMatchObject({ usage: 1, references: 1 });
   });
 
-  it("creates, renames and rejects duplicates and a third level", async () => {
+  it("creates, renames and rejects duplicates and a fourth level", async () => {
     const id = await createCategory(db, "auto", "Parking");
     await renameCategory(db, id, "Parking i garaža");
     expect((await listCategoryTree(db)).find((n) => n.id === id)).toMatchObject({ depth: 2, kind: "expense", name: "Parking i garaža" });
     await expect(createCategory(db, "auto", "gasoline")).rejects.toThrow(/već postoji/);
-    await expect(createCategory(db, "fuel", "Dizel")).rejects.toThrow(/Potkategorija/);
+    const diesel = await createCategory(db, "fuel", "Dizel");
+    expect((await listCategoryOptions(db)).find((c) => c.id === diesel)).toMatchObject({ depth: 3, path: "Automobile : Gasoline : Dizel" });
+    await expect(createCategory(db, diesel, "Premium")).rejects.toThrow(/tri razine/);
   });
 
   it("moves categories, switching income/expense with the root", async () => {
@@ -57,8 +59,17 @@ describe("category editing", () => {
     await moveCategory(db, "auto", "INC");
     expect((await listCategoryTree(db)).find((n) => n.id === "auto")?.kind).toBe("income");
     await moveCategory(db, "fuel", "EXP");
-    await createCategory(db, "food", "Pekara");
-    await expect(moveCategory(db, "food", "auto")).rejects.toThrow(/prvoj razini/);
+  });
+
+  it("moves a category with everything below it, within three levels", async () => {
+    const bakery = await createCategory(db, "food", "Pekara");
+    await moveCategory(db, "food", "auto");
+    expect((await listCategoryOptions(db)).map((c) => c.path)).toEqual([
+      "Automobile", "Automobile : Food", "Automobile : Food : Pekara", "Automobile : Gasoline"]);
+    await expect(moveCategory(db, "food", "fuel")).rejects.toThrow(/tri razine/);
+    await expect(moveCategory(db, "food", bakery)).rejects.toThrow(/vlastitu/);
+    await moveCategory(db, "auto", "INC");
+    expect((await listCategoryTree(db)).find((n) => n.id === bakery)).toMatchObject({ kind: "income", depth: 3 });
   });
 
   it("hides categories from the picker", async () => {
@@ -66,6 +77,8 @@ describe("category editing", () => {
     const ids = (await listCategoryOptions(db)).map((c) => c.id);
     expect(ids).not.toContain("auto");
     expect(ids).not.toContain("fuel"); // children of a hidden category are hidden too
+    const diesel = await createCategory(db, "fuel", "Dizel");
+    expect((await listCategoryOptions(db)).map((c) => c.id)).not.toContain(diesel);
   });
 
   it("deletes with reassignment, merging budget lines", async () => {
@@ -93,7 +106,27 @@ describe("category editing", () => {
     expect(await repairCategoryRoots(db)).toBe(0);
   });
 
-  it("joins a whole second tree without a third level", async () => {
+  it("repairs a circle and a fourth level that two devices can make together", async () => {
+    // One moved Automobile below Food, the other Food below Automobile.
+    await db.batch([
+      { sql: "UPDATE category SET parent_id = 'food' WHERE id = 'auto'" },
+      { sql: "UPDATE category SET parent_id = 'auto' WHERE id = 'food'" },
+    ]);
+    const broken = await listCategoryTree(db);
+    expect(broken.map((n) => n.id).sort()).toEqual(["EXP", "INC", "auto", "food", "fuel"]);
+    expect(await repairCategoryRoots(db)).toBe(1);
+    const at = async (id: string) => (await listCategoryTree(db)).find((n) => n.id === id);
+    expect(await at("auto")).toMatchObject({ parentId: "EXP", depth: 1 });
+    expect(await at("food")).toMatchObject({ parentId: "auto", depth: 2 });
+    // A chain of five: the two below the third level become its neighbours.
+    await db.batch(["x1:fuel", "x2:x1", "x3:x2"].map((x) => x.split(":")).map(([id, parent]) => (
+      { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES (?, ?, ?, 'expense')", params: [id, parent, id] })));
+    expect(await repairCategoryRoots(db)).toBe(2);
+    for (const id of ["x1", "x2", "x3"]) expect(await at(id)).toMatchObject({ parentId: "fuel", depth: 3 });
+    expect(await repairCategoryRoots(db)).toBe(0);
+  });
+
+  it("joins a whole second tree without another level", async () => {
     await db.batch([
       { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('0R', NULL, 'Stara grupa', 'expense')" },
       { sql: "INSERT INTO category (id, parent_id, name, kind) VALUES ('0a', '0R', 'Kuća', 'expense')" },

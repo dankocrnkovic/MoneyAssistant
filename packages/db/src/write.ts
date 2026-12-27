@@ -1,6 +1,7 @@
 import { isValidDate, nextDue, type Cents, type Frequency, type IsoDate } from "@money/core";
 import type { Db, Statement } from "./driver.ts";
 import { recurringInstanceId } from "./sync.ts";
+import { loadCategoryRows } from "./categoryTree.ts";
 
 export interface SplitInput {
   categoryId: string | null;
@@ -245,28 +246,21 @@ export async function listPayees(db: Db): Promise<PayeeOption[]> {
 
 export interface CategoryOption {
   id: string;
-  /** "Parent : Child" for subcategories, the name for top-level categories. */
+  /** "Parent : Child" or "Parent : Child : Grandchild" for subcategories, the name for top-level categories. */
   path: string;
   name: string;
   kind: "income" | "expense";
-  /** 1 = top-level category, 2 = subcategory. */
-  depth: 1 | 2;
+  /** 1 = top-level category, 2 and 3 = subcategories. */
+  depth: 1 | 2 | 3;
 }
 
 /**
  * Assignable categories (everything below the INCOME/EXPENSE roots) in tree order:
- * expenses first, then income; each top-level category followed by its subcategories.
+ * expenses first, then income; each category followed by its subcategories.
  */
 export async function listCategoryOptions(db: Db): Promise<CategoryOption[]> {
-  return db.select<CategoryOption>(
-    `SELECT c.id, c.name, c.kind,
-            CASE WHEN p.parent_id IS NULL THEN c.name ELSE p.name || ' : ' || c.name END AS path,
-            CASE WHEN p.parent_id IS NULL THEN 1 ELSE 2 END AS depth
-       FROM category c JOIN category p ON p.id = c.parent_id
-      WHERE c.hidden = 0 AND (p.parent_id IS NULL OR p.hidden = 0)
-      ORDER BY c.kind = 'income',
-               CASE WHEN p.parent_id IS NULL THEN c.name ELSE p.name END COLLATE NOCASE,
-               depth, c.name COLLATE NOCASE`);
+  return (await loadCategoryRows(db)).flatMap((c) => (c.depth === 0 || c.hidden || c.hiddenAbove ? []
+    : [{ id: c.id, name: c.name, kind: c.kind, path: c.path, depth: c.depth }]));
 }
 
 /**

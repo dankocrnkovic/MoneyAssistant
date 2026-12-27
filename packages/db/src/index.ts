@@ -4,6 +4,7 @@ export * from "./queries.ts";
 export * from "./write.ts";
 export * from "./recurring.ts";
 export * from "./categories.ts";
+export { MAX_CATEGORY_DEPTH } from "./categoryTree.ts";
 export * from "./analytics.ts";
 export * from "./payees.ts";
 export * from "./budget.ts";

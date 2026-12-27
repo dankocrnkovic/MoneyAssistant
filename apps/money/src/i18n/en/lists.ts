@@ -79,8 +79,8 @@ export const lists: Record<string, string> = {
 
   // Categories
   "Naziv kategorije": "Category name",
-  "Dvije razine: kategorija i potkategorija. Brisanje korištene kategorije prebacuje transakcije u drugu.":
-    "Two levels: category and subcategory. Deleting a category in use moves its transactions to another one.",
+  "Do tri razine, npr. Automobil : Gorivo : Dizel. Brisanje korištene kategorije prebacuje transakcije u drugu.":
+    "Up to three levels, e.g. Car : Fuel : Diesel. Deleting a category in use moves its transactions to another one.",
   "Traži kategoriju…": "Search categories…",
   "+ Kategorija": "+ Category",
   "skrivena": "hidden",
@@ -93,8 +93,8 @@ export const lists: Record<string, string> = {
   "Premjesti „{name}”": "Move “{name}”",
   "Kategorija ima potkategorije. Najprije ih premjesti ili obriši, a onda obriši nju:":
     "This category has subcategories. Move or delete them first, then delete it:",
-  "Kategorija ima potkategorije pa može biti samo na prvoj razini (prihodi ili rashodi).":
-    "The category has subcategories, so it can only be on the top level (income or expenses).",
+  "Potkategorije se premještaju zajedno s njom. Ponuđena su mjesta na kojima sve stane u tri razine.":
+    "Its subcategories move with it. The places offered are those where everything fits in three levels.",
   "Odaberi novu nadređenu kategoriju ili prvu razinu.": "Choose a new parent category or the top level.",
   "Novo mjesto": "New location",
   "prihod": "income",

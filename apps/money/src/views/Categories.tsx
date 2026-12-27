@@ -1,8 +1,11 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
+  categoriesBelow,
+  categoryHeight,
   createCategory,
   deleteCategory,
   listCategoryTree,
+  MAX_CATEGORY_DEPTH,
   moveCategory,
   renameCategory,
   setCategoryHidden,
@@ -51,12 +54,18 @@ export function Categories({ db, version, onChanged, onAnalyze }: Props) {
   };
 
   const nodes = tree ?? [];
-  const parentHidden = (n: CategoryNode) => nodes.find((p) => p.id === n.parentId)?.hidden ?? false;
   const f = filter.trim().toLowerCase();
-  const matches = (n: CategoryNode) =>
-    !f || n.name.toLowerCase().includes(f) || nodes.some((c) => c.parentId === n.id && c.name.toLowerCase().includes(f));
-  const visible = nodes.filter((n) => n.depth === 0 || ((showHidden || (!n.hidden && !parentHidden(n))) &&
-    (matches(n) || (n.depth === 2 && matches(nodes.find((p) => p.id === n.parentId)!)))));
+  // A match shows with the categories above it and everything below it.
+  const found = new Set<string>();
+  if (f) {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    for (const n of nodes) {
+      if (n.depth === 0 || !n.name.toLowerCase().includes(f)) continue;
+      for (let up: CategoryNode | undefined = n; up && !found.has(up.id); up = byId.get(up.parentId ?? "")) found.add(up.id);
+      for (const id of categoriesBelow(nodes, n.id)) found.add(id);
+    }
+  }
+  const visible = nodes.filter((n) => n.depth === 0 || ((showHidden || (!n.hidden && !n.hiddenAbove)) && (!f || found.has(n.id))));
 
   const saveInline = async () => {
     if (!inline) return;
@@ -90,7 +99,7 @@ export function Categories({ db, version, onChanged, onAnalyze }: Props) {
       <header className="view-header">
         <div>
           <h1>{t("Kategorije")}</h1>
-          <div className="sub">{t("Dvije razine: kategorija i potkategorija. Brisanje korištene kategorije prebacuje transakcije u drugu.")}</div>
+          <div className="sub">{t("Do tri razine, npr. Automobil : Gorivo : Dizel. Brisanje korištene kategorije prebacuje transakcije u drugu.")}</div>
         </div>
         <div className="header-right">
           <label className="check">
@@ -129,7 +138,7 @@ export function Categories({ db, version, onChanged, onAnalyze }: Props) {
                   <RowActions
                     primary={{ label: t("Analiza"), onClick: () => onAnalyze(n.id) }}
                     items={[
-                      n.depth === 1 && { label: t("Dodaj potkategoriju"), onClick: () => setInline({ mode: "add", parentId: n.id, text: "" }) },
+                      n.depth < MAX_CATEGORY_DEPTH && { label: t("Dodaj potkategoriju"), onClick: () => setInline({ mode: "add", parentId: n.id, text: "" }) },
                       { label: t("Preimenuj"), onClick: () => setInline({ mode: "rename", id: n.id, text: n.name }) },
                       { label: t("Premjesti"), onClick: () => { setActionError(null); setMoving(n); } },
                       { label: n.hidden ? t("Prikaži") : t("Sakrij"), onClick: () => void run(() => setCategoryHidden(db, n.id, !n.hidden)) },
@@ -137,7 +146,7 @@ export function Categories({ db, version, onChanged, onAnalyze }: Props) {
                     ]}
                   />
                 </div>
-                {inline?.mode === "add" && inline.parentId === n.id && <div className="cat-row depth-2">{inlineInput}</div>}
+                {inline?.mode === "add" && inline.parentId === n.id && <div className={`cat-row depth-${n.depth + 1}`}>{inlineInput}</div>}
               </div>
             ))}
           </div>
@@ -184,10 +193,9 @@ export function Categories({ db, version, onChanged, onAnalyze }: Props) {
   );
 }
 
-function pathOf(n: CategoryNode, nodes: CategoryNode[]): string {
-  const p = nodes.find((x) => x.id === n.parentId);
+function pathOf(n: CategoryNode): string {
   if (n.depth === 0) return n.kind === "expense" ? t("Rashodi (prva razina)") : t("Prihodi (prva razina)");
-  return n.depth === 2 && p ? `${p.name} : ${n.name}` : n.name;
+  return n.path;
 }
 
 /** A category with subcategories cannot be deleted: says so, and which ones they are. */
@@ -209,16 +217,17 @@ function HasChildrenDialog({ node, nodes, onClose }: { node: CategoryNode; nodes
 function MoveDialog({ node, nodes, error, onClose, onMove }: {
   node: CategoryNode; nodes: CategoryNode[]; error: string | null; onClose: () => void; onMove: (parentId: string) => void;
 }) {
-  const hasChildren = nodes.some((n) => n.parentId === node.id);
+  const below = categoriesBelow(nodes, node.id);
+  const levels = categoryHeight(nodes, node.id);
   const options: ComboOption[] = nodes
-    .filter((n) => n.id !== node.id && n.id !== node.parentId && (n.depth === 0 || (!hasChildren && n.depth === 1)))
-    .map((n) => ({ id: n.id, label: pathOf(n, nodes), depth: n.depth === 0 ? 1 : 2 }));
+    .filter((n) => n.id !== node.id && n.id !== node.parentId && !below.includes(n.id) && n.depth + levels <= MAX_CATEGORY_DEPTH)
+    .map((n) => ({ id: n.id, label: pathOf(n), treeLabel: n.depth ? n.name : undefined, depth: n.depth + 1 }));
   const [text, setText] = useState("");
   const [target, setTarget] = useState<string | null>(null);
   return (
     <Modal title={t("Premjesti „{name}”", { name: node.name })} onClose={onClose} width={480}>
       <p className="muted modal-hint">
-        {hasChildren ? t("Kategorija ima potkategorije pa može biti samo na prvoj razini (prihodi ili rashodi).")
+        {below.length ? t("Potkategorije se premještaju zajedno s njom. Ponuđena su mjesta na kojima sve stane u tri razine.")
           : t("Odaberi novu nadređenu kategoriju ili prvu razinu.")}
       </p>
       <Combobox className="cell" text={text} options={options} placeholder={t("Novo mjesto")}
@@ -237,7 +246,7 @@ function DeleteDialog({ node, nodes, error, onClose, onDelete }: {
 }) {
   const options: ComboOption[] = nodes
     .filter((n) => n.depth > 0 && n.id !== node.id && !n.hidden)
-    .map((n) => ({ id: n.id, label: pathOf(n, nodes), hint: n.kind === "income" ? t("prihod") : undefined }));
+    .map((n) => ({ id: n.id, label: pathOf(n), hint: n.kind === "income" ? t("prihod") : undefined }));
   const [text, setText] = useState("");
   const [target, setTarget] = useState<string | null>(null);
   return (

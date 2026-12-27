@@ -5,6 +5,7 @@ import {
   analyticsRange,
   analyticsSeries,
   analyticsTransactions,
+  MAX_CATEGORY_DEPTH,
   type AnalyticsFilter,
   type AnalyticsKind,
   type BreakdownRow,
@@ -21,8 +22,8 @@ export interface AnalyticsSelection {
   type: "category" | "payee";
   id: string;
   name: string;
-  /** For categories: 1 = top-level (has subcategories breakdown), 2 = subcategory. */
-  depth?: 1 | 2;
+  /** For categories: 1 = top-level, 2 and 3 = subcategories. */
+  depth?: 1 | 2 | 3;
 }
 
 interface Props {
@@ -137,15 +138,17 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
   const { data: prevSeries } = useAsync(async () => (fPrev ? analyticsSeries(db, fPrev, cur.unit) : []), key);
   const { data: yearly } = useAsync(() => analyticsSeries(db, { ...fCur, from: "1900-01-01", to: "2999-12-31" }, "year"), key);
 
-  // Primary breakdown: categories (top-level or subcategories of the selected one) or payees.
+  // Primary breakdown: categories (top-level or those directly below the selected one) or payees.
   const primaryBy: "category" | "payee" | null =
-    tab === "categories" ? (sel && (sel.type === "payee" || sel.depth === 2) ? null : "category") : sel ? null : "payee";
+    tab === "categories" ? (sel && (sel.type === "payee" || sel.depth === MAX_CATEGORY_DEPTH) ? null : "category") : sel ? null : "payee";
   // Secondary breakdown for a selection: payees of a category, categories of a payee.
   const secondaryBy: "category" | "payee" | null = sel ? (sel.type === "category" ? "payee" : "category") : null;
   const { data: primary } = useAsync(async () => (primaryBy ? analyticsBreakdown(db, fCur, primaryBy, cur.unit) : []), [...key, primaryBy]);
   const { data: primaryPrev } = useAsync(async () => (primaryBy && fPrev ? analyticsBreakdown(db, fPrev, primaryBy) : []), [...key, primaryBy]);
   const { data: secondary } = useAsync(async () => (secondaryBy ? analyticsBreakdown(db, fCur, secondaryBy, cur.unit) : []), [...key, secondaryBy]);
   const { data: secondaryPrev } = useAsync(async () => (secondaryBy && fPrev ? analyticsBreakdown(db, fPrev, secondaryBy) : []), [...key, secondaryBy]);
+  // A subcategory without any of its own has nothing to break down.
+  const onlyItself = sel?.type === "category" && (sel.depth ?? 1) > 1 && (primary ?? []).every((r) => r.id === sel.id);
   const txnRange = !picked ? cur : cur.unit === "day" ? { from: picked, to: picked } : { from: `${picked}-01`, to: `${picked}-31` };
   const showTxns = !!sel || !!picked;
   const { data: txns } = useAsync(async () => (showTxns ? analyticsTransactions(db, base(txnRange), 300) : []),
@@ -243,7 +246,7 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
               className={"an-cols line" + (all ? " no-prev" : "") + (clickable(r) ? " clickable" : "")}
               onClick={() => clickable(r) && select({
                 type: by, id: r.id!, name: r.name.replace(/ \(izravno\)$/, ""),
-                depth: by === "category" ? (sel?.type === "category" ? 2 : 1) : undefined,
+                depth: by === "category" ? (sel?.type === "category" ? ((sel.depth ?? 1) + 1) as 2 | 3 : 1) : undefined,
               })}
             >
               <span className="ellipsis">{tx(r.name)}</span>
@@ -399,7 +402,7 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
           />
         </div>
 
-        {primaryBy && breakdownTable(
+        {primaryBy && !onlyItself && breakdownTable(
           primaryBy === "payee" ? t("Primatelji") : sel ? t("Potkategorije · {name}", { name: sel.name }) : t("Kategorije"), primary, primaryPrev, primaryBy)}
         {secondaryBy && breakdownTable(secondaryBy === "payee" ? t("Primatelji · {name}", { name: sel!.name }) : t("Kategorije · {name}", { name: sel!.name }),
           secondary, secondaryPrev, secondaryBy)}
