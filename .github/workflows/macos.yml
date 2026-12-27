@@ -100,6 +100,18 @@ jobs:
           fi
           exit $status
 
+      # An update is another app to the keychain: the same tests signed again stand in for one.
+      - name: Keychain between two versions
+        working-directory: apps/money/src-tauri
+        run: |
+          set -o pipefail
+          bin=$(cargo test --lib --no-run --message-format=json | jq -r 'select(.executable != null and .target.kind != ["bin"]) | .executable' | tail -n 1)
+          cp "$bin" "$RUNNER_TEMP/after"
+          codesign --force --sign - --identifier hr.money.after "$RUNNER_TEMP/after"
+          MONEY_KEYCHAIN=before "$bin" --ignored --nocapture between_two_versions
+          MONEY_KEYCHAIN=after "$RUNNER_TEMP/after" --ignored --nocapture between_two_versions | tee "$RUNNER_TEMP/keychain.txt"
+          echo "::notice title=Keychain::$(grep item: "$RUNNER_TEMP/keychain.txt" | tr '\n' ' ')"
+
       - name: Build .app and .dmg
         env:
           FEATURES: ${{ github.event.inputs.devtools != 'false' && '--features devtools' || '' }}

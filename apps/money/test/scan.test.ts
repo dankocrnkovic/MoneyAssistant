@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NodeDb } from "../../../packages/db/src/node.ts";
-import { getSetting, linkBill, listInboxBills, migrate } from "@money/db";
-import { billsFromPdf, importBillPdfs, lastMailScan, scanAllMail, scanMail, scanStart, type ScanDeps } from "../src/bills/scan.ts";
+import { getSetting, lastMailScan, linkBill, listInboxBills, migrate } from "@money/db";
+import { billsFromPdf, aboutRun, importBillPdfs, scanAllMail, scanMail, scanStart, type ScanDeps } from "../src/bills/scan.ts";
 import type { MailSource, ScannedMessage, ScanResult } from "../src/mail.ts";
 
 const HUB3 = ["HRVHUB30", "EUR", "000000000004648", "", "", "", "HEP ELEKTRA d.o.o.", "", "", "HR1210010051863000160",
@@ -20,7 +20,7 @@ const found = (messages: ScannedMessage[], more: Partial<ScanResult> = {}): Scan
 function mailbox(id: MailSource["id"], results: ScanResult[], fromStart = false) {
   const calls = { after: [] as Date[], skip: [] as string[][], done: 0 };
   const source: MailSource = {
-    id, lastScanKey: `${id}.lastScan`, ready: async () => true, missing: (names) => names,
+    id, name: `${id}@example.com`, lastScanKey: `${id}.lastScan`, ready: async () => true, missing: (names) => names,
     start: () => ({
       fromStart,
       read: async (after, _dbPath, skip) => {
@@ -182,6 +182,9 @@ describe("bills from mail", () => {
     expect(runs.map((r) => [r.source.id, r.summary?.bills.length, r.error && String(r.error)])).toEqual([
       ["gmail", undefined, "Error: Prijava je istekla."], ["outlook", 1, undefined],
     ]);
+    // With several mailboxes a message says whose it is.
+    expect(aboutRun(runs, runs[0], "Prijava je istekla.")).toBe("gmail@example.com: Prijava je istekla.");
+    expect(aboutRun([runs[0]], runs[0], "Prijava je istekla.")).toBe("Prijava je istekla.");
     expect(await getSetting(db, "gmail.lastScan")).toBeNull();
     expect(await lastMailScan(db)).toBe(now.toISOString());
   });

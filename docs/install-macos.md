@@ -70,7 +70,11 @@ Keep the database in a folder of its own, for example `Documents/Money`. Saved b
 
 The app looks for a new version when it starts and shows a notice. To install it, open *Settings → Updates*, click *Check for updates*, then *Download and install version …*. The app starts again in the new version. Your database stays where it is.
 
-After an update macOS may ask whether Money Assistant may use a password from the *Keychain*. That is where the app keeps its sign-ins and the key of a protected database. Choose *Always Allow*.
+After an update macOS may ask for the password of the *login* keychain, because Money Assistant wants to use the key `hr.money.app` there. That is where the app keeps its sign-ins and the key of a protected database. The app is not signed with an Apple certificate, so each new version is a new app to macOS.
+
+- Enter the password you log in to the Mac with (not your Apple Account password) and click *Always Allow*.
+- **The same question comes back:** in version 0.7.0 and older, and in the first update from them, macOS asks once for each saved key. Click *Always Allow* each time, not *Allow*.
+- **The window shakes and stays open:** the password was not accepted. Check Caps Lock and the keyboard layout (Y and Z may be swapped). If you ever changed the password of your Mac, the keychain may still have the old one: try that, then [update the keychain password](https://support.apple.com/guide/keychain-access/if-you-need-to-update-your-keychain-password-kyca2429/mac).
 
 ## Good to know
 

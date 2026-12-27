@@ -4,35 +4,69 @@
 //! secret to the web view, and they never reach the database, the settings file or the sync folder.
 
 #[cfg(not(target_os = "android"))]
-use tauri::AppHandle;
+pub use here::{delete, get, set};
 
 #[cfg(not(target_os = "android"))]
-const SERVICE: &str = "hr.money.app";
+pub const SERVICE: &str = "hr.money.app";
 
 #[cfg(not(target_os = "android"))]
-fn entry(name: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICE, name).map_err(|e| e.to_string())
-}
+mod here {
+    use tauri::AppHandle;
 
-#[cfg(not(target_os = "android"))]
-pub fn get(_app: &AppHandle, name: &str) -> Result<Option<String>, String> {
-    match entry(name)?.get_password() {
-        Ok(s) => Ok(Some(s)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(e.to_string()),
+    pub fn get(_app: &AppHandle, name: &str) -> Result<Option<String>, String> {
+        super::store::get(name)
+    }
+
+    pub fn set(_app: &AppHandle, name: &str, value: &str) -> Result<(), String> {
+        super::store::set(name, value)
+    }
+
+    pub fn delete(_app: &AppHandle, name: &str) -> Result<(), String> {
+        super::store::delete(name)
     }
 }
 
-#[cfg(not(target_os = "android"))]
-pub fn set(_app: &AppHandle, name: &str, value: &str) -> Result<(), String> {
-    entry(name)?.set_password(value).map_err(|e| e.to_string())
+/// A Mac: all of them in one item (src/keychain.rs).
+#[cfg(target_os = "macos")]
+pub mod store {
+    use crate::keychain::STORE;
+
+    pub fn get(name: &str) -> Result<Option<String>, String> {
+        STORE.get(name)
+    }
+
+    pub fn set(name: &str, value: &str) -> Result<(), String> {
+        STORE.set(name, value)
+    }
+
+    pub fn delete(name: &str) -> Result<(), String> {
+        STORE.delete(name)
+    }
 }
 
-#[cfg(not(target_os = "android"))]
-pub fn delete(_app: &AppHandle, name: &str) -> Result<(), String> {
-    match entry(name)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(e.to_string()),
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
+pub mod store {
+    fn entry(name: &str) -> Result<keyring::Entry, String> {
+        keyring::Entry::new(super::SERVICE, name).map_err(|e| e.to_string())
+    }
+
+    pub fn get(name: &str) -> Result<Option<String>, String> {
+        match entry(name)?.get_password() {
+            Ok(s) => Ok(Some(s)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    pub fn set(name: &str, value: &str) -> Result<(), String> {
+        entry(name)?.set_password(value).map_err(|e| e.to_string())
+    }
+
+    pub fn delete(name: &str) -> Result<(), String> {
+        match entry(name)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
     }
 }
 

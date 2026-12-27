@@ -1,25 +1,38 @@
-/* Settings card "Računi iz pošte" (MailSettings.tsx, GmailSettings.tsx, OutlookSettings.tsx). */
-.mail-labels { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 30px; }
-/* Labels or folders as chips (name, edit, remove), the field for a new one under them. */
-.mail-labels-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
-.mail-label {
-  display: inline-flex; align-items: center; gap: 2px; height: 30px;
-  border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 4px 0 12px; color: var(--text); background: var(--surface-2, transparent);
-}
-.mail-label.unknown { border-color: var(--warn); color: var(--warn); }
-.mail-label-name { margin-right: 4px; }
-.mail-label-btn {
-  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
-  border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 13px; line-height: 1; cursor: pointer;
-}
-.mail-label-btn:hover { background: var(--row-hover); color: var(--text); }
-.mail-label-btn.danger:hover { color: var(--neg); }
-.mail-label-edit .cell { width: 180px; }
-.mail-new .cell { width: 220px; }
-.mail-new select.cell { width: 260px; }
-.mail-account { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.mail-account .small-note { margin: 0; }
+/* Settings card "Računi iz pošte" (MailSettings.tsx, MailAccountBlock.tsx, GmailSettings.tsx, OutlookSettings.tsx). */
+.mail-settings { display: flex; flex-direction: column; gap: 12px; }
+.mail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mail-head-title { flex: 1 1 220px; min-width: 0; }
+.mail-settings h2 { margin: 0; }
+.mail-settings .form-error { padding: 0; }
 .mail-scan { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.mail-bills { display: grid; grid-template-columns: auto minmax(0, 1.4fr) auto auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; }
-.mail-bills .badge { margin-left: 6px; }
-.mail-bill { display: contents; }
+
+/* One account: address and menu, below them its labels or folders. */
+.mail-block { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.mail-block-title { font-weight: 600; }
+.mail-block-head { display: flex; align-items: center; gap: 12px; }
+.mail-block-head > .icon { flex: none; color: var(--muted); }
+.mail-block-name { flex: 1; min-width: 0; }
+.mail-block-name > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-block-name > div:first-child { font-weight: 600; }
+.mail-block-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* In line with the address above: the icon and the gap after it. */
+.mail-choice, .mail-block-error { padding-left: 30px; }
+.mail-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.mail-choice .form-error { flex-basis: 100%; }
+.mail-chip {
+  display: inline-flex; align-items: center; height: 28px; max-width: 100%;
+  border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 3px 0 12px;
+}
+.mail-chip.unknown { border-color: var(--warn); color: var(--warn); }
+.mail-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: none; color: inherit; }
+button.mail-chip-name:hover { text-decoration: underline; }
+.mail-chip-remove {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 4px; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 14px; line-height: 1; cursor: pointer;
+}
+.mail-chip-remove:hover { background: var(--row-hover); color: var(--neg); }
+.mail-label-edit { display: inline-flex; align-items: center; gap: 6px; }
+.mail-label-edit .cell { width: 180px; }
+/* As wide as its own text, not as the longest folder in it. */
+.mail-folder-pick { font: inherit; field-sizing: content; max-width: 240px; }
+.mail-settings .small-note p { margin: 6px 0 0; }

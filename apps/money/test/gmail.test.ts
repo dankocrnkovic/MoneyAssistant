@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { editLabel } from "../src/gmail.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { editLabel, gmailSource, loadGmailLabels, saveGmailLabels } from "../src/gmail.ts";
 import { setLang, tError } from "../src/i18n/index.ts";
 
 describe("Gmail labels in settings", () => {
@@ -16,6 +16,40 @@ describe("Gmail labels in settings", () => {
     expect(editLabel([], "   ")).toEqual({ error: "Upiši naziv oznake." });
     expect(editLabel(["Režije"], "režije")).toEqual({ error: "Ta oznaka je već na popisu." });
     expect(editLabel(["Režije", "Računi"], "računi", 0)).toEqual({ error: "Ta oznaka je već na popisu." });
+  });
+});
+
+describe("Labels of several Gmail accounts", () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+  });
+  const ana = { id: "gmail", email: "ana@example.com" };
+  const iva = { id: "gmail-2", email: "Iva@example.com" };
+
+  it("the account from a version with only one keeps its labels and its last scan", () => {
+    localStorage.setItem("money.gmail", '{"labels":["Režije",1]}');
+    expect(loadGmailLabels(ana)).toEqual(["Režije"]);
+    expect(loadGmailLabels(iva)).toEqual([]);
+    expect(gmailSource(ana)).toMatchObject({ id: "gmail", lastScanKey: "gmail.lastScan" });
+    saveGmailLabels(iva, ["Računi"]);
+    saveGmailLabels(ana, ["Režije", "Porez"]);
+    expect(gmailSource(ana).lastScanKey).toBe("gmail.lastScan");
+    expect(gmailSource(iva)).toMatchObject({ id: "gmail:iva@example.com", name: "Iva@example.com", lastScanKey: "gmail.lastScan:iva@example.com" });
+    expect([loadGmailLabels(ana), loadGmailLabels(iva)]).toEqual([["Režije", "Porez"], ["Računi"]]);
+  });
+
+  it("belong to the address, not to its place", () => {
+    saveGmailLabels(ana, ["Režije"]);
+    expect(loadGmailLabels({ id: "gmail", email: "luka@example.com" })).toEqual([]);
+    expect(loadGmailLabels({ id: "gmail-3", email: "ANA@example.com" })).toEqual(["Režije"]);
+  });
+
+  it("survive a damaged store", () => {
+    for (const bad of ["{", "null", '{"accounts":[null,{"email":3}]}', '{"labels":5}']) {
+      localStorage.setItem("money.gmail", bad);
+      expect(loadGmailLabels(ana)).toEqual([]);
+    }
   });
 });
 

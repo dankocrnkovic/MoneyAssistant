@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
 
@@ -35,7 +35,8 @@ export function RowActions({ primary, items, className }: {
   );
 }
 
-export function RowMenu({ items, label }: { items: MenuItem[]; label?: ReactNode }) {
+/** `label`: a button with a text and an arrow instead of ⋯, drawn by `className`. */
+export function RowMenu({ items, label, className, disabled }: { items: MenuItem[]; label?: string; className?: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [pos, setPos] = useState<{ right: number; top: number; up: boolean } | null>(null);
@@ -97,11 +98,12 @@ export function RowMenu({ items, label }: { items: MenuItem[]; label?: ReactNode
     <>
       <button
         ref={button}
-        className={"mini row-menu-button" + (open ? " open" : "")}
+        className={(className ?? "mini row-menu-button") + (open ? " open" : "")}
+        disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t("Više radnji")}
-        title={t("Više radnji")}
+        aria-label={label ?? t("Više radnji")}
+        title={label ? undefined : t("Više radnji")}
         onClick={(e) => { e.stopPropagation(); if (open) setOpen(false); else show(); }}
         onKeyDown={(e) => {
           if (!open && (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")) {
@@ -111,7 +113,7 @@ export function RowMenu({ items, label }: { items: MenuItem[]; label?: ReactNode
           }
         }}
       >
-        {label ?? "⋯"}
+        {label ? `${label} ▾` : "⋯"}
       </button>
       {open && pos && createPortal(
         <div

@@ -1,59 +1,201 @@
 import { useEffect, useState } from "react";
-import { listInboxBills, type Db, type InboxBill } from "@money/db";
-import { t, tc, tError, tn, textLocale } from "../i18n/index.ts";
-import { FIRST_SCAN_DAYS, lastMailScan, scanAllMail, type MailRun } from "../bills/scan.ts";
-import { mailAvailable } from "../mail.ts";
+import { lastMailScan, listInboxBills, type Db } from "@money/db";
+import { aboutRun, FIRST_SCAN_DAYS, scanAllMail, type MailRun } from "../bills/scan.ts";
+import { gmailCancelConnect, gmailConnect, gmailStatus, loadGmailLabels } from "../gmail.ts";
+import { t, tError, tn, textLocale } from "../i18n/index.ts";
+import { mailAvailable, type MailAccount } from "../mail.ts";
+import { loadOutlookFolders, outlookAccounts, outlookCancelConnect, outlookConnect } from "../outlook.ts";
 import { GmailSettings } from "./GmailSettings.tsx";
+import { Icon } from "./Icon.tsx";
 import { OutlookSettings } from "./OutlookSettings.tsx";
+import { RowMenu } from "./RowMenu.tsx";
 import "./MailSettings.css";
 
+type Provider = "gmail" | "outlook";
+
 /**
- * Settings card for bills from mail: Gmail and Outlook.com, each with its own sign-in and choice of
- * labels or folders, and a scan of all that is connected (bills/scan.ts).
+ * Settings card for bills from mail: a scan of all mailboxes in the header, then a block for each
+ * connected Gmail and Outlook.com account with its labels or folders.
  */
 export function MailSettings({ db, dbPath }: { db: Db; dbPath: string }) {
-  const [gmail, setGmail] = useState(false);
-  const [outlook, setOutlook] = useState(false);
   return (
     <div className="card">
-      <h2>{t("Računi iz pošte")}</h2>
-      {!mailAvailable ? (
-        <p className="muted small-note">{t("Pošta je dostupna samo u desktop aplikaciji.")}</p>
-      ) : (
+      {mailAvailable ? <Mailboxes db={db} dbPath={dbPath} /> : (
         <>
-          <GmailSettings onReady={setGmail} />
-          <OutlookSettings onReady={setOutlook} />
-          {(gmail || outlook) && <BillScan db={db} dbPath={dbPath} />}
-          <p className="muted small-note">
-            {t("Aplikacija samo čita poštu s ovim oznakama i u ovim mapama; ništa ne šalje i ne mijenja. PDF-ovi koji nisu računi brišu se s računala čim se pročitaju. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.")}{" "}
-            {t("Ako je uključena sinkronizacija, PDF-ovi računa kopiraju se i u tvoju mapu za sinkronizaciju.")}
-          </p>
+          <h2>{t("Računi iz pošte")}</h2>
+          <p className="muted small-note">{t("Pošta je dostupna samo u desktop aplikaciji.")}</p>
         </>
       )}
     </div>
   );
 }
 
+function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
+  /** The connected accounts, once read. */
+  const [gmail, setGmail] = useState<MailAccount[] | null>(null);
+  const [outlook, setOutlook] = useState<MailAccount[] | null>(null);
+  const [hasClient, setHasClient] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  /** The account being added, before the browser opens: what the user agrees to, or the Gmail client. */
+  const [adding, setAdding] = useState<Provider | null>(null);
+  /** The sign-in that waits for the browser; `id` null for a new account. */
+  const [waiting, setWaiting] = useState<{ provider: Provider; id: string | null } | null>(null);
+  const [more, setMore] = useState(false);
+  /** Raised when labels, folders or accounts change. */
+  const [, setVersion] = useState(0);
+  const changed = () => setVersion((v) => v + 1);
+
+  const readGmail = () => gmailStatus().then((s) => {
+    setGmail(s.accounts);
+    setHasClient(s.hasClient);
+  }, (e) => {
+    setGmail((now) => now ?? []);
+    setError(tError(e));
+  });
+  const readOutlook = () => outlookAccounts().then(setOutlook, (e) => {
+    setOutlook((now) => now ?? []);
+    setError(tError(e));
+  });
+  useEffect(() => {
+    void readGmail();
+    void readOutlook();
+  }, []);
+
+  const connect = async (provider: Provider, id: string | null, client?: { id: string; secret: string }) => {
+    setAdding(null);
+    setError(null);
+    setWaiting({ provider, id });
+    try {
+      await (provider === "gmail" ? gmailConnect(id, client) : outlookConnect(id));
+    } catch (e) {
+      // Cancelled here (src-tauri/src/oauth.rs): nothing to tell.
+      if (String(e) !== "Prijava je prekinuta.") setError(tError(e));
+    } finally {
+      await (provider === "gmail" ? readGmail() : readOutlook());
+      setWaiting(null);
+    }
+  };
+  const cancel = () => void (waiting?.provider === "gmail" ? gmailCancelConnect() : outlookCancelConnect());
+  const add = (provider: Provider) => {
+    setError(null);
+    if (provider === "gmail" && hasClient) void connect("gmail", null);
+    else setAdding(provider);
+  };
+
+  const loaded = gmail !== null && outlook !== null;
+  const none = loaded && !gmail.length && !outlook.length;
+  const ready = !!gmail?.some((a) => loadGmailLabels(a).length) || !!outlook?.some((a) => loadOutlookFolders(a).length);
+  const block = (provider: Provider, account: MailAccount) => ({
+    account, busy: waiting !== null, waiting: waiting?.provider === provider && waiting.id === account.id,
+    onReconnect: () => void connect(provider, account.id), onCancel: cancel, onChange: changed,
+    onDisconnected: () => void (provider === "gmail" ? readGmail() : readOutlook()),
+  });
+
+  return (
+    <div className="mail-settings">
+      <BillScan db={db} dbPath={dbPath} ready={ready}>
+        {loaded && (
+          <RowMenu label={t("Dodaj poštu")} className={"btn" + (none && !adding && !waiting ? " primary" : "")} disabled={waiting !== null}
+            items={[{ label: "Gmail", onClick: () => add("gmail") }, { label: "Outlook.com", onClick: () => add("outlook") }]} />
+        )}
+      </BillScan>
+      {error && <div className="form-error">{error}</div>}
+      {!loaded && <div className="muted">{t("Provjeravam…")}</div>}
+      {none && !adding && !waiting && (
+        <div className="muted">{t("Poveži poštu na koju ti stižu PDF računi. Aplikacija će ih sama pronaći u oznakama ili mapama koje odabereš.")}</div>
+      )}
+
+      {adding === "outlook" && (
+        <div className="mail-block">
+          <div className="mail-block-title">Outlook.com</div>
+          {/* What the user agrees to, before the sign-in: Microsoft's own page only names the permission. */}
+          <div className="muted">
+            {t("Povezivanjem dopuštaš aplikaciji da u mapama koje odabereš čita mailove s privicima i iz njih sprema PDF račune. Microsoft pritom traži dopuštenje za čitanje cijele pošte. Radi samo s osobnim računima, ne s poslovnim i školskim.")}
+          </div>
+          <div className="form-inline">
+            <button className="btn primary" onClick={() => void connect("outlook", null)}>{t("Nastavi u pregledniku")}</button>
+            <button className="btn" onClick={() => setAdding(null)}>{t("Odustani")}</button>
+          </div>
+        </div>
+      )}
+      {adding === "gmail" && <GmailClient onConnect={(client) => void connect("gmail", null, client)} onCancel={() => setAdding(null)} />}
+      {waiting && waiting.id === null && (
+        <div className="mail-block">
+          <div className="mail-block-head">
+            <Icon name="bills" />
+            <div className="mail-block-name">
+              <div>{waiting.provider === "gmail" ? "Gmail" : "Outlook.com"}</div>
+              <div className="muted">{t("Dovrši prijavu u pregledniku…")}</div>
+            </div>
+            <button className="btn" onClick={cancel}>{t("Odustani")}</button>
+          </div>
+        </div>
+      )}
+
+      {/* By address too: after a disconnect another account can take the same place. */}
+      {gmail?.map((a) => <GmailSettings key={`${a.id} ${a.email}`} {...block("gmail", a)} />)}
+      {outlook?.map((a) => <OutlookSettings key={`${a.id} ${a.email}`} {...block("outlook", a)} />)}
+
+      <div className="muted small-note">
+        {t("Aplikacija samo čita odabrane oznake i mape; ništa ne šalje i ne mijenja.")}{" "}
+        <button className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t("Manje") : t("Više")}</button>
+        {more && (
+          <p>
+            {t("PDF-ovi koji nisu računi brišu se s računala čim se pročitaju. Ako je uključena sinkronizacija, PDF-ovi računa kopiraju se i u tvoju mapu za sinkronizaciju. Pregled i plaćanje su na ekranu Pristigli računi. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.")}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The user's own Google OAuth client, asked for only in builds without one (README, Gmail setup). */
+function GmailClient({ onConnect, onCancel }: { onConnect: (client: { id: string; secret: string }) => void; onCancel: () => void }) {
+  const [id, setId] = useState("");
+  const [secret, setSecret] = useState("");
+  return (
+    <div className="mail-block">
+      <div className="mail-block-title">Gmail</div>
+      <div className="settings-row">
+        <label className="settings-label" htmlFor="gmail-client-id">{t("Client ID")}</label>
+        <input id="gmail-client-id" className="cell path-input" value={id} autoComplete="off" spellCheck={false} autoFocus
+          placeholder="…apps.googleusercontent.com" onChange={(e) => setId(e.target.value)} />
+      </div>
+      <div className="settings-row">
+        <label className="settings-label" htmlFor="gmail-client-secret">{t("Client secret")}</label>
+        <input id="gmail-client-secret" className="cell path-input" type="password" value={secret} autoComplete="off"
+          onChange={(e) => setSecret(e.target.value)} />
+      </div>
+      <div className="form-inline">
+        <button className="btn primary" disabled={!id.trim() || !secret.trim()} onClick={() => onConnect({ id, secret })}>
+          {t("Nastavi u pregledniku")}
+        </button>
+        <button className="btn" onClick={onCancel}>{t("Odustani")}</button>
+      </div>
+    </div>
+  );
+}
+
 /**
- * "Provjeri račune sada" and "Pregledaj ponovno zadnjih 6 mjeseci" with the result of the scan;
- * the bills themselves are listed, linked and paid on the "Pristigli računi" screen (views/Bills.tsx).
+ * The header with the scan of all mailboxes and its result; `ready`: there is something to scan.
+ * The bills themselves are listed, linked and paid on the "Pristigli računi" screen (views/Bills.tsx).
  */
-function BillScan({ db, dbPath }: { db: Db; dbPath: string }) {
+function BillScan({ db, dbPath, ready, children }: { db: Db; dbPath: string; ready: boolean; children: React.ReactNode }) {
   const [last, setLast] = useState<string | null>(null);
+  const [stored, setStored] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [runs, setRuns] = useState<MailRun[]>([]);
-  const [bills, setBills] = useState<InboxBill[] | null>(null);
   const [version, setVersion] = useState(0);
   const timeFmt = new Intl.DateTimeFormat(textLocale(), { dateStyle: "medium", timeStyle: "short" });
 
   useEffect(() => {
     let live = true;
     void (async () => {
-      const [lastScan, stored] = await Promise.all([lastMailScan(db), listInboxBills(db)]);
+      const [lastScan, bills] = await Promise.all([lastMailScan(db), listInboxBills(db)]);
       if (!live) return;
       setLast(lastScan);
-      setBills(stored);
+      setStored(bills.length);
     })().catch((e) => live && setError(tError(e)));
     return () => {
       live = false;
@@ -78,28 +220,29 @@ function BillScan({ db, dbPath }: { db: Db; dbPath: string }) {
   const [found, linked, paid, notBills] = [
     sum((s) => s.bills.length), sum((s) => s.bills.filter((b) => b.status === "linked").length + s.linked), sum((s) => s.paid), sum((s) => s.notBills),
   ];
+  const state = [
+    stored > 0 && tn(stored, "spremljen račun", "spremljena računa", "spremljenih računa"),
+    last && t("zadnja provjera {time}", { time: timeFmt.format(new Date(last)) }),
+  ].filter(Boolean).join(" · ");
   return (
     <>
-      <div className="settings-row">
-        <span className="settings-label">{tc("gmail", "Računi")}</span>
-        <div className="form-inline">
-          <button className="btn" disabled={busy} onClick={() => void run()}>
-            {busy ? t("Čitam račune…") : t("Provjeri račune sada")}
-          </button>
-          {last && <span className="muted">{t("Zadnja provjera: {time}", { time: timeFmt.format(new Date(last)) })}</span>}
-          {last && (
-            <button className="link" disabled={busy} onClick={() => void run(FIRST_SCAN_DAYS)}
-              title={t("Npr. nakon nove oznake ili filtra u pošti. Već spremljeni mailovi se preskaču.")}>
-              {t("Pregledaj ponovno zadnjih 6 mjeseci")}
-            </button>
-          )}
+      <div className="mail-head">
+        <div className="mail-head-title">
+          <h2>{t("Računi iz pošte")}</h2>
+          {state && <div className="muted">{state}</div>}
         </div>
+        {children}
+        {ready && (
+          <>
+            <button className="btn primary" disabled={busy} onClick={() => void run()}>{busy ? t("Čitam račune…") : t("Provjeri sada")}</button>
+            {last && <RowMenu items={[{ label: t("Pregledaj ponovno zadnjih 6 mjeseci"), onClick: () => void run(FIRST_SCAN_DAYS), disabled: busy }]} />}
+          </>
+        )}
       </div>
-      <div className="settings-row top">
-        <span className="settings-label" />
+      {(error || runs.length > 0) && (
         <div className="mail-scan">
           {error && <div className="form-error">{error}</div>}
-          {runs.map((r) => r.error !== undefined && <div key={r.source.id} className="form-error">{tError(r.error)}</div>)}
+          {runs.map((r) => r.error !== undefined && <div key={r.source.id} className="form-error">{aboutRun(runs, r, tError(r.error))}</div>)}
           {done.length > 0 && (
             <div>
               {found
@@ -114,17 +257,14 @@ function BillScan({ db, dbPath }: { db: Db; dbPath: string }) {
             </div>
           )}
           {runs.map((r) => !!r.summary?.missingFolders.length && (
-            <div key={r.source.id} className="amt neg">{r.source.missing(r.summary.missingFolders.join(", "))}</div>
+            <div key={r.source.id} className="amt neg">{aboutRun(runs, r, r.source.missing(r.summary.missingFolders.join(", ")))}</div>
           ))}
           {done.some((s) => s.truncated) && <div className="muted">{t("Ima još mailova; pokreni provjeru ponovno.")}</div>}
           {done.flatMap((s) => s.failed).map((f, i) => (
             <div key={i} className="amt neg">{t("Ne mogu pročitati {file}: {error}", { file: f.file, error: tError(f.error) })}</div>
           ))}
-          {bills && bills.length > 0 && (
-            <div className="muted">{t("Spremljenih računa: {n}. Pregled i plaćanje su na ekranu Pristigli računi.", { n: bills.length })}</div>
-          )}
         </div>
-      </div>
+      )}
     </>
   );
 }

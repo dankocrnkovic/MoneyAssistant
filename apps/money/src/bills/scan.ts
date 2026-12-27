@@ -1,8 +1,8 @@
 import { billFieldsFromHub3, dueDateNear, extractBillText, isPayableText } from "@money/core";
 import { addInboxBill, getInboxBill, getSetting, knownMessageIds, reconcileBills, setSetting, unusedFiles, type Db, type InboxBill, type NewInboxBill } from "@money/db";
-import { GMAIL } from "../gmail.ts";
+import { gmailSources } from "../gmail.ts";
 import { loadUnfinished, saveUnfinished, type MailSource } from "../mail.ts";
-import { OUTLOOK } from "../outlook.ts";
+import { outlookSources } from "../outlook.ts";
 import { billOcr, billPdf, discardPdfs, importBillFiles, importPickedFiles, isBillImage, type ImportedFile } from "./files.ts";
 import type { BillPdf } from "./pdf.ts";
 
@@ -13,12 +13,17 @@ import type { BillPdf } from "./pdf.ts";
  * be bills are deleted again. Runs at startup and from Settings.
  */
 
-export const MAIL_SOURCES: readonly MailSource[] = [GMAIL, OUTLOOK];
+/** The connected mailboxes; for a provider whose accounts cannot be read, one that says why. */
+async function mailSources(): Promise<MailSource[]> {
+  const unreadable = (name: string) => (error: unknown): MailSource[] => [{
+    id: name, name, lastScanKey: "", missing: (names) => names, ready: () => Promise.reject(error), start: () => { throw error; },
+  }];
+  return (await Promise.all([gmailSources().catch(unreadable("Gmail")), outlookSources().catch(unreadable("Outlook.com"))])).flat();
+}
 
-/** When mail was last checked: the latest complete scan of any mailbox (ISO). */
-export async function lastMailScan(db: Db): Promise<string | null> {
-  const times = await Promise.all(MAIL_SOURCES.map((s) => getSetting(db, s.lastScanKey)));
-  return times.reduce((a, b) => (a && b ? (a > b ? a : b) : a ?? b), null);
+/** Whether there is a mailbox to scan. */
+export async function mailReady(): Promise<boolean> {
+  return (await Promise.all((await mailSources()).map((s) => s.ready().catch(() => false)))).includes(true);
 }
 
 /**
@@ -200,16 +205,19 @@ export interface MailRun {
   error?: unknown;
 }
 
+/** A message about one mailbox; with several, whose it is. */
+export const aboutRun = (runs: readonly MailRun[], run: MailRun, text: string) => (runs.length > 1 ? `${run.source.name}: ${text}` : text);
+
 /** Two scans at once would save and delete the same files. */
 let previous: Promise<unknown> = Promise.resolve();
 
 /** Scans every connected mailbox, one after the other; trouble with one does not stop the others. */
 export function scanAllMail(
-  db: Db, dbPath: string, options: ScanOptions = {}, sources: readonly MailSource[] = MAIL_SOURCES,
+  db: Db, dbPath: string, options: ScanOptions = {}, sources?: readonly MailSource[],
 ): Promise<MailRun[]> {
   const all = async () => {
     const runs: MailRun[] = [];
-    for (const source of sources) {
+    for (const source of sources ?? await mailSources()) {
       try {
         if (await source.ready()) runs.push({ source, summary: await scanMail(db, dbPath, source, options) });
       } catch (error) {

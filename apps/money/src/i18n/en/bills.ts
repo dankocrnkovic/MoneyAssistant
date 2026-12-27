@@ -4,49 +4,50 @@
  * @money/core and notes from @money/db. "Račun" here is a bill, not an account.
  */
 export const bills: Record<string, string> = {
-  // settings card (components/MailSettings.tsx, GmailSettings.tsx, OutlookSettings.tsx)
+  // settings card (components/MailSettings.tsx, MailAccountBlock.tsx, GmailSettings.tsx, OutlookSettings.tsx)
   "Računi iz pošte": "Bills from mail",
   "Gmail": "Gmail",
   "Pošta je dostupna samo u desktop aplikaciji.": "Mail is only available in the desktop app.",
-  "Povezan: {email}": "Connected: {email}",
-  "Nije povezan": "Not connected",
-  "Odspoji Gmail": "Disconnect Gmail",
+  "Dodaj poštu": "Add mailbox",
+  "Poveži poštu na koju ti stižu PDF računi. Aplikacija će ih sama pronaći u oznakama ili mapama koje odabereš.":
+    "Connect the mailbox that receives your PDF bills. The app will find them by itself in the labels or folders you choose.",
+  "Nastavi u pregledniku": "Continue in the browser",
+  "Odspoji…": "Disconnect…",
+  "Odspoji {email}": "Disconnect {email}",
   "Odspoji": "Disconnect",
   "Client ID": "Client ID",
   "Client secret": "Client secret",
-  "Poveži Gmail…": "Connect Gmail…",
   "Ponovno poveži": "Reconnect",
-  "Čekam prijavu u pregledniku…": "Waiting for sign-in in the browser…",
-  "Drugi Google projekt…": "Another Google project…",
   "Oznake s računima": "Labels with bills",
-  "Još nema oznaka.": "No labels yet.",
   "Ove oznake nema u Gmailu.": "Gmail has no such label.",
   "Ukloni": "Remove",
   "npr. Režije": "e.g. Bills",
-  "Dodaj oznaku": "Add label",
+  "Dodaj": "Add",
+  "+ Dodaj oznaku": "+ Add label",
   "Upiši naziv oznake.": "Enter a label name.",
   "Ta oznaka je već na popisu.": "That label is already in the list.",
-  "Aplikacija samo čita poštu s ovim oznakama i u ovim mapama; ništa ne šalje i ne mijenja. PDF-ovi koji nisu računi brišu se s računala čim se pročitaju. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.":
-    "The app only reads mail with these labels and in these folders; it sends nothing and changes nothing. PDFs that are not bills are deleted from the computer as soon as they are read. Step-by-step instructions are on GitHub: README.md, section \"Guides\".",
+  "Aplikacija samo čita odabrane oznake i mape; ništa ne šalje i ne mijenja.": "The app only reads the labels and folders you choose; it sends nothing and changes nothing.",
+  "Više": "More",
+  "Manje": "Less",
+  "PDF-ovi koji nisu računi brišu se s računala čim se pročitaju. Ako je uključena sinkronizacija, PDF-ovi računa kopiraju se i u tvoju mapu za sinkronizaciju. Pregled i plaćanje su na ekranu Pristigli računi. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.":
+    "PDFs that are not bills are deleted from the computer as soon as they are read. If sync is on, bill PDFs are also copied to your sync folder. Review and pay bills on the Bills screen. Step-by-step instructions are on GitHub: README.md, section \"Guides\".",
   "Prijava se briše s ovog računala i opoziva kod Googlea. Već preuzeti računi ostaju.":
     "The sign-in is removed from this computer and revoked at Google. Bills already downloaded stay.",
-  "Poveži Outlook.com…": "Connect Outlook.com…",
-  "Odspoji Outlook.com": "Disconnect Outlook.com",
   "Povezivanjem dopuštaš aplikaciji da u mapama koje odabereš čita mailove s privicima i iz njih sprema PDF račune. Microsoft pritom traži dopuštenje za čitanje cijele pošte. Radi samo s osobnim računima, ne s poslovnim i školskim.":
     "By connecting you allow the app to read mails with attachments in the folders you choose and to save PDF bills from them. Microsoft asks for permission to read all your mail. It works only with personal accounts, not with work or school ones.",
   "Mape s računima": "Folders with bills",
-  "Još nema mapa.": "No folders yet.",
   "Ove mape više nema u Outlook.com pošti.": "Outlook.com no longer has this folder.",
-  "Dodaj mapu…": "Add folder…",
+  "+ Dodaj mapu": "+ Add folder",
   "Učitavam mape…": "Loading folders…",
   "Prijava se briše s ovog računala. Već preuzeti računi ostaju. Dopuštenje kod Microsofta možeš ukloniti na stranici account.live.com/consent/Manage.":
     "The sign-in is removed from this computer. Bills already downloaded stay. You can remove the permission at Microsoft on the page account.live.com/consent/Manage.",
 
   // scan from Settings (MailSettings.tsx, bills/scan.ts)
-  "gmail::Računi": "Bills",
-  "Provjeri račune sada": "Check for bills now",
+  "spremljen račun": "bill stored",
+  "spremljenih računa#pl": "bills stored",
   "Čitam račune…": "Reading bills…",
   "Zadnja provjera: {time}": "Last check: {time}",
+  "zadnja provjera {time}": "last check {time}",
   "Novih računa: {n} (povezano sa stavkama: {linked})": "New bills: {n} (linked to recurring items: {linked})",
   "Nema novih računa.": "No new bills.",
   "pregledan mail": "mail checked",
@@ -71,8 +72,6 @@ export const bills: Record<string, string> = {
   "Bez barkoda; podaci su pročitani iz teksta računa.": "No barcode; the details were read from the bill text.",
   "tekst": "text",
   "PDF": "PDF",
-
-  "Spremljenih računa: {n}. Pregled i plaćanje su na ekranu Pristigli računi.": "Bills stored: {n}. Review and pay them on the Bills screen.",
 
   // "Pristigli računi" screen (views/Bills.tsx)
   "Pristigli računi": "Bills",
@@ -160,6 +159,9 @@ export const bills: Record<string, string> = {
   "Prijava u Outlook.com je istekla ili je opozvana. Ponovno poveži Outlook.com.": "The Outlook.com sign-in has expired or was revoked. Connect Outlook.com again.",
   "Outlook.com nije dostupan: {error}": "Outlook.com is not reachable: {error}",
   "Ovaj Microsoftov račun nema Outlook.com poštu. Poveži račun koji je ima.": "This Microsoft account has no Outlook.com mail. Connect an account that has it.",
+  "Prijavi se istim računom: {email}": "Sign in with the same account: {email}",
+  "Povezati se može najviše {n} Gmail računa.": "At most {n} Gmail accounts can be connected.",
+  "Povezati se može najviše {n} Outlook.com računa.": "At most {n} Outlook.com accounts can be connected.",
   "Dodaj barem jednu Outlook.com mapu u Postavkama.": "Add at least one Outlook.com folder in Settings.",
   "Upiši Client ID i Client secret.": "Enter the Client ID and Client secret.",
   "Gmail nije povezan.": "Gmail is not connected.",

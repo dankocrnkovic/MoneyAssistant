@@ -17,6 +17,8 @@ mod files;
 mod gdrive;
 #[cfg(target_os = "ios")]
 mod ios;
+#[cfg(any(target_os = "macos", test))]
+mod keychain;
 // Desktop only: Gmail sign-in (loopback redirect, OS credential store),
 // the .mny import (Java + mdbtools) and opening pages in the system browser.
 #[cfg(desktop)]
@@ -87,13 +89,15 @@ pub fn run() {
             #[cfg(desktop)]
             gmail::gmail_status,
             #[cfg(desktop)]
+            gmail::gmail_cancel_connect,
+            #[cfg(desktop)]
             gmail::gmail_labels,
             #[cfg(desktop)]
             gmail::gmail_disconnect,
             #[cfg(desktop)]
             gmail::gmail_scan,
             #[cfg(desktop)]
-            outlook::outlook_account,
+            outlook::outlook_accounts,
             #[cfg(desktop)]
             outlook::outlook_connect,
             #[cfg(desktop)]

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
-import { AUTO_SETTINGS, changeMark, migrate, QUOTE_SOURCE, savePrices, setSetting } from "../src/index.ts";
+import { AUTO_SETTINGS, changeMark, lastMailScan, migrate, QUOTE_SOURCE, savePrices, setSetting } from "../src/index.ts";
 
 let db: NodeDb;
 beforeEach(async () => {
@@ -20,8 +20,18 @@ describe("changeMark", () => {
   it("ignores what the app writes by itself when it opens", async () => {
     const before = await changeMark(db);
     for (const key of Object.values(AUTO_SETTINGS)) await setSetting(db, key, "2026-12-23T10:00:00Z");
+    await setSetting(db, "outlook.lastScan:ana@example.com", "2026-12-23T10:00:00Z");
     await savePrices(db, [{ holdingId: "H", date: "2026-12-23", price: 12.5, source: QUOTE_SOURCE }]);
     expect(await changeMark(db)).toBe(before);
+  });
+
+  it("knows the latest check of any mailbox", async () => {
+    expect(await lastMailScan(db)).toBeNull();
+    await setSetting(db, "gmail.lastScan", "2026-12-20T10:00:00Z");
+    await setSetting(db, "gmail.lastScan:ana@example.com", "2026-12-23T10:00:00Z");
+    await setSetting(db, "outlook.lastScan", "2026-12-21T10:00:00Z");
+    await setSetting(db, "prices.refreshedAt", "2026-12-24T10:00:00Z");
+    expect(await lastMailScan(db)).toBe("2026-12-23T10:00:00Z");
   });
 
   it("changes with an added, edited and deleted row", async () => {

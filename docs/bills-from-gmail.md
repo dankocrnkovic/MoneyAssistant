@@ -34,18 +34,20 @@ Do this at [mail.google.com](https://mail.google.com) on a computer, because the
 
 ### 2. Connect Gmail
 
-1. In Money Assistant open *Settings → Bills from mail* and click **Connect Gmail…**. Your browser opens.
+1. In Money Assistant open *Settings → Bills from mail*, click **Add mailbox** and choose *Gmail*. Your browser opens.
 2. Choose your Google account.
 3. Google may say **Google hasn't verified this app**. This is because the app has not gone through Google's review. If you trust the app, click *Advanced*, then *Go to Money Assistant mail invoices (unsafe)*.
 4. Allow the app to view your mail. If there is a box next to this permission, tick it.
-5. When the page says that Gmail is connected, close it and go back to the app. You have 5 minutes for the sign-in.
+5. When the page says that Gmail is connected, close it and go back to the app. You have 5 minutes for the sign-in. If you closed the page, click *Cancel* in the app and start again.
+
+To connect another Gmail account, do the same again. You can have up to five, each with its own labels.
 
 ### 3. Tell the app which label to read
 
 ![Bills from mail in Settings, with Gmail connected](screenshots/guides/gmail-settings.png)
 
-1. Under *Labels with bills* type the name of your label and click **Add label**. You can add more than one.
-2. Click **Check for bills now**. The first check goes back 6 months.
+1. In the block of your account click **+ Add label**, type the name of your label and click **Add**. You can add more than one, and rename one by clicking its name.
+2. Click **Check now**. The first check goes back 6 months.
 
 From then on the app checks each time it opens. To check in between, click *Check now* on the *Bills* screen.
 
@@ -85,13 +87,13 @@ On the *Bills* screen click **Add bill…** and pick a PDF or a photo of a paper
 | What you see | What to do |
 |---|---|
 | **No new bills, but you have some** | Check in Gmail that the mail has the label and that the bill is a PDF attachment. Bills behind a link in the mail are not found: download the PDF and add it with *Add bill…*. |
-| **You added a label or a filter later** | In Settings click *Scan the last 6 months again*. Bills already saved are not added twice. |
+| **You added a label or a filter later** | In Settings open the **⋯** menu next to *Check now* and choose *Scan the last 6 months again*. Bills already saved are not added twice. |
 | **There are more mails; run the check again** | One check reads up to 200 mails with PDFs from each mailbox. Click *Check now* again; the app goes on from where it stopped, also the next time it opens. |
 | **Gmail has no labels: …** | The label was renamed or deleted in Gmail. Correct its name in Settings. |
 | **A bill is marked *text*** | It has no barcode, so the details come from its text. Check them before you pay. |
-| **The Gmail sign-in has expired or was revoked** | Click *Reconnect* or *Connect Gmail…* in Settings. |
-| **Google does not let you sign in at all** | An app without Google's review may have only 100 users. You can use your own Google project instead: see [Gmail setup](../README.md#gmail-setup), then *Another Google project…* in Settings. |
+| **The Gmail sign-in has expired or was revoked** | Click *Reconnect* next to the account in Settings. |
+| **Google does not let you sign in at all** | An app without Google's review may have only 100 users. Save the PDFs from your mail and add them with *Add bill…*. If you build the app yourself, you can use [your own Google project](../README.md#gmail-setup). |
 
 ## Disconnect
 
-*Settings → Bills from mail → Disconnect Gmail*. This removes the sign-in from the computer and withdraws the permission at Google. Bills you already have stay. You can also remove the app in your [Google account](https://myaccount.google.com/connections).
+In *Settings → Bills from mail* open the **⋯** menu of the account and choose *Disconnect…*. This removes the sign-in from the computer and withdraws the permission at Google. Bills you already have stay. You can also remove the app in your [Google account](https://myaccount.google.com/connections).

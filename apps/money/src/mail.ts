@@ -2,8 +2,9 @@ import { inTauri, onMobile } from "./db.ts";
 import type { ScannedPdf } from "./bills/files.ts";
 
 /**
- * Mailboxes that bills are read from: Gmail (gmail.ts) and Outlook.com (outlook.ts). Each has its
- * own sign-in and its own card rows in Settings; the scan itself (bills/scan.ts) is common.
+ * Mailboxes that bills are read from: Gmail (gmail.ts) and Outlook.com (outlook.ts), up to five
+ * accounts of each. Every account has its own sign-in and its own block in Settings; the scan
+ * itself (bills/scan.ts) is common.
  */
 
 /**
@@ -11,6 +12,32 @@ import type { ScannedPdf } from "./bills/files.ts";
  * the bills arrive through the synced database instead.
  */
 export const mailAvailable = inTauri && !onMobile;
+
+/** A connected account. */
+export interface MailAccount {
+  /** Its place in this app ("gmail", "gmail-2"); after a disconnect another account can take it. */
+  id: string;
+  email: string | null;
+}
+
+/** What is remembered of an account on this computer, also after it is disconnected. */
+export interface AccountSettings {
+  /** null: from versions with one account, which did not say whose the labels are. */
+  email: string | null;
+  /** The account from those versions: its last scan is stored under a name without the address. */
+  first?: boolean;
+}
+
+/** Finds an account's settings: by address, or for the first place those without one. */
+export function settingsOf<T extends AccountSettings>(all: readonly T[], account: MailAccount, provider: "gmail" | "outlook"): T | undefined {
+  const email = account.email?.toLowerCase();
+  return all.find((s) => s.email !== null && s.email.toLowerCase() === email)
+    ?? (account.id === provider ? all.find((s) => s.email === null) : undefined);
+}
+
+/** What tells an account's scans from those of the others ("" or ":ana@example.com"). */
+export const scanSuffix = (s: AccountSettings | undefined, account: MailAccount) =>
+  (s?.first || !account.email ? "" : `:${account.email.toLowerCase()}`);
 
 export interface MailPdf extends ScannedPdf {
   /** Saved by this scan; false when the file was already here. */
@@ -44,8 +71,11 @@ export interface MailScan {
   done(): void;
 }
 
+/** One connected account, for the scan. */
 export interface MailSource {
-  id: "gmail" | "outlook";
+  id: string;
+  /** Which account, for the user (its address). */
+  name: string;
   /** Setting in the database: when the last complete scan started (ISO). */
   lastScanKey: string;
   /** Connected, with at least one label or folder chosen. */
@@ -64,7 +94,7 @@ export interface Unfinished {
 }
 
 const UNFINISHED_KEY = "money.mailUnfinished";
-type Saved = Partial<Record<MailSource["id"], Unfinished & { dbPath: string }>>;
+type Saved = Record<MailSource["id"], (Unfinished & { dbPath: string }) | undefined>;
 
 function loadSaved(): Saved {
   try {

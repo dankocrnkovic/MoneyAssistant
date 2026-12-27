@@ -2,7 +2,7 @@
 //! There are two, each with its own app registration:
 //! - for the OneDrive sync folder (onedrive.rs), the same registration as in the Android app, where
 //!   MSAL does this (MsalPlugin.kt);
-//! - for bills from Outlook.com mail (outlook.rs). Microsoft's refresh token is good for all that
+//! - for bills from Outlook.com mail (outlook.rs), for several accounts. Microsoft's refresh token is good for all that
 //!   the user allowed the registration, so with a common one the sync could read mail. The two can
 //!   also be different accounts.
 
@@ -58,12 +58,18 @@ static ONEDRIVE: Account = microsoft("onedrive", "2676b8df-1ad4-4a0d-9c64-ab9e84
 ]);
 
 #[cfg(desktop)]
-pub static OUTLOOK: Account = microsoft("outlook", "ee689a63-b63a-4396-857a-09d768254d50", "Mail.Read offline_access openid profile", [
-    "Outlook.com je povezan s aplikacijom Money Assistant. Možeš zatvoriti ovu karticu.",
-    "Outlook.com nije povezan.",
-    "Prijava u Outlook.com je istekla ili je opozvana. Ponovno poveži Outlook.com.",
-    "Outlook.com nije dostupan",
-]);
+const fn outlook(id: &'static str) -> Account {
+    microsoft(id, "ee689a63-b63a-4396-857a-09d768254d50", "Mail.Read offline_access openid profile", [
+        "Outlook.com je povezan s aplikacijom Money Assistant. Možeš zatvoriti ovu karticu.",
+        "Outlook.com nije povezan.",
+        "Prijava u Outlook.com je istekla ili je opozvana. Ponovno poveži Outlook.com.",
+        "Outlook.com nije dostupan",
+    ])
+}
+
+/// The accounts that can be connected at once. The first has the name from when there was only one.
+#[cfg(desktop)]
+pub static OUTLOOK: [Account; 5] = [outlook("outlook"), outlook("outlook-2"), outlook("outlook-3"), outlook("outlook-4"), outlook("outlook-5")];
 
 /// The account (e-mail) in the id token. It came straight from Microsoft over TLS and is only
 /// shown and compared, so its signature is not checked.
@@ -83,13 +89,15 @@ pub async fn account(app: &AppHandle) -> Result<Option<String>, String> {
 
 /// Signs in on Microsoft's page in the browser; `expected`: only this account.
 pub async fn sign_in(app: &AppHandle, expected: Option<String>) -> Result<String, String> {
-    sign_in_to(&ONEDRIVE, app, expected).await
+    let (json, account) = authorize(&ONEDRIVE, app, expected.as_deref()).await?;
+    ONEDRIVE.finish(app, &json, account, expected).await
 }
 
-pub async fn sign_in_to(service: &'static Account, app: &AppHandle, expected: Option<String>) -> Result<String, String> {
-    let json = service.authorize(app, expected.as_deref()).await?;
+/// Microsoft's answer with the tokens, for `Account::finish`, and the account (e-mail).
+pub async fn authorize(service: &'static Account, app: &AppHandle, expected: Option<&str>) -> Result<(Value, String), String> {
+    let json = service.authorize(app, expected).await?;
     let account = json["id_token"].as_str().and_then(account_of).ok_or("Prijava nije uspjela.")?;
-    service.finish(app, &json, account, expected).await
+    Ok((json, account))
 }
 
 pub fn cancel_sign_in() {
@@ -124,10 +132,15 @@ mod tests {
     #[cfg(desktop)]
     #[test]
     fn mail_and_files_have_separate_permissions() {
-        assert_ne!(ONEDRIVE.client_id, OUTLOOK.client_id);
-        assert_ne!(ONEDRIVE.id, OUTLOOK.id);
-        assert!(!ONEDRIVE.scope.contains("Mail") && !OUTLOOK.scope.contains("Files"));
-        // Only reading.
-        assert!(OUTLOOK.scope.split(' ').any(|s| s == "Mail.Read") && !OUTLOOK.scope.contains("Write") && !OUTLOOK.scope.contains("Send"));
+        assert!(!ONEDRIVE.scope.contains("Mail"));
+        for o in &OUTLOOK {
+            assert_ne!(ONEDRIVE.client_id, o.client_id);
+            assert!(!o.scope.contains("Files"));
+            // Only reading.
+            assert!(o.scope.split(' ').any(|s| s == "Mail.Read") && !o.scope.contains("Write") && !o.scope.contains("Send"));
+        }
+        // Each sign-in has its own file and key.
+        let ids: std::collections::HashSet<_> = OUTLOOK.iter().map(|o| o.id).chain([ONEDRIVE.id]).collect();
+        assert_eq!(ids.len(), OUTLOOK.len() + 1);
     }
 }

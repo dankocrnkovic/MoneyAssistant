@@ -12,7 +12,7 @@ Money Assistant is a free, open-source personal finance app by Danko Crnković, 
 
 - **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose, or on Android, iPhone and iPad in the app's private folder. It is encrypted if you set a password (see below); otherwise anyone who gets a copy can read it, so keep it somewhere safe. On iPhone and iPad, the backups that the device itself makes (to iCloud or to a computer) can contain it.
 - **Backups:** copies of the database are saved to a folder you choose. This happens only if you turn on backups in Settings, and the app makes a copy before upgrading a database.
-- **Settings:** the open and recent databases, the backup folder, the sync folder, the Gmail labels, the connected Outlook.com account and its chosen folders, and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (on Windows `%APPDATA%\hr.money.app`).
+- **Settings:** the open and recent databases, the backup folder, the sync folder, the addresses of the connected Gmail and Outlook.com accounts with their chosen labels and folders, and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (on Windows `%APPDATA%\hr.money.app`).
 - **Bills and receipt photos:** PDF and picture files saved in a `bills` folder next to your database.
 
 None of this is sent to the developer. If you turn on sync, copies go to the folder you choose, as described below. To delete it, delete the database file, its `bills` folder, any backups and the app's settings folder.
@@ -49,7 +49,7 @@ The app connects directly from your computer to Google (`oauth2.googleapis.com` 
 - is not transferred to anyone, except to your own sync folder if you turn on sync, and is never sold;
 - is never used for advertising, never read by people, and never used to train AI or machine learning models.
 
-You can disconnect Gmail at any time in the app (*Settings → Bills from mail → Disconnect Gmail*). This revokes the token at Google and deletes it from your computer. You can also remove access in your [Google account](https://myaccount.google.com/connections). Bills already saved stay in your database until you delete them.
+You can disconnect Gmail at any time in the app (*Settings → Bills from mail*, *Disconnect…* in the menu of the account). This revokes the token at Google and deletes it from your computer. You can also remove access in your [Google account](https://myaccount.google.com/connections). Bills already saved stay in your database until you delete them.
 
 ## Outlook.com (optional)
 
@@ -65,7 +65,7 @@ The app connects directly from your computer to Microsoft (`login.microsoftonlin
 
 Your Outlook.com data is used only to show your bills and their payment details to you in the app. It is not transferred to anyone, except to your own sync folder if you turn on sync. It is never sold, never used for advertising, never read by people, and never used to train AI or machine learning models.
 
-You can disconnect Outlook.com at any time in the app (*Settings → Bills from mail → Disconnect Outlook.com*). This deletes the sign-in from your computer. To withdraw the permission at Microsoft as well, remove *Money Assistant mail invoices* in your [Microsoft account](https://account.live.com/consent/Manage). Bills already saved stay in your database until you delete them.
+You can disconnect Outlook.com at any time in the app (*Settings → Bills from mail*, *Disconnect…* in the menu of the account). This deletes the sign-in from your computer. To withdraw the permission at Microsoft as well, remove *Money Assistant mail invoices* in your [Microsoft account](https://account.live.com/consent/Manage). Bills already saved stay in your database until you delete them.
 
 ## Bills you add yourself (PDFs and photos)
 
@@ -85,7 +85,7 @@ On Android, text in photos is read with Google's ML Kit. The photo and its text 
 
 This is **off by default**. It works only after you enter your own API key and turn it on in *Settings → AI receipt reading*, where the app first tells you what is sent. The only provider at this time is OpenAI.
 
-While it is on, each photo of a receipt or payment slip you take or open in the *New expense* form is sent from your device directly to OpenAI (`api.openai.com`), together with what its model needs to fill in the form:
+While it is on, each photo of a receipt or payment slip you take or open in the *New transaction* form is sent from your device directly to OpenAI (`api.openai.com`), together with what its model needs to fill in the form:
 
 - the **photo**, made smaller and without the data the camera adds to it (such as the place it was taken). Everything visible in the photo is sent, for example the shop, the items, and a loyalty card number or a name if they are printed on it. A payment slip or the letter above it can show your name, address and policy or customer number;
 - the **names of all your categories**;

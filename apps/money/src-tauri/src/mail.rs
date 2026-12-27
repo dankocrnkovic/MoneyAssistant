@@ -12,6 +12,14 @@ use tauri_plugin_sql::DbInstances;
 /// Messages per scan; a first scan of a long-used label or folder stops here (`truncated`).
 pub const MAX_MESSAGES: usize = 200;
 
+/// A connected account, of the several each provider can have.
+#[derive(Serialize)]
+pub struct MailAccount {
+    /// Its place on this computer ("gmail", "gmail-2"); another account can take it later.
+    pub id: String,
+    pub email: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MailPdf {

@@ -29,7 +29,7 @@ async fn sleep(time: Duration) {
 pub enum Auth<'a> {
     OneDrive(&'a AppHandle),
     #[cfg(desktop)]
-    Outlook(&'a AppHandle),
+    Outlook(&'a AppHandle, &'static crate::account::Account),
     #[cfg(test)]
     Test,
 }
@@ -66,7 +66,7 @@ impl<'a> Graph<'a> {
         match self.auth {
             Auth::OneDrive(_) => "OneDrive",
             #[cfg(desktop)]
-            Auth::Outlook(_) => "Outlook.com",
+            Auth::Outlook(..) => "Outlook.com",
             #[cfg(test)]
             Auth::Test => "Outlook.com",
         }
@@ -76,7 +76,7 @@ impl<'a> Graph<'a> {
         match self.auth {
             Auth::OneDrive(app) => crate::onedrive::token(app, refused).await,
             #[cfg(desktop)]
-            Auth::Outlook(app) => crate::microsoft::OUTLOOK.token(app, refused).await,
+            Auth::Outlook(app, account) => account.token(app, refused).await,
             #[cfg(test)]
             Auth::Test => Ok(if refused.is_some() { "new" } else { "old" }.into()),
         }

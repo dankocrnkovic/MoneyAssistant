@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { todayIso } from "@money/core";
 import {
-  ignoreBill, listInboxBills, listLinkedBills, listUpcoming, markBillsSeen, reconcileBills, restoreBill, unlinkBill,
+  ignoreBill, lastMailScan, listInboxBills, listLinkedBills, listUpcoming, markBillsSeen, reconcileBills, restoreBill, unlinkBill,
   type AccountSummary, type Db, type InboxBill,
 } from "@money/db";
 import { t, tc, tError, textLocale } from "../i18n/index.ts";
@@ -10,7 +10,7 @@ import { inTauri, onMobile } from "../db.ts";
 import { RowActions } from "../components/RowMenu.tsx";
 import { isBillImage, pickBillFiles } from "../bills/files.ts";
 import { viewFile } from "../components/FileViewer.tsx";
-import { importBillBlobs, importBillPaths, importBillPicked, lastMailScan, MAIL_SOURCES, scanAllMail, type ImportSummary } from "../bills/scan.ts";
+import { aboutRun, importBillBlobs, importBillPaths, importBillPicked, mailReady as isMailReady, scanAllMail, type ImportSummary } from "../bills/scan.ts";
 import { EnterBillDialog, LinkBillDialog } from "../components/BillDialogs.tsx";
 import "./Bills.css";
 
@@ -70,7 +70,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
 
   useEffect(() => {
     if (!inTauri) return;
-    void Promise.all(MAIL_SOURCES.map((s) => s.ready().catch(() => false))).then((ready) => setMailReady(ready.includes(true)));
+    void isMailReady().then(setMailReady);
   }, []);
 
   const refresh = () => {
@@ -174,12 +174,12 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
       if (done.length) {
         const parts = [found ? t("Novih računa: {n}.", { n: found }) : t("Nema novih računa.")];
         if (paid) parts.push(t("Već plaćeno: {n}.", { n: paid }));
-        for (const r of runs) if (r.summary?.missingFolders.length) parts.push(r.source.missing(r.summary.missingFolders.join(", ")));
+        for (const r of runs) if (r.summary?.missingFolders.length) parts.push(aboutRun(runs, r, r.source.missing(r.summary.missingFolders.join(", "))));
         if (failed) parts.push(t("Nije pročitano: {n}.", { n: failed }));
         if (done.some((s) => s.truncated)) parts.push(t("Ima još mailova; pokreni provjeru ponovno."));
         setNotice(parts.join(" "));
       }
-      const errors = runs.filter((r) => r.error !== undefined).map((r) => tError(r.error));
+      const errors = runs.filter((r) => r.error !== undefined).map((r) => aboutRun(runs, r, tError(r.error)));
       if (errors.length) setError(errors.join(" "));
       refresh();
     } catch (e) {

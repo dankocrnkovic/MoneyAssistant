@@ -3,11 +3,12 @@
 //! for PDF attachments. Personal accounts only; nothing in the mailbox is changed. The sign-in is
 //! in microsoft.rs. Desktop only, like Gmail: a phone gets the bills through sync.
 
+use crate::account::Account;
 use crate::bills::{db_folder, safe_file_name, year_of, BILLS_DIR, MAX_IMPORT_BYTES};
 use crate::crypt::sha256_hex;
 use crate::graph::{Auth, Graph, Refusal};
-use crate::mail::{save_pdf, ScanResult, ScannedMessage, MAX_MESSAGES};
-use crate::microsoft::{sign_in_to, OUTLOOK};
+use crate::mail::{save_pdf, MailAccount, ScanResult, ScannedMessage, MAX_MESSAGES};
+use crate::microsoft::{authorize, OUTLOOK};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -221,51 +222,82 @@ fn file_of(message: &Found, i: usize) -> String {
     format!("{BILLS_DIR}/{}/{id}-{i}-{}", year_of(message.received_ms), safe_file_name(&message.pdfs[i].name, "pdf"))
 }
 
-/// The connected account (e-mail), or None.
-#[tauri::command]
-pub async fn outlook_account(app: AppHandle) -> Result<Option<String>, String> {
-    OUTLOOK.current(&app).await
+/// The account in the place that the web view names.
+fn slot(id: &str) -> Result<&'static Account, String> {
+    OUTLOOK.iter().find(|a| a.id == id).ok_or_else(|| "Outlook.com nije povezan.".to_string())
 }
 
-/// Signs in on Microsoft's page in the browser; returns the account (e-mail). An account without
-/// a mailbox is not kept.
+/// The connected accounts (e-mails) with their places.
+async fn connected(app: &AppHandle) -> Result<Vec<(&'static Account, String)>, String> {
+    let mut accounts = Vec::new();
+    for account in &OUTLOOK {
+        accounts.extend(account.current(app).await?.map(|email| (account, email)));
+    }
+    Ok(accounts)
+}
+
 #[tauri::command]
-pub async fn outlook_connect(app: AppHandle) -> Result<String, String> {
-    let account = sign_in_to(&OUTLOOK, &app, None).await?;
-    match Graph::new(Auth::Outlook(&app))?.check_mailbox().await {
-        Err(e) if e == NO_MAILBOX => {
-            OUTLOOK.sign_out(&app).await?;
+pub async fn outlook_accounts(app: AppHandle) -> Result<Vec<MailAccount>, String> {
+    Ok(connected(&app).await?.into_iter().map(|(a, email)| MailAccount { id: a.id.into(), email: Some(email) }).collect())
+}
+
+/// Signs in on Microsoft's page in the browser: `id` again, or another account without it. An
+/// account without a mailbox is not kept.
+#[tauri::command]
+pub async fn outlook_connect(app: AppHandle, id: Option<String>) -> Result<MailAccount, String> {
+    let accounts = connected(&app).await?;
+    let (place, expected) = match &id {
+        Some(id) => {
+            let place = slot(id)?;
+            (place, accounts.iter().find(|(a, _)| a.id == place.id).map(|(_, email)| email.clone()))
+        }
+        None => {
+            let free = OUTLOOK.iter().find(|a| accounts.iter().all(|(used, _)| used.id != a.id));
+            (free.ok_or_else(|| format!("Povezati se može najviše {} Outlook.com računa.", OUTLOOK.len()))?, None)
+        }
+    };
+    let (json, email) = authorize(place, &app, expected.as_deref()).await?;
+    if let Some(e) = expected.as_ref().filter(|e| !e.eq_ignore_ascii_case(&email)) {
+        return Err(format!("Prijavi se istim računom: {e}"));
+    }
+    // An account that is already connected is signed in again where it is.
+    let known = accounts.iter().find(|(_, e)| e.eq_ignore_ascii_case(&email)).map(|(a, _)| *a);
+    let account = known.unwrap_or(place);
+    let email = account.finish(&app, &json, email, None).await?;
+    match Graph::new(Auth::Outlook(&app, account))?.check_mailbox().await {
+        Err(e) if e == NO_MAILBOX && known.is_none() => {
+            account.sign_out(&app).await?;
             Err(e)
         }
         // Another trouble (no connection just now) shows again when the folders are read.
-        _ => Ok(account),
+        _ => Ok(MailAccount { id: account.id.into(), email: Some(email) }),
     }
 }
 
 #[tauri::command]
 pub fn outlook_cancel_connect() {
-    OUTLOOK.cancel();
+    OUTLOOK.iter().for_each(Account::cancel);
 }
 
 /// Forgets the sign-in on this computer. Microsoft has no way to withdraw the permission from
 /// here: the user does that in the Microsoft account.
 #[tauri::command]
-pub async fn outlook_disconnect(app: AppHandle) -> Result<(), String> {
-    OUTLOOK.sign_out(&app).await
+pub async fn outlook_disconnect(app: AppHandle, id: String) -> Result<(), String> {
+    slot(&id)?.sign_out(&app).await
 }
 
 /// The mailbox's folders, for choosing the ones that hold bills.
 #[tauri::command]
-pub async fn outlook_folders(app: AppHandle) -> Result<Vec<MailFolder>, String> {
-    Graph::new(Auth::Outlook(&app))?.mail_folders().await
+pub async fn outlook_folders(app: AppHandle, id: String) -> Result<Vec<MailFolder>, String> {
+    Graph::new(Auth::Outlook(&app, slot(&id)?))?.mail_folders().await
 }
 
-/// Finds messages with PDF attachments in any of `folders` received since `after` (ISO, UTC),
+/// Finds messages of the account `id` with PDF attachments in any of `folders` received since `after` (ISO, UTC),
 /// skipping the message ids in `skip`, and saves their PDFs in bills/ next to `db_path`.
 #[tauri::command]
 pub async fn outlook_scan(
-    app: AppHandle, instances: tauri::State<'_, tauri_plugin_sql::DbInstances>, folders: Vec<MailFolder>, after: String, db_path: String,
-    skip: Vec<String>,
+    app: AppHandle, instances: tauri::State<'_, tauri_plugin_sql::DbInstances>, id: String, folders: Vec<MailFolder>, after: String,
+    db_path: String, skip: Vec<String>,
 ) -> Result<ScanResult, String> {
     let root = db_folder(&db_path)?;
     if folders.is_empty() {
@@ -275,7 +307,7 @@ pub async fn outlook_scan(
         return Err("Neispravan datum.".into());
     }
     let skip = skip.iter().filter_map(|id| id.strip_prefix(ID_PREFIX)).map(str::to_string).collect();
-    let graph = Graph::new(Auth::Outlook(&app))?;
+    let graph = Graph::new(Auth::Outlook(&app, slot(&id)?))?;
     let found = graph.mail_with_pdfs(&folders, &after, &skip).await?;
     let mut messages = Vec::new();
     for m in found.messages {

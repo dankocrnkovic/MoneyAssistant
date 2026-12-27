@@ -24,8 +24,9 @@ interface Scene {
   cloud?: "onedrive" | "gdrive";
   /** The name of another device that already syncs there. */
   other?: string;
-  gmail?: boolean;
-  outlook?: boolean;
+  /** Addresses of the connected accounts. */
+  gmail?: string[];
+  outlook?: string[];
   phone?: boolean;
 }
 
@@ -55,6 +56,7 @@ function standIn(scene: Scene, account: string, db: string) {
     return res.json();
   };
   type Args = Record<string, never>;
+  const accounts = (id: string, emails: string[] = []) => emails.map((email, i) => ({ id: i ? `${id}-${i + 1}` : id, email }));
   const answers: Record<string, (a: Args) => unknown> = {
     db_open: () => ({ state: "open", protection: null }),
     "plugin:sql|select": (a) => dev("select", a.query, a.values),
@@ -63,10 +65,10 @@ function standIn(scene: Scene, account: string, db: string) {
     "plugin:app|version": () => "0.4.0",
     "plugin:path|resolve_directory": () => "/data/user/0/hr.money.app",
     "plugin:path|join": (a) => (a.paths as string[]).join("/"),
-    gmail_status: () => ({ connected: !!scene.gmail, email: scene.gmail ? account : null, clientId: null, builtInClient: true }),
+    gmail_status: () => ({ accounts: accounts("gmail", scene.gmail), hasClient: true }),
     gmail_labels: () => ["Bills", "Family", "Travel"],
     gmail_scan: () => ({ messages: [], truncated: false, missingFolders: [] }),
-    outlook_account: () => (scene.outlook ? account : null),
+    outlook_accounts: () => accounts("outlook", scene.outlook),
     outlook_folders: () => ["Archive", "Inbox", "Inbox / Bills", "Inbox / Travel", "Sent Items"].map((name) => ({ id: name, name })),
     outlook_scan: () => ({ messages: [], truncated: false, missingFolders: [] }),
     gdrive_available: () => true,
@@ -152,7 +154,7 @@ const scenes: Record<string, () => Promise<void>> = {
   },
   // Bills from mail: the list, linking, paying, and each mailbox in Settings.
   async bills() {
-    await open({ gmail: true, storage: { "money.gmail": JSON.stringify({ labels: ["Bills"] }) } });
+    await open({ gmail: [ACCOUNT], storage: { "money.gmail": JSON.stringify({ accounts: [{ email: ACCOUNT, labels: ["Bills"] }] }) } });
     await click(".nav-item", "Bills");
     await shot("bills");
     await click("button", "Link…");
@@ -165,13 +167,13 @@ const scenes: Record<string, () => Promise<void>> = {
     await press("Escape");
     await click(".nav-item", "Settings");
     await sleep(800);
-    await click("button", "Check for bills now");
+    await click("button", "Check now");
     await sleep(1000);
     await shot("gmail-settings", MAIL);
-    await openSettings({ outlook: true, storage: {
-      "money.outlook": JSON.stringify({ account: ACCOUNT, folders: [{ id: "Inbox / Bills", name: "Inbox / Bills" }] }),
+    await openSettings({ outlook: [ACCOUNT], storage: {
+      "money.outlook": JSON.stringify({ accounts: [{ email: ACCOUNT, folders: [{ id: "Inbox / Bills", name: "Inbox / Bills" }] }] }),
     } });
-    await click("button", "Check for bills now");
+    await click("button", "Check now");
     await sleep(1000);
     await shot("outlook-settings", MAIL);
   },
