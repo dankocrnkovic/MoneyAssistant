@@ -1,6 +1,6 @@
 /**
  * Converts the raw Microsoft Money dump (data/money_raw.sqlite, produced by tools/mny-export)
- * into the app schema. Field semantics are documented in docs/02 and docs/03.
+ * into the app schema.
  */
 import { nextDue, toCents, type Frequency } from "@money/core";
 import { convertInvestmentAccounts, migrate, type Db, type SqlValue, type Statement } from "@money/db";
@@ -130,7 +130,7 @@ export async function importMoney(raw: Db, target: Db): Promise<ImportStats> {
                                WHERE c.frq <> -1 ORDER BY sp.htrnParent, sp.iSplit`);
     for (const h of heads) {
       // Schedule (frequency, interval, auto-enter) comes from the segment in force for the next
-      // instance; total count and end date from the head row. See docs/03.
+      // instance; total count and end date from the head row.
       const [seg] = await q(`SELECT * FROM BILL WHERE hbillHead = ${h.hbill} AND iinst <= ${h.iinstNextUnpaid}
                        ORDER BY iinst DESC LIMIT 1`);
       const tpl = templates.get(seg.lHtrn as number);
