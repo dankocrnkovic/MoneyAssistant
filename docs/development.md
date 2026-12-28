@@ -7,7 +7,7 @@ The app is built with Tauri 2, React, TypeScript and SQLite.
 - **Work on the app:** [Getting started](#getting-started) · [Structure](#structure) · [How it works](#how-it-works)
 - **Build it:** [Windows](#build-for-windows) · [macOS](#build-on-a-mac) · [Android](#build-for-android) · [iPhone and iPad](#build-for-iphone-and-ipad)
 - **Publish it:** [Releases](#releases) · [Code signing](#code-signing)
-- **Sign-in services:** [Gmail](#gmail-setup) · [Outlook.com](#outlookcom-setup) · [Google Drive](#google-drive-setup)
+- **Sign-in services:** [Forks](#forks) · [Gmail](#gmail-setup) · [Outlook.com](#outlookcom-setup) · [Google Drive](#google-drive-setup)
 
 ## Getting started
 
@@ -131,6 +131,20 @@ An installer you build on your own computer has no "downloaded from the internet
 3. Copy `apps/money/src-tauri/tauri.sign.example.json` to `tauri.sign.conf.json` (git-ignored) and fill in the certificate thumbprint.
 4. Run `pnpm app:installer -- -Sign`.
 
+## Forks
+
+The [MIT License](../LICENSE) lets you change the app and publish your own version. It covers the code, not the author's registrations with Google and Microsoft. Those stand for this app only: users see its name when they sign in, and Google and Microsoft hold its author responsible for how they are used.
+
+**If you share your own version with anyone, use your own registrations and a name of your own**, and replace:
+
+- **Microsoft:** the ids of OneDrive and Outlook.com in `apps/money/src-tauri/src/microsoft.rs`, the OneDrive id in both `msal_config.json` files (see [Build for Android](#build-for-android)) and `docs/.well-known/microsoft-identity-association.json`;
+- **Google:** the iOS client in `apps/money/src-tauri/src/google.rs`. The clients for computers are not in the repository, so you add your own (see [Gmail](#gmail-setup) and [Google Drive](#google-drive-setup));
+- **Privacy policy and terms:** `PRIVACY.md` and `TERMS.md` speak for the author of this app. Write your own.
+
+The ids in the code are not secret, but that is not permission to use them in another app. Registrations that are misused can be shut down at any time.
+
+> **Disclaimer.** Versions of the app published by others are not made, checked or supported by the author of Money Assistant. To the extent permitted by law, the author is not liable for them, for misuse of the code or of these registrations, or for any damage that results. The only official downloads are the [releases of this repository](https://github.com/dankocrnkovic/MoneyAssistant/releases).
+
 ## Gmail setup
 
 Reading bills from Gmail needs a Google Cloud project that represents the app. Sync through Google Drive uses a separate one (see *Google Drive setup*). **One person creates it once**: whoever builds the app. Everyone else signs in to their own Gmail with the same client. It is free.
@@ -160,7 +174,7 @@ After you change `PRIVACY.md` or `TERMS.md`, run `pnpm site` to copy them to the
 
 ## Outlook.com setup
 
-Reading bills from Outlook.com needs an app registration in Microsoft Entra. The one used by this app is in `src-tauri/src/microsoft.rs`; its id is not secret. If you publish your own version of the app, make your own. It is free.
+Reading bills from Outlook.com needs an app registration in Microsoft Entra. The one used by this app is in `src-tauri/src/microsoft.rs`; its id is not secret, but your own version of the app needs its own registration (see [Forks](#forks)). It is free.
 
 It must not be the one for OneDrive (see *Build for Android*). Microsoft's sign-in is good for everything the user has allowed that registration, so with a common one the sync could read mail too.
 
@@ -168,7 +182,7 @@ It must not be the one for OneDrive (see *Build for Android*). Microsoft's sign-
 2. **Redirect address.** Under *Authentication* add the platform **Mobile and desktop applications** with the address `http://localhost`, without a port.
 3. **Permissions.** Under *API permissions* add the delegated Microsoft Graph permissions `Mail.Read`, `offline_access`, `openid` and `profile`. Admin consent is not needed.
 4. **Pages.** Under *Branding & properties* add the addresses of the home page, the terms and the privacy policy. To confirm the *Publisher domain*, Microsoft reads `/.well-known/microsoft-identity-association.json` on it, which is in `docs/.well-known`; put the ids of your own registrations there.
-5. **Id.** Put the *Application (client) ID* in `OUTLOOK` in `src-tauri/src/microsoft.rs`. No secret is needed.
+5. **Id.** Put the *Application (client) ID* in the function `outlook` in `src-tauri/src/microsoft.rs`. No secret is needed.
 
 How to use it: [Bills from Outlook.com](bills-from-outlook.md).
 
