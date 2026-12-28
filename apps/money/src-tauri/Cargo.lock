@@ -2136,7 +2136,7 @@ dependencies = [
 
 [[package]]
 name = "money"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "argon2",
  "base64 0.22.1",
