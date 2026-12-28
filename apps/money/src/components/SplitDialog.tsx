@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { formatMoney, type Cents } from "@money/core";
-import type { CategoryOption, SplitInput } from "@money/db";
-import { Combobox } from "./Combobox.tsx";
+import type { CategoryOption, Db, SplitInput } from "@money/db";
+import { CategoryField } from "./CategoryField.tsx";
 import { Modal } from "./Modal.tsx";
 import { categoryComboOptions } from "./categoryOptions.ts";
 import { AmountInput, amountOf } from "./AmountInput.tsx";
@@ -18,6 +18,7 @@ interface Line {
 }
 
 interface Props {
+  db: Db;
   categories: CategoryOption[];
   splits: SplitInput[];
   /** Transaction total (signed) or null when not entered yet. */
@@ -32,7 +33,7 @@ interface Props {
 
 const emptyLine = (): Line => ({ categoryId: null, catText: "", memo: "", amountText: "" });
 
-export function SplitDialog({ categories, splits, total, sign, initialCategoryId, onSave, onClose }: Props) {
+export function SplitDialog({ db, categories, splits, total, sign, initialCategoryId, onSave, onClose }: Props) {
   const catPath = new Map(categories.map((c) => [c.id, c.path]));
   const [lines, setLines] = useState<Line[]>(() => [
     ...(splits.length === 0 && initialCategoryId && total !== null
@@ -88,7 +89,9 @@ export function SplitDialog({ categories, splits, total, sign, initialCategoryId
       <div className="split-lines">
         {lines.map((l, i) => (
           <div key={i} className="split-grid">
-            <Combobox
+            <CategoryField
+              db={db}
+              kind={sign > 0 ? "income" : "expense"}
               className="cell"
               text={l.catText}
               options={options}

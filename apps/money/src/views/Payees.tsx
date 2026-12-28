@@ -10,6 +10,7 @@ import {
 } from "@money/db";
 import { Amount, formatDate } from "../format.tsx";
 import { useAsync } from "../useAsync.ts";
+import { SearchField } from "../components/SearchField.tsx";
 import { RowActions } from "../components/RowMenu.tsx";
 import { ConfirmDialog, Modal } from "../components/Modal.tsx";
 import { Combobox, type ComboOption } from "../components/Combobox.tsx";
@@ -100,7 +101,7 @@ export function Payees({ db, version, onChanged, onAnalyze }: Props) {
           <label className="check">
             <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> {t("Prikaži skrivene")}
           </label>
-          <input className="search" placeholder={t("Traži primatelja…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <SearchField placeholder={t("Traži primatelja…")} value={filter} onChange={setFilter} />
           <button className="btn primary" onClick={() => setInline({ mode: "add", text: filter })}>{t("+ Primatelj")}</button>
         </div>
       </header>

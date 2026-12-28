@@ -14,6 +14,7 @@ import {
 import { formatDate, monthLabel } from "../format.tsx";
 import { getLang, t, tx } from "../i18n/index.ts";
 import { useAsync } from "../useAsync.ts";
+import { SearchField } from "../components/SearchField.tsx";
 import { BarChart, Sparkline } from "../charts/BarChart.tsx";
 
 export type AnalyticsTab = "categories" | "payees";
@@ -225,7 +226,7 @@ export function Analytics({ db, version, initialTab = "categories", initialSelec
         <div className="card-head">
           <h2>{title}</h2>
           {by === "payee" && !sel && (
-            <input className="search small" placeholder={t("Traži primatelja…")} value={payeeSearch} onChange={(e) => setPayeeSearch(e.target.value)} />
+            <SearchField small placeholder={t("Traži primatelja…")} value={payeeSearch} onChange={setPayeeSearch} />
           )}
         </div>
         <div className={"an-cols grid-head" + (all ? " no-prev" : "")}>

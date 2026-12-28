@@ -33,6 +33,12 @@ export function frequencyLabel(frequency: string, interval: number): string {
 
 const MONTHS = ["siječanj", "veljača", "ožujak", "travanj", "svibanj", "lipanj", "srpanj", "kolovoz", "rujan", "listopad", "studeni", "prosinac"];
 
+/** "prosinac" / "December" of a month from 0 to 11. */
+export function monthName(index: number): string {
+  if (getLang() === "hr") return MONTHS[index];
+  return new Intl.DateTimeFormat(textLocale(), { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2026, index, 1)));
+}
+
 /** "prosinac 2026." / "December 2026". */
 export function monthLabel(month: string): string {
   const [y, m] = month.split("-").map(Number);

@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
 import {
+  addCategory,
   createCategory,
   deleteCategory,
   listCategoryOptions,
   listCategoryTree,
+  loadCategoryRows,
   migrate,
+  planCategory,
+  suggestCategoryPlace,
   moveCategory, repairCategoryRoots,
   renameCategory,
   saveTransaction,
@@ -136,5 +140,55 @@ describe("category editing", () => {
     const tree = await listCategoryTree(db);
     const at = (id: string) => tree.find((n) => n.id === id);
     expect([at("0R")?.parentId, at("0a")?.parentId, at("0b")?.parentId]).toEqual(["EXP", "EXP", "0a"]);
+  });
+});
+
+describe("a new category while entering a transaction", () => {
+  const names = async () => (await listCategoryOptions(db)).map((c) => c.path);
+  const count = async () => (await loadCategoryRows(db)).length;
+
+  it("goes to the main group, or below the category it is typed after", async () => {
+    const tree = await loadCategoryRows(db);
+    expect(suggestCategoryPlace(tree, "expense", " Travel ")).toEqual({ parentId: null, name: "Travel" });
+    expect(suggestCategoryPlace(tree, "expense", "automobile:Tolls")).toEqual({ parentId: "auto", name: "Tolls" });
+    expect(suggestCategoryPlace(tree, "expense", "Automobile : Gasoline : Diesel")).toEqual({ parentId: "fuel", name: "Diesel" });
+    expect(suggestCategoryPlace(tree, "expense", "Home : Repairs")).toEqual({ parentId: null, name: "Home : Repairs" });
+    expect(await addCategory(db, "expense", null, " Travel ")).toMatchObject({ path: "Travel", kind: "expense", depth: 1 });
+    expect(await addCategory(db, "expense", "auto", "Tolls")).toMatchObject({ path: "Automobile : Tolls", depth: 2 });
+    expect(await addCategory(db, "income", null, "Salary")).toMatchObject({ path: "Salary", kind: "income" });
+    expect(await names()).toEqual(expect.arrayContaining(["Travel", "Automobile : Tolls", "Salary"]));
+  });
+
+  it("adds the categories above it that are missing", async () => {
+    expect(planCategory(await loadCategoryRows(db), "expense", null, "Home : Repairs"))
+      .toMatchObject({ status: "new", path: "Home : Repairs", names: ["Home", "Repairs"] });
+    expect(await addCategory(db, "expense", null, "Home : Repairs")).toMatchObject({ path: "Home : Repairs", depth: 2 });
+    expect(await names()).toEqual(expect.arrayContaining(["Home", "Home : Repairs"]));
+  });
+
+  it("returns the one that is there, whatever the case", async () => {
+    const before = await count();
+    expect(planCategory(await loadCategoryRows(db), "expense", "auto", "GASOLINE").status).toBe("exists");
+    expect((await addCategory(db, "expense", "auto", "GASOLINE")).id).toBe("fuel");
+    expect(await count()).toBe(before);
+  });
+
+  it("shows a hidden one again instead of adding a second", async () => {
+    await setCategoryHidden(db, "auto", true);
+    await setCategoryHidden(db, "fuel", true);
+    const before = await count();
+    const tree = await loadCategoryRows(db);
+    expect(suggestCategoryPlace(tree, "expense", "gasoline")).toEqual({ parentId: "auto", name: "gasoline" });
+    expect(planCategory(tree, "expense", "auto", "gasoline").status).toBe("hidden");
+    expect((await addCategory(db, "expense", "auto", "gasoline")).id).toBe("fuel");
+    expect(await count()).toBe(before);
+    expect(await names()).toContain("Automobile : Gasoline");
+  });
+
+  it("refuses an empty name and a fourth level, and writes nothing", async () => {
+    const before = await count();
+    await expect(addCategory(db, "expense", null, " : ")).rejects.toThrow("prazan");
+    await expect(addCategory(db, "expense", "fuel", "A : B")).rejects.toThrow("tri razine");
+    expect(await count()).toBe(before);
   });
 });

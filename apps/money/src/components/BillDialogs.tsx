@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatHub3Reference, formatMoney } from "@money/core";
 import {
-  getBillDraft, linkBill, listCategoryOptions, listPayees, suggestRecurringForBill,
+  getBillDraft, linkBill, listPayees, suggestRecurringForBill,
   type AccountSummary, type BillDraft, type Db, type InboxBill, type UpcomingBill,
 } from "@money/db";
 import { t, tError } from "../i18n/index.ts";
 import { Amount, formatDate } from "../format.tsx";
+import { useCategoryOptions } from "../categoryList.ts";
 import { useAsync } from "../useAsync.ts";
 import { inTauri, storedDbPath } from "../db.ts";
 import { Modal } from "./Modal.tsx";
@@ -107,7 +108,7 @@ export function EnterBillDialog({ db, dbPath = storedDbPath(), bill, accounts, o
   onWithoutBill?: () => void;
 }) {
   const { data: payees } = useAsync(() => listPayees(db), [db]);
-  const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
+  const categories = useCategoryOptions(db);
   const [draft, setDraft] = useState<BillDraft | null>(null);
   const [svg, setSvg] = useState<string | null>(null);
   const [big, setBig] = useState(false);

@@ -11,6 +11,7 @@ import {
   type TransactionInput,
 } from "@money/db";
 import { Combobox, type ComboOption } from "./Combobox.tsx";
+import { CategoryField } from "./CategoryField.tsx";
 import { SplitDialog } from "./SplitDialog.tsx";
 import { categoryComboOptions } from "./categoryOptions.ts";
 import { AmountInput, amountOf } from "./AmountInput.tsx";
@@ -220,10 +221,13 @@ export function TransactionEditor(props: Props) {
   };
 
   const amountForSplit = signedAmount();
+  const incoming = amountForSplit ? amountForSplit > 0 : form && deposit;
 
   const categoryField = (
     <div className="cat-cell">
-      <Combobox
+      <CategoryField
+        db={db}
+        kind={incoming ? "income" : "expense"}
         className="cell"
         text={splits.length ? t("Split ({n})", { n: splits.length }) : catText}
         readOnly={splits.length > 0}
@@ -249,10 +253,11 @@ export function TransactionEditor(props: Props) {
 
   const splitDialog = splitOpen && (
     <SplitDialog
+      db={db}
       categories={categories}
       splits={splits}
       total={amountForSplit === null || Number.isNaN(amountForSplit) ? null : amountForSplit}
-      sign={(amountForSplit ? amountForSplit > 0 : form && deposit) ? 1 : -1}
+      sign={incoming ? 1 : -1}
       initialCategoryId={pick?.kind === "cat" ? pick.id : null}
       onClose={() => setSplitOpen(false)}
       onSave={(lines, total) => {

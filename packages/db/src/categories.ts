@@ -1,5 +1,6 @@
 import type { Db, Statement } from "./driver.ts";
 import { loadCategoryRows, MAX_CATEGORY_DEPTH, type CategoryRow } from "./categoryTree.ts";
+import type { CategoryOption } from "./write.ts";
 
 export interface CategoryNode extends CategoryRow {
   /** Transactions and split lines that use this category directly. */
@@ -135,6 +136,86 @@ export async function createCategory(db: Db, parentId: string, name: string): Pr
     params: [id, parentId, clean, parent.kind],
   }]);
   return id;
+}
+
+/** The parts of a typed category: "Car : Fuel" or "Car:Fuel" is Fuel below Car. */
+const categoryParts = (text: string): string[] => text.split(":").map((p) => p.trim()).filter(Boolean);
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** What adding a category typed while entering a transaction comes to (see planCategory). */
+export interface CategoryPlan {
+  /** "new": it will be added; "hidden": it is there, but hidden; "exists": it is there. */
+  status: "new" | "hidden" | "exists" | "empty" | "too-deep";
+  /** The whole name with those above it, as in the list of categories. */
+  path: string;
+  /** The category, or the lowest one above it, that is already there (a root at the least). */
+  found: CategoryRow | null;
+  /** Names to add below `found`, from the top one. */
+  names: string[];
+  /** Hidden categories that will show again: the category itself and those above it. */
+  unhide: CategoryRow[];
+}
+
+/** Looks a typed name up below a category (null: below the main group of the kind). */
+export function planCategory(tree: readonly CategoryRow[], kind: "income" | "expense", parentId: string | null, text: string): CategoryPlan {
+  const parts = categoryParts(text);
+  let found = tree.find((n) => (parentId ? n.id === parentId : n.depth === 0 && n.kind === kind)) ?? null;
+  let i = 0;
+  for (; found && i < parts.length; i++) {
+    const next = tree.find((n) => n.parentId === found!.id && sameName(n.name, parts[i]));
+    if (!next) break;
+    found = next;
+  }
+  const names = parts.slice(i);
+  const unhide: CategoryRow[] = [];
+  for (let up = found; up && up.depth > 0; up = tree.find((n) => n.id === up!.parentId) ?? null) if (up.hidden) unhide.push(up);
+  const above = found && found.depth > 0 ? [found.path] : [];
+  return {
+    status: !parts.length || !found ? "empty" : found.depth + names.length > MAX_CATEGORY_DEPTH ? "too-deep"
+      : names.length ? "new" : unhide.length ? "hidden" : "exists",
+    path: [...above, ...names].join(" : "), found, names, unhide,
+  };
+}
+
+/**
+ * Where a text typed into the category field most likely belongs: "Car : Tolls" goes below Car
+ * when there is one, and a name that a single hidden category has, to that category's place.
+ */
+export function suggestCategoryPlace(tree: readonly CategoryRow[], kind: "income" | "expense", text: string): { parentId: string | null; name: string } {
+  const parts = categoryParts(text);
+  if (parts.length > 1) {
+    // The last part stays the name, also when it is there already.
+    const { found, names } = planCategory(tree, kind, null, parts.slice(0, -1).join(" : "));
+    return { parentId: found && found.depth > 0 ? found.id : null, name: [...names, parts[parts.length - 1]].join(" : ") };
+  }
+  const name = parts[0] ?? "";
+  const hidden = tree.filter((n) => n.depth > 0 && n.kind === kind && (n.hidden || n.hiddenAbove) && sameName(n.name, name));
+  return { parentId: hidden.length === 1 && hidden[0].depth > 1 ? hidden[0].parentId : null, name };
+}
+
+/**
+ * Adds what planCategory says (with the categories above it that are not there yet) and shows
+ * hidden ones again; one that is there is only returned. All in one transaction.
+ */
+export async function addCategory(db: Db, kind: "income" | "expense", parentId: string | null, text: string): Promise<CategoryOption> {
+  const plan = planCategory(await loadCategoryRows(db), kind, parentId, text);
+  if (plan.status === "empty") throw new Error("Naziv ne može biti prazan.");
+  if (plan.status === "too-deep") throw new Error("Kategorije mogu imati najviše tri razine.");
+  const stmts: Statement[] = plan.unhide.map((c) => ({ sql: "UPDATE category SET hidden = 0 WHERE id = ?", params: [c.id] }));
+  let id = plan.found!.id;
+  for (const name of plan.names) {
+    const child = globalThis.crypto.randomUUID();
+    stmts.push({
+      sql: "INSERT INTO category (id, parent_id, name, kind, hidden) VALUES (?, ?, ?, ?, 0)",
+      params: [child, id, name, plan.found!.kind],
+    });
+    id = child;
+  }
+  if (stmts.length) await db.batch(stmts);
+  const c = (await loadCategoryRows(db)).find((n) => n.id === id);
+  if (!c || c.depth === 0) throw new Error("Kategorija ne postoji.");
+  return { id, name: c.name, kind: c.kind, path: c.path, depth: c.depth };
 }
 
 export async function renameCategory(db: Db, id: string, name: string): Promise<void> {

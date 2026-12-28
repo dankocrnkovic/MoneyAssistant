@@ -5,7 +5,6 @@ import {
   deleteBudgetItem,
   getBudgetMonth,
   listBudgetGroups,
-  listCategoryOptions,
   saveBudgetItem,
   type BudgetFrequency,
   type BudgetGroupOption,
@@ -16,6 +15,7 @@ import {
   type Db,
 } from "@money/db";
 import { Amount, formatDate, monthLabel } from "../format.tsx";
+import { useCategoryOptions } from "../categoryList.ts";
 import { useAsync } from "../useAsync.ts";
 import { ConfirmDialog, Modal } from "../components/Modal.tsx";
 import { Combobox } from "../components/Combobox.tsx";
@@ -32,7 +32,7 @@ interface Props {
 export function Budget({ db, version, onChanged }: Props) {
   const [month, setMonth] = useState(() => todayIso().slice(0, 7));
   const { data, error } = useAsync(() => getBudgetMonth(db, month), [db, month, version]);
-  const { data: categories } = useAsync(() => listCategoryOptions(db), [db, version]);
+  const categories = useCategoryOptions(db, version);
   const { data: groups } = useAsync(() => listBudgetGroups(db), [db, version]);
   const [editing, setEditing] = useState<{ kind: BudgetKind; line: BudgetLine | null } | null>(null);
   const [deleting, setDeleting] = useState<BudgetLine | null>(null);

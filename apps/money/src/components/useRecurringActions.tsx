@@ -6,7 +6,6 @@ import {
   getRecurring,
   getReadyBill,
   getRecurringDraft,
-  listCategoryOptions,
   listPayees,
   skipRecurring,
   type AccountSummary,
@@ -17,6 +16,7 @@ import {
   saveInstanceOverride,
 } from "@money/db";
 import { Amount, formatDate } from "../format.tsx";
+import { useCategoryOptions } from "../categoryList.ts";
 import { useAsync } from "../useAsync.ts";
 import { ConfirmDialog, Modal, rich } from "./Modal.tsx";
 import { t, tError } from "../i18n/index.ts";
@@ -40,7 +40,7 @@ export function useRecurringActions({ db, version, accounts, onChanged }: {
   db: Db; version: number; accounts: AccountSummary[]; onChanged: () => void;
 }) {
   const { data: payees } = useAsync(() => listPayees(db), [db, version]);
-  const { data: categories } = useAsync(() => listCategoryOptions(db), [db, version]);
+  const categories = useCategoryOptions(db, version);
   const [entering, setEntering] = useState<RecurringDraft | null>(null);
   /** Entering an instance that has a bill from mail: the bill amount and its payment barcode. */
   const [paying, setPaying] = useState<InboxBill | null>(null);

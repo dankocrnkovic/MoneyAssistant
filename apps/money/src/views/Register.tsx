@@ -7,15 +7,16 @@ import {
   getRegister,
   getTransaction,
   listAttachments,
-  listCategoryOptions,
   listPayees,
   type AccountSummary,
   type Db,
   type RegisterRow,
   type TransactionInput,
 } from "@money/db";
-import { Amount, formatDate } from "../format.tsx";
+import { Amount, formatDate, monthName } from "../format.tsx";
+import { useCategoryOptions } from "../categoryList.ts";
 import { useAsync } from "../useAsync.ts";
+import { SearchField } from "../components/SearchField.tsx";
 import { TransactionEditor } from "../components/TransactionEditor.tsx";
 import { ConfirmDialog, Modal, rich } from "../components/Modal.tsx";
 import { t, tError, tn, tx } from "../i18n/index.ts";
@@ -47,7 +48,7 @@ interface Props {
 export function Register({ db, account, accounts, version, onChanged, onSelectAccount, onAccountSettings, onOpenPortfolio }: Props) {
   const { data: rows, error } = useAsync(() => getRegister(db, account.id), [db, account.id, version]);
   const { data: payees } = useAsync(() => listPayees(db), [db, version]);
-  const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
+  const categories = useCategoryOptions(db, version);
   /** Bills from mail paid by these transactions: their PDF opens from the row. */
   const { data: bills } = useAsync(() => billsByTransaction(db, account.id), [db, account.id, version]);
   /** Receipt photos kept with expenses. */
@@ -55,6 +56,12 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
   const filesOf = (id: string): string[] => !inTauri ? [] : [
     ...[bills?.get(id)?.filePath ?? []].flat(), ...(photos?.get(id) ?? []).map((a) => a.filePath)];
   const [filter, setFilter] = useState("");
+  /** Only this year ("2026") and month ("03"); empty for all. A month alone is that month of every year. */
+  const [year, setYear] = useState("");
+  const [month, setMonth] = useState("");
+  const inPeriod = (date: IsoDate) => (!year || date.startsWith(year)) && (!month || date.slice(5, 7) === month);
+  const filtered = !!(filter.trim() || year || month);
+  const clearPeriod = () => { setYear(""); setMonth(""); };
   const [addingExpense, setAddingExpense] = useState(false);
   const narrow = useNarrow();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -71,11 +78,15 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
   const visible = useMemo(() => {
     if (!rows) return [];
     const f = filter.trim().toLowerCase();
-    if (!f) return rows;
-    return rows.filter((r) =>
+    const some = year || month ? rows.filter((r) => inPeriod(r.date)) : rows;
+    if (!f) return some;
+    return some.filter((r) =>
       [r.payee, r.category, r.memo, r.number, ...r.splits.map((s) => s.category)]
         .some((v) => v?.toLowerCase().includes(f)));
-  }, [rows, filter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, filter, year, month]);
+  /** Years with transactions, newest first; the chosen one too, when another account has none in it. */
+  const years = useMemo(() => [...new Set([...(rows ?? []).map((r) => r.date.slice(0, 4)), ...(year ? [year] : [])])].sort().reverse(), [rows, year]);
   const keys = useMemo(() => [...visible.map((r) => r.id), NEW_ROW], [visible]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -94,7 +105,7 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
     setSelected(null);
     setScrollTarget({ end: true });
   }, [account.id]);
-  useEffect(() => setScrollTarget({ end: true }), [filter]);
+  useEffect(() => setScrollTarget({ end: true }), [filter, year, month]);
 
   useEffect(() => {
     if (!rows || scrollTarget === null || narrow) return;
@@ -120,6 +131,8 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
     setEditing(null);
     setSelected(id);
     if (isNew) {
+      // A new one is always seen, also when it is not from the chosen month.
+      if (!inPeriod(date)) clearPeriod();
       setDefaultDate(date);
       setNewKey((k) => k + 1);
       setScrollTarget({ id, end: true });
@@ -187,6 +200,7 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
           </div>
           <div className="sub">
             {/* Number with thousands separators, noun from tn() (English plural: "transakcija#pl"). */}
+            {filtered && rows && <>{t("{n} od", { n: visible.length.toLocaleString("hr-HR") })}{" "}</>}
             {account.transactionCount.toLocaleString("hr-HR")}{" "}
             {tn(account.transactionCount, "transakcija", "transakcije", "transakcija").replace(/^\d+ /, "")} · {account.currency}
             {account.closed && ` · ${t("zatvoren")}`}
@@ -199,12 +213,20 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
               <Icon name="plus" size={15} /> {t("Dodaj transakciju")}
             </button>
           )}
-          <input
-            className="search"
-            placeholder={t("Traži primatelja, kategoriju, bilješku…")}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
+          <SearchField placeholder={t("Traži primatelja, kategoriju, bilješku…")} value={filter} onChange={setFilter} />
+          <div className="register-period">
+            <select className={"cell select" + (month ? " on" : "")} aria-label={t("Mjesec")} value={month} onChange={(e) => setMonth(e.target.value)}>
+              <option value="">{t("Svi mjeseci")}</option>
+              {Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, "0")}>{monthName(i)}</option>)}
+            </select>
+            <select className={"cell select" + (year ? " on" : "")} aria-label={t("Godina")} value={year} onChange={(e) => setYear(e.target.value)}>
+              <option value="">{t("Sve godine")}</option>
+              {years.map((y) => <option key={y} value={y}>{y}.</option>)}
+            </select>
+            {(year || month) && (
+              <button className="search-clear" onClick={clearPeriod} title={t("Prikaži sva razdoblja")} aria-label={t("Prikaži sva razdoblja")}>✕</button>
+            )}
+          </div>
         </div>
         <div className="balance-box register-balance">
           <span className="label">{t("Saldo")}</span>
@@ -221,6 +243,13 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
             <button className="btn" onClick={() => setNotice(null)}>{t("Zatvori")}</button>
           </span>
         </div>
+      )}
+
+      {filtered && rows && !visible.length && (
+        <p className="register-none">
+          {t("Nema takvih transakcija.")}{" "}
+          <button className="link" onClick={() => { setFilter(""); clearPeriod(); }}>{t("Prikaži sve")}</button>
+        </p>
       )}
 
       {narrow ? (

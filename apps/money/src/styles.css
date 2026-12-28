@@ -134,11 +134,9 @@ input { font: inherit; }
 .btn.home-add:hover { background: var(--accent); color: #fff; }
 .sub { color: var(--muted); margin-top: 3px; }
 .header-right { display: flex; gap: 16px; align-items: flex-end; }
-/* Register: name, tools (Add expense, search) and balance in one row, centred vertically; on a
-   narrow window the tools move below the name and the balance stays right, centred on both rows. */
-.view.register { container-type: inline-size; }
+/* Register: the tools (add, search, month and year) below the name; the balance right, centred on both rows. */
 .view-header.register-header {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title tools balance";
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title balance" "tools balance";
   align-items: center; column-gap: 20px; row-gap: 12px;
 }
 .register-title { grid-area: title; min-width: 0; }
@@ -160,17 +158,27 @@ input { font: inherit; }
 }
 .register-account:hover { border-color: var(--border-strong); }
 .register-account option, .register-account optgroup { background: var(--surface); color: var(--text); font-size: 14px; }
-@container (max-width: 1180px) {
-  .view-header.register-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title balance" "tools balance"; }
-  .register-tools .search { flex: 1; max-width: 360px; }
-}
+.register-tools .search-box { flex: 1; max-width: 360px; }
 .balance-box, .kpi { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .balance-box .amt { font-size: 22px; font-weight: 600; }
 .label { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; }
 .kpis { display: flex; gap: 28px; }
 .kpi .amt { font-size: 17px; font-weight: 600; }
+/* Search with a button that clears it (components/SearchField.tsx). */
+.search-box { position: relative; display: inline-flex; width: min(300px, 30vw); }
+.search-box.small { width: 220px; }
+.search-clear {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 26px; height: 26px; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px;
+}
+.search-clear:hover, .search-clear:focus-visible { background: var(--accent-soft); color: var(--accent); }
+.search-box > .search-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+.register-period { display: flex; align-items: center; gap: 6px; }
+.register-period .on { border-color: var(--accent); color: var(--accent); }
+.register-period option { color: var(--text); }
+.register-none { margin: 0; padding: 14px 24px 0; color: var(--muted); }
 .search {
-  width: min(300px, 30vw); padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: 6px;
+  width: 100%; min-width: 0; padding: 7px 32px 7px 10px; border: 1px solid var(--border-strong); border-radius: 6px;
   background: var(--bg); color: var(--text);
 }
 .search:focus { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--surface); }
@@ -298,6 +306,12 @@ input { font: inherit; }
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: 6px;
   box-shadow: 0 8px 24px #0003; padding: 3px; font-size: 13px;
 }
+/* Adding what is not in the list stays in sight below a long one. */
+.combo-list:has(> .create) { padding-bottom: 0; scroll-padding-bottom: 40px; }
+.combo-item.create { position: sticky; bottom: 0; z-index: 2; color: var(--accent); background: var(--surface); border-radius: 0; padding-block: 8px; }
+.combo-item.create:not(:first-child) { border-top: 1px solid var(--border); }
+.combo-item.create.active { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); }
+.combo-none { padding: 5px 8px 7px; color: var(--muted); }
 .combo-item { display: flex; justify-content: space-between; gap: 10px; padding: 5px 8px; border-radius: 4px; cursor: default; }
 .combo-item.active { background: var(--accent-soft); }
 .combo-item .hint { color: var(--muted); font-size: 11.5px; flex: none; }
@@ -346,6 +360,7 @@ input { font: inherit; }
   background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px;
 }
 .modal-hint { margin: -6px 0 12px; font-size: 12.5px; }
+.new-category-note { display: flex; flex-direction: column; gap: 3px; min-height: 40px; margin: 12px 0 0; font-size: 12.5px; }
 .modal .grid-head { padding-top: 0; }
 .auto-list { max-height: 50vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
 .auto-row { display: grid; grid-template-columns: 96px 1fr 110px; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
@@ -382,7 +397,7 @@ input { font: inherit; }
 .stat .value { font-size: 22px; font-weight: 620; }
 .stat .delta { font-size: 12.5px; }
 .small-note { font-size: 12px; }
-.search.small { width: 220px; padding: 5px 8px; }
+.search-box.small .search { padding: 5px 32px 5px 8px; }
 .chart { position: relative; }
 .chart svg { display: block; overflow: visible; }
 .chart .grid { stroke: var(--border); stroke-width: 1; }
@@ -741,6 +756,7 @@ button.home-list-row:hover { background: var(--row-hover); }
 .settings-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 4px 0; }
 /* A choice without a label in front takes the whole row, not the label's column. */
 .settings-row > .seg:first-child { grid-column: 1 / -1; justify-self: start; }
+.settings-row > .form-inline:first-child { grid-column: 1 / -1; }
 .settings-label { color: var(--muted); }
 .settings-check { color: var(--text); }
 /* A checkbox row has no label of its own: the checkbox starts where the labels do. */
@@ -1009,7 +1025,9 @@ button.home-list-row:hover { background: var(--row-hover); }
   .scroll { padding: 12px 12px 96px; gap: 12px; }
   .card { padding: 12px; }
   .filters { padding: 10px 12px; gap: 8px; }
-  .search, .search.small { width: 100%; padding: 10px 12px; font-size: 16px; }
+  .search-box, .search-box.small { width: 100%; }
+  .search, .search-box.small .search { padding: 10px 40px 10px 12px; font-size: 16px; }
+  .search-clear { width: 34px; height: 34px; font-size: 14px; }
   .error { padding: 0 16px; }
   .notice-banner { margin: 8px 12px 0; flex-wrap: wrap; }
   .balance-box .amt { font-size: 20px; }
@@ -1033,8 +1051,11 @@ button.home-list-row:hover { background: var(--row-hover); }
   /* register: cards instead of the table (Register.tsx, RegisterCards) */
   .view-header.register-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title balance" "tools tools"; row-gap: 10px; }
   .register-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .register-tools { gap: 8px; }
-  .register-tools .search { flex: 1; min-width: 0; max-width: none; }
+  .register-tools { flex-wrap: wrap; gap: 8px; }
+  .register-tools .search-box { flex: 1; min-width: 0; max-width: none; }
+  .register-period { flex: 1 1 100%; }
+  .register-period .cell.select { flex: 1; min-width: 0; }
+  .register-none { padding: 14px 16px 0; }
   .hint-keys { display: none; }
   .reg-cards { padding-bottom: 96px; }
   .reg-card {

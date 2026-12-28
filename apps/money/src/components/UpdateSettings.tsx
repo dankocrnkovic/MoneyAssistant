@@ -79,7 +79,6 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
             </label>
           </div>
           <div className="settings-row">
-            <span className="settings-label" />
             <div className="form-inline">
               {state.kind === "available" ? (
                 <button className="btn primary" onClick={() => void install(state.update)}>

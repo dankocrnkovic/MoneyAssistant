@@ -10,6 +10,7 @@ import { aiAvailable, aiErrorText, aiProviders, type AiProvider } from "../ai.ts
 import { inTauri, storedDbPath } from "../db.ts";
 import { saveReceiptPhoto } from "../bills/files.ts";
 import { loadSettings } from "../settings.ts";
+import { useCategoryOptions } from "../categoryList.ts";
 import { useAsync } from "../useAsync.ts";
 import { t, tError } from "../i18n/index.ts";
 import { Modal } from "./Modal.tsx";
@@ -133,7 +134,7 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
     (open.find((a) => a.id === defaultAccountId) ?? open.find((a) => a.isDefault)
       ?? open.find((a) => a.favorite && SPENDING_TYPES.includes(a.type)) ?? open.find((a) => SPENDING_TYPES.includes(a.type)) ?? open[0])?.id ?? "");
   const { data: payees } = useAsync(() => listPayees(db), [db]);
-  const { data: categories } = useAsync(() => listCategoryOptions(db), [db]);
+  const categories = useCategoryOptions(db);
   const [draft, setDraft] = useState<TransactionInput | null>(null);
   // The receipt the draft came from: its seller is remembered with the payee chosen on save.
   const [receipt, setReceipt] = useState<ReceiptFields | null>(null);

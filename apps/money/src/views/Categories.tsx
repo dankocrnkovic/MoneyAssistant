@@ -13,6 +13,7 @@ import {
   type Db,
 } from "@money/db";
 import { useAsync } from "../useAsync.ts";
+import { SearchField } from "../components/SearchField.tsx";
 import { RowActions } from "../components/RowMenu.tsx";
 import { ConfirmDialog, Modal } from "../components/Modal.tsx";
 import { Combobox, type ComboOption } from "../components/Combobox.tsx";
@@ -105,7 +106,7 @@ export function Categories({ db, version, onChanged, onAnalyze }: Props) {
           <label className="check">
             <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> {t("Prikaži skrivene")}
           </label>
-          <input className="search" placeholder={t("Traži kategoriju…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <SearchField placeholder={t("Traži kategoriju…")} value={filter} onChange={setFilter} />
         </div>
       </header>
       {error ? <p className="error">{tError(error)}</p> : null}

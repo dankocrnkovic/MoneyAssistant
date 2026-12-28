@@ -26,7 +26,17 @@ interface Props {
   invalid?: boolean;
   readOnly?: boolean;
   onClickReadOnly?: () => void;
+  /** Last in the list: adding what is not there. */
+  create?: {
+    /** Its text; `typed` is empty when what is in the field is in the list already. */
+    label: (typed: string) => string;
+    /** Shown above it when nothing matches. */
+    none: string;
+    onCreate: (typed: string) => void;
+  };
 }
+
+const CREATE = "new";
 
 const MAX_FILTERED = 60;
 
@@ -49,7 +59,7 @@ function filterOptions(options: readonly ComboOption[], text: string): ComboOpti
  * Keys: ↑/↓ move, Enter/Tab pick, Esc closes. The dropdown is portalled to <body>.
  */
 export const Combobox = forwardRef<HTMLInputElement, Props>(function Combobox(
-  { text, onTextChange, options, onPick, placeholder, className, onKeyDown, invalid, readOnly, onClickReadOnly },
+  { text, onTextChange, options, onPick, placeholder, className, onKeyDown, invalid, readOnly, onClickReadOnly, create },
   ref,
 ) {
   const [open, setOpen] = useState(false);
@@ -59,10 +69,15 @@ export const Combobox = forwardRef<HTMLInputElement, Props>(function Combobox(
   const listRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean; room: number } | null>(null);
 
-  const items = useMemo(() => {
+  const typed = text.trim();
+  const known = !typed || options.some((o) => !o.header && o.label.toLowerCase() === typed.toLowerCase());
+  const matches = useMemo(() => {
     if (!open) return [];
     return browse || !text.trim() ? [...options] : filterOptions(options, text);
   }, [open, browse, options, text]);
+  // Not for a name typed in full, which is there, nor for an account ("[Savings]").
+  const canCreate = open && !!create && (browse || !typed || (!known && !typed.startsWith("[")));
+  const items: ComboOption[] = canCreate ? [...matches, { id: CREATE, label: create.label(known ? "" : typed) }] : matches;
   const selectable = (i: number) => items[i] && !items[i].header;
 
   const openBrowse = () => {
@@ -95,9 +110,10 @@ export const Combobox = forwardRef<HTMLInputElement, Props>(function Combobox(
 
   const pick = (o: ComboOption) => {
     if (o.header) return;
-    onPick(o);
     setOpen(false);
     setBrowse(false);
+    if (create && o.id === CREATE) create.onCreate(known ? "" : typed);
+    else onPick(o);
   };
 
   const move = (dir: 1 | -1) => {
@@ -122,7 +138,8 @@ export const Combobox = forwardRef<HTMLInputElement, Props>(function Combobox(
         move(e.key === "ArrowDown" ? 1 : -1);
         return;
       }
-      if ((e.key === "Enter" || e.key === "Tab") && (browse || text.trim()) && selectable(active)) {
+      // Tab only moves on from the field, it does not open the dialog for a new one.
+      if ((e.key === "Enter" || (e.key === "Tab" && items[active]?.id !== CREATE)) && (browse || text.trim()) && selectable(active)) {
         if (e.key === "Enter") e.preventDefault();
         pick(items[active]);
         return;
@@ -180,13 +197,14 @@ export const Combobox = forwardRef<HTMLInputElement, Props>(function Combobox(
             }}
             onMouseDown={(e) => e.preventDefault()}
           >
+            {!matches.length && create && <div className="combo-none">{create.none}</div>}
             {items.map((o, i) =>
               o.header ? (
                 <div key={o.id} className="combo-header">{o.label}</div>
               ) : (
                 <div
                   key={o.id}
-                  className={"combo-item" + (i === active ? " active" : "") + (browse && o.depth === 1 ? " parent" : "")}
+                  className={"combo-item" + (i === active ? " active" : "") + (browse && o.depth === 1 ? " parent" : "") + (o.id === CREATE ? " create" : "")}
                   style={browse && o.depth ? { paddingLeft: 8 + (o.depth - 1) * 16 } : undefined}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(o)}

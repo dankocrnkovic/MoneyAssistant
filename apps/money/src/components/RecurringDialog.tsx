@@ -12,6 +12,7 @@ import {
 import { Modal } from "./Modal.tsx";
 import { Combobox, type ComboOption } from "./Combobox.tsx";
 import { SplitDialog } from "./SplitDialog.tsx";
+import { CategoryField } from "./CategoryField.tsx";
 import { categoryComboOptions } from "./categoryOptions.ts";
 import { AmountInput, amountOf } from "./AmountInput.tsx";
 import { DateInput } from "./DateInput.tsx";
@@ -146,7 +147,9 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, onS
 
         <label>{t("Kategorija")}</label>
         <div className="cat-cell">
-          <Combobox
+          <CategoryField
+            db={db}
+            kind={deposit ? "income" : "expense"}
             className="cell"
             text={splits.length ? t("Split ({n})", { n: splits.length }) : catText}
             readOnly={splits.length > 0}
@@ -255,6 +258,7 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, onS
 
       {splitOpen && (
         <SplitDialog
+          db={db}
           categories={categories}
           splits={splits}
           total={signedAmount}
