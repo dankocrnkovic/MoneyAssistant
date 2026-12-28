@@ -120,6 +120,23 @@ jobs:
           pnpm --filter money tauri build --bundles app,dmg \
             --config '{"bundle":{"createUpdaterArtifacts":false}}' $FEATURES
 
+      # macOS raises exceptions while it handles events; the app must outlive them (src/crash.rs).
+      - name: An exception of macOS does not close the app
+        run: |
+          log="$RUNNER_TEMP/exception.txt"; lib="$RUNNER_TEMP/check.dylib"
+          clang -dynamiclib -fobjc-arc -framework Cocoa -o "$lib" scripts/macos-exception-check.m
+          # A copy signed without the hardened runtime, which ignores DYLD_INSERT_LIBRARIES.
+          app="$RUNNER_TEMP/Check.app"
+          cp -R "apps/money/src-tauri/target/release/bundle/macos/Money Assistant.app" "$app"
+          codesign --force --deep --sign - "$app"
+          MONEY_CHECK_LOG="$log" DYLD_INSERT_LIBRARIES="$lib" "$app/Contents/MacOS/money-assistant" > "$RUNNER_TEMP/app.txt" 2>&1 &
+          pid=$!
+          sleep 25
+          kill "$pid" 2>/dev/null && alive=yes || alive=no
+          cat "$RUNNER_TEMP/app.txt" "$log" || true
+          echo "::notice title=Exception::alive: $alive, $(tr '\n' ',' < "$log")"
+          [ "$alive" = yes ] && grep -q '^raised$' "$log" && grep -q '^still running$' "$log"
+
       - name: Artifact files
         id: files
         run: |

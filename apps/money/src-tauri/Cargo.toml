@@ -121,5 +121,6 @@ devtools = ["tauri/devtools"]
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+# Not "abort": exceptions of macOS would close the app (src/crash.rs).
+panic = "unwind"
 strip = true

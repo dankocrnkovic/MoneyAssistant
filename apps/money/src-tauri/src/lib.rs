@@ -10,6 +10,7 @@ mod apk_update;
 mod backup;
 mod batch;
 mod bills;
+mod crash;
 // Password protection of the database, sync and bills.
 mod crypt;
 mod files;
@@ -60,6 +61,7 @@ mod web_sign_in;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    crash::close_on_panic();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_sql::Builder::new().build())
         .plugin(tauri_plugin_dialog::init());
