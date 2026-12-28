@@ -3,10 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { inTauri, onMobile } from "../db.ts";
 import { t, tError } from "../i18n/index.ts";
 
-/** The project's pages on GitHub (the desktop app opens them via src-tauri/src/links.rs). */
+/** The project's pages (the desktop app opens them via src-tauri/src/links.rs). */
 const PAGES = {
   repository: "https://github.com/dankocrnkovic/MoneyAssistant",
   issues: "https://github.com/dankocrnkovic/MoneyAssistant/issues",
+  privacy: "https://moneyassistant.dcdev.cc/privacy.html",
 } as const;
 type Page = keyof typeof PAGES;
 
@@ -14,7 +15,7 @@ type Page = keyof typeof PAGES;
  * Opens a project page in the system browser (in development: a new browser tab). The Android
  * app has no open_project_page: the web view hands the link to the system.
  */
-async function openPage(page: Page): Promise<void> {
+export async function openPage(page: Page): Promise<void> {
   if (inTauri && !onMobile) await invoke("open_project_page", { page });
   else window.open(PAGES[page], "_blank", "noopener");
 }

@@ -5,6 +5,7 @@ import { gmailCancelConnect, gmailConnect, gmailStatus, loadGmailLabels } from "
 import { t, tError, tn, textLocale } from "../i18n/index.ts";
 import { mailAvailable, type MailAccount } from "../mail.ts";
 import { loadOutlookFolders, outlookAccounts, outlookCancelConnect, outlookConnect } from "../outlook.ts";
+import { openPage } from "./AboutSettings.tsx";
 import { GmailSettings } from "./GmailSettings.tsx";
 import { Icon } from "./Icon.tsx";
 import { OutlookSettings } from "./OutlookSettings.tsx";
@@ -36,7 +37,7 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
   const [outlook, setOutlook] = useState<MailAccount[] | null>(null);
   const [hasClient, setHasClient] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  /** The account being added, before the browser opens: what the user agrees to, or the Gmail client. */
+  /** The account being added, before the browser opens: what the user agrees to. */
   const [adding, setAdding] = useState<Provider | null>(null);
   /** The sign-in that waits for the browser; `id` null for a new account. */
   const [waiting, setWaiting] = useState<{ provider: Provider; id: string | null } | null>(null);
@@ -78,8 +79,7 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
   const cancel = () => void (waiting?.provider === "gmail" ? gmailCancelConnect() : outlookCancelConnect());
   const add = (provider: Provider) => {
     setError(null);
-    if (provider === "gmail" && hasClient) void connect("gmail", null);
-    else setAdding(provider);
+    setAdding(provider);
   };
 
   const loaded = gmail !== null && outlook !== null;
@@ -118,7 +118,25 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
           </div>
         </div>
       )}
-      {adding === "gmail" && <GmailClient onConnect={(client) => void connect("gmail", null, client)} onCancel={() => setAdding(null)} />}
+      {adding === "gmail" && (
+        <div className="mail-block">
+          <div className="mail-block-title">Gmail</div>
+          {/* Google asks for this right before its own page: what is read, why, and who gets it. */}
+          <div className="muted">
+            {t("Povezivanjem dopuštaš aplikaciji da u oznakama koje odabereš pronađe mailove s PDF privicima i pročita im pošiljatelja, naslov, datum i PDF-ove. Iz njih čita podatke za plaćanje i sprema račune na ovo računalo. Čita i nazive tvojih oznaka. Google pritom traži dopuštenje za čitanje cijele pošte.")}
+          </div>
+          <div className="muted">
+            {t("Podaci iz pošte ne šalju se nikome. Ako je uključena sinkronizacija, računi se kopiraju i u tvoju mapu u oblaku.")}{" "}
+            <button className="link" onClick={() => void openPage("privacy").catch((e) => setError(tError(e)))}>{t("Pravila privatnosti")} ↗</button>
+          </div>
+          {hasClient ? (
+            <div className="form-inline">
+              <button className="btn primary" onClick={() => void connect("gmail", null)}>{t("Nastavi u pregledniku")}</button>
+              <button className="btn" onClick={() => setAdding(null)}>{t("Odustani")}</button>
+            </div>
+          ) : <GmailClient onConnect={(client) => void connect("gmail", null, client)} onCancel={() => setAdding(null)} />}
+        </div>
+      )}
       {waiting && waiting.id === null && (
         <div className="mail-block">
           <div className="mail-block-head">
@@ -154,8 +172,7 @@ function GmailClient({ onConnect, onCancel }: { onConnect: (client: { id: string
   const [id, setId] = useState("");
   const [secret, setSecret] = useState("");
   return (
-    <div className="mail-block">
-      <div className="mail-block-title">Gmail</div>
+    <>
       <div className="settings-row">
         <label className="settings-label" htmlFor="gmail-client-id">{t("Client ID")}</label>
         <input id="gmail-client-id" className="cell path-input" value={id} autoComplete="off" spellCheck={false} autoFocus
@@ -172,7 +189,7 @@ function GmailClient({ onConnect, onCancel }: { onConnect: (client: { id: string
         </button>
         <button className="btn" onClick={onCancel}>{t("Odustani")}</button>
       </div>
-    </div>
+    </>
   );
 }
 

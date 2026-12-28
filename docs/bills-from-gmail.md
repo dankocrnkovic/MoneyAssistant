@@ -34,7 +34,7 @@ Do this at [mail.google.com](https://mail.google.com) on a computer, because the
 
 ### 2. Connect Gmail
 
-1. In Money Assistant open *Settings → Bills from mail*, click **Add mailbox** and choose *Gmail*. Your browser opens.
+1. In Money Assistant open *Settings → Bills from mail*, click **Add mailbox** and choose *Gmail*. The app says what it will read. Click **Continue in the browser**.
 2. Choose your Google account.
 3. Google may say **Google hasn't verified this app**. This is because the app has not gone through Google's review. If you trust the app, click *Advanced*, then *Go to Money Assistant mail invoices (unsafe)*.
 4. Allow the app to view your mail. If there is a box next to this permission, tick it.

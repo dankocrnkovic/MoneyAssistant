@@ -1,9 +1,10 @@
-//! The project's pages on GitHub, opened in the system browser from Settings. Only these fixed
+//! The project's pages, opened in the system browser from Settings. Only these fixed
 //! addresses: the web view cannot ask for any other.
 
 const PAGES: &[(&str, &str)] = &[
     ("repository", "https://github.com/dankocrnkovic/MoneyAssistant"),
     ("issues", "https://github.com/dankocrnkovic/MoneyAssistant/issues"),
+    ("privacy", "https://moneyassistant.dcdev.cc/privacy.html"),
 ];
 
 /// Opens one of the project's pages (by name) in the system browser.

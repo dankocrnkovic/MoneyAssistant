@@ -33,6 +33,11 @@ export const bills: Record<string, string> = {
     "PDFs that are not bills are deleted from the computer as soon as they are read. If sync is on, bill PDFs are also copied to your sync folder. Review and pay bills on the Bills screen. Step-by-step instructions are on GitHub: README.md, section \"Guides\".",
   "Prijava se briše s ovog računala i opoziva kod Googlea. Već preuzeti računi ostaju.":
     "The sign-in is removed from this computer and revoked at Google. Bills already downloaded stay.",
+  "Povezivanjem dopuštaš aplikaciji da u oznakama koje odabereš pronađe mailove s PDF privicima i pročita im pošiljatelja, naslov, datum i PDF-ove. Iz njih čita podatke za plaćanje i sprema račune na ovo računalo. Čita i nazive tvojih oznaka. Google pritom traži dopuštenje za čitanje cijele pošte.":
+    "By connecting, you allow the app to find mails with PDF attachments in the labels you choose, and to read their sender, subject, date and PDFs. It reads the payment details in them and saves the bills on this computer. It also reads the names of your labels. Google asks for permission to read all your mail.",
+  "Podaci iz pošte ne šalju se nikome. Ako je uključena sinkronizacija, računi se kopiraju i u tvoju mapu u oblaku.":
+    "Your mail data is not sent to anyone. If sync is on, the bills are also copied to your own cloud folder.",
+  "Pravila privatnosti": "Privacy policy",
   "Povezivanjem dopuštaš aplikaciji da u mapama koje odabereš čita mailove s privicima i iz njih sprema PDF račune. Microsoft pritom traži dopuštenje za čitanje cijele pošte. Radi samo s osobnim računima, ne s poslovnim i školskim.":
     "By connecting you allow the app to read mails with attachments in the folders you choose and to save PDF bills from them. Microsoft asks for permission to read all your mail. It works only with personal accounts, not with work or school ones.",
   "Mape s računima": "Folders with bills",

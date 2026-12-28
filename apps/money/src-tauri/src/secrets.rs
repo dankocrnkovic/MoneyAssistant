@@ -7,7 +7,8 @@
 pub use here::{delete, get, set};
 
 #[cfg(not(target_os = "android"))]
-pub const SERVICE: &str = "hr.money.app";
+/// The app in development (`pnpm app`) keeps its own, so it never uses or changes the real sign-ins.
+pub const SERVICE: &str = if cfg!(debug_assertions) { "hr.money.app.dev" } else { "hr.money.app" };
 
 #[cfg(not(target_os = "android"))]
 mod here {
