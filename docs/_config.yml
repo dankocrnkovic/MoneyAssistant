@@ -1,8 +1,10 @@
-# The website, https://dankocrnkovic.github.io/MoneyAssistant/. GitHub Pages builds it from this folder.
+# The website, https://moneyassistant.dcdev.cc/. GitHub Pages builds it from this folder.
 title: Money Assistant
 description: A personal finance app for Windows, macOS, Android, iPhone and iPad. Your data stays in a file on your own device.
 lang: en
 repository: dankocrnkovic/MoneyAssistant
+# Confirms the domain to Microsoft (Entra); Jekyll leaves out names that start with a dot.
+include: [.well-known]
 defaults:
   - scope: { path: "" }
     values: { layout: default }
