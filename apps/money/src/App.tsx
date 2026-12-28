@@ -35,7 +35,8 @@ import { CashFlow } from "./views/CashFlow.tsx";
 import { Home } from "./views/Home.tsx";
 import { Portfolio } from "./views/Portfolio.tsx";
 import { refreshPricesIfStale } from "./quotes.ts";
-import { checkForUpdateOnce } from "./updates.ts";
+import { UpdateToast } from "./components/UpdateToast.tsx";
+import { checkForUpdateOnce, type AvailableUpdate } from "./updates.ts";
 import { Categories } from "./views/Categories.tsx";
 import { Analytics } from "./views/Analytics.tsx";
 import { Payees } from "./views/Payees.tsx";
@@ -94,7 +95,7 @@ export default function App() {
   const [settingsFor, setSettingsFor] = useState<AccountSummary | null>(null);
   const [deletingAccount, setDeletingAccount] = useState<AccountSummary | null>(null);
   const [billsFound, setBillsFound] = useState<{ found: number; linked: number } | null>(null);
-  const [newVersion, setNewVersion] = useState<string | null>(null);
+  const [newVersion, setNewVersion] = useState<AvailableUpdate | null>(null);
   // A phone-sized screen has a bottom navigation bar instead of the sidebar.
   const narrow = useNarrow();
   /** Opens a screen; Back returns to the one before (navHistory.ts). */
@@ -158,9 +159,9 @@ export default function App() {
         const first: View = lastView?.path === dbPath ? lastView.view : { kind: "home" };
         setViewState(first);
         startViews(first);
-        // A newer version on GitHub (Settings: check on start); installed from Settings.
+        // A newer version on GitHub (Settings: check on start); installed from its notice or from Settings.
         if (inTauri && loadSettings().checkUpdates) {
-          void checkForUpdateOnce().then((u) => alive && u && setNewVersion(u.version));
+          void checkForUpdateOnce().then((u) => alive && u && setNewVersion(u));
         }
       })
       .catch((e) => {
@@ -298,14 +299,8 @@ export default function App() {
           <button className="link" onClick={() => setView({ kind: "settings" })}>{t("Nastavi u Postavkama")}</button>
         </div>
       )}
-      {newVersion && !billsFound && autoEntered.length === 0 && (
-        <div className="toast" role="status">
-          <div className="toast-head">
-            <b>{t("Dostupna je nova verzija {version}", { version: newVersion })}</b>
-            <button className="link" onClick={() => setNewVersion(null)}>{t("Zatvori")}</button>
-          </div>
-          <button className="link" onClick={() => { setView({ kind: "settings" }); setNewVersion(null); }}>{t("Ažuriraj u Postavkama")}</button>
-        </div>
+      {newVersion && (
+        <UpdateToast db={db} dbPath={dbPath} update={newVersion} waiting={!!billsFound || autoEntered.length > 0} onClose={() => setNewVersion(null)} />
       )}
       {billsFound && autoEntered.length === 0 && (
         <div className="toast" role="status">

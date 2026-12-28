@@ -93,7 +93,7 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
   const virtualizer = useVirtualizer({
     count: keys.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 34,
+    estimateSize: () => 38,
     scrollMargin: HEADER_HEIGHT,
     overscan: 12,
     getItemKey: (i) => keys[i],

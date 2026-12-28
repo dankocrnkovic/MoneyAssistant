@@ -195,7 +195,8 @@ export const shell: Record<string, string> = {
   "Nove verzije dolaze s GitHuba (dankocrnkovic/MoneyAssistant). Instaliraju se samo potpisane verzije; baza se pri tome ne mijenja.":
     "New versions come from GitHub (dankocrnkovic/MoneyAssistant). Only signed versions are installed, and your database is not changed.",
   "Dostupna je nova verzija {version}": "New version {version} is available",
-  "Ažuriraj u Postavkama": "Update in Settings",
+  "Aplikacija će se zatvoriti i otvoriti nova verzija.": "The app will close and the new version will open.",
+  "Ažuriraj sada": "Update now",
 
   // Closing the app
   "Zatvaram aplikaciju…": "Closing the app…",

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Db } from "@money/db";
 import { t, tError, textLocale } from "../i18n/index.ts";
-import { inTauri, onAndroid } from "../db.ts";
-import { backupIfChanged, loadSettings } from "../settings.ts";
+import { inTauri } from "../db.ts";
 import { appVersion, checkForUpdate, type AvailableUpdate } from "../updates.ts";
+import { useUpdateInstall } from "./useUpdateInstall.ts";
 
 interface Props {
   db: Db;
@@ -17,13 +17,14 @@ type State =
   | { kind: "checking" }
   | { kind: "latest" }
   | { kind: "available"; update: AvailableUpdate }
-  | { kind: "installing"; update: AvailableUpdate; done: number; total: number | null }
   | { kind: "error"; message: string };
 
 /** Settings card: this version, check for a newer one on GitHub, download and install it. */
 export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Props) {
   const [version, setVersion] = useState<string | null>(null);
   const [state, setState] = useState<State>({ kind: "idle" });
+  const { state: progress, install } = useUpdateInstall(db, dbPath);
+  const installing = progress.kind === "installing";
   const dateFmt = new Intl.DateTimeFormat(textLocale(), { dateStyle: "medium" });
 
   useEffect(() => {
@@ -44,21 +45,6 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
       setState({ kind: "error", message });
     }
   };
-
-  const install = async (update: AvailableUpdate) => {
-    setState({ kind: "installing", update, done: 0, total: null });
-    try {
-      // The installer closes the app without the close event: make the backup now.
-      const s = loadSettings();
-      if (s.backupOnClose && s.backupDir) await backupIfChanged(db, dbPath, s.backupDir, s.backupKeep);
-      await update.install((done, total) => setState({ kind: "installing", update, done, total }));
-    } catch (e) {
-      setState({ kind: "error", message: t("Ažuriranje nije uspjelo: {error}", { error: tError(e) }) });
-    }
-  };
-
-  const percent = (done: number, total: number | null) =>
-    total ? ` ${Math.min(100, Math.round((done / total) * 100))} %` : "";
 
   return (
     <div className="card">
@@ -81,35 +67,27 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
           <div className="settings-row">
             <div className="form-inline">
               {state.kind === "available" ? (
-                <button className="btn primary" onClick={() => void install(state.update)}>
+                <button className="btn primary" onClick={() => void install(state.update)} disabled={installing}>
                   {t("Preuzmi i instaliraj verziju {version}", { version: state.update.version })}
                 </button>
               ) : (
-                <button className="btn" onClick={() => void check()} disabled={state.kind === "checking" || state.kind === "installing"}>
+                <button className="btn" onClick={() => void check()} disabled={state.kind === "checking"}>
                   {state.kind === "checking" ? t("Provjeravam…") : t("Provjeri ažuriranja")}
                 </button>
               )}
               {state.kind === "latest" && <span className="muted">{t("Imaš najnoviju verziju.")}</span>}
-              {state.kind === "available" && (
+              {state.kind === "available" && progress.kind === "idle" && (
                 <span className="muted">
                   {state.update.date
                     ? t("Nova verzija {version} od {date}.", { version: state.update.version, date: dateFmt.format(new Date(state.update.date)) })
                     : t("Nova verzija {version}.", { version: state.update.version })}
                 </span>
               )}
-              {state.kind === "installing" && (
-                <span className="muted">
-                  {state.total !== null && state.done >= state.total
-                    ? onAndroid
-                      ? t("Android otvara instalaciju: potvrdi je. Prvi put traži i dopuštenje za instaliranje iz Money Assistanta.")
-                      : t("Pokrećem instalaciju; aplikacija će se zatvoriti i otvoriti nova verzija.")
-                    : t("Preuzimam…") + percent(state.done, state.total)}
-                </span>
-              )}
+              {progress.kind !== "idle" && <span className={progress.kind === "error" ? "amt neg" : "muted"}>{progress.text}</span>}
               {state.kind === "error" && <span className="amt neg">{state.message}</span>}
             </div>
           </div>
-          {(state.kind === "available" || state.kind === "installing") && state.update.notes && (
+          {state.kind === "available" && state.update.notes && (
             <div className="settings-row top">
               <span className="settings-label">{t("Što je novo")}</span>
               <pre className="release-notes">{state.update.notes}</pre>
