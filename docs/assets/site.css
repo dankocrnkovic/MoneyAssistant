@@ -28,7 +28,8 @@ img { max-width: 100%; height: auto; }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 20px 0; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 650; text-decoration: none; }
 .brand img { border-radius: 6px; }
-.top nav, .bottom nav { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.top nav, .bottom nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; }
+.coffee img { display: block; }
 .top nav a, .bottom a { color: var(--muted); text-decoration: none; padding: 4px 0; }
 .top nav a:hover, .bottom a:hover { color: var(--text); text-decoration: underline; }
 .bottom { margin-top: 96px; padding: 28px 0 48px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }

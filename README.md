@@ -8,6 +8,8 @@ For Windows, macOS, Android, iPhone and iPad. Built with Tauri 2, React, TypeScr
 
 [Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
+[![Buy me a coffee](docs/assets/buy-me-a-coffee.svg)](https://buymeacoffee.com/dankocrnkovic)
+
 ![Home: balances, alerts, cash flow, income and expenses, budget and upcoming items](docs/screenshots/home.png)
 
 *All screenshots show a demo database with made-up data (`pnpm demo:db`).*
