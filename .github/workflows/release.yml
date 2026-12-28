@@ -15,7 +15,7 @@
 # - ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD (for the APK): the release
 #   keystore (base64 of the .jks file), its key alias and password (one password for the store
 #   and the key). Android installs an update only when it is signed with the same key, so this
-#   keystore must never change (README, "Build for Android"). Without these secrets the release
+#   keystore must never change (docs/development.md, "Build for Android"). Without these secrets the release
 #   goes out without the APK (with a warning).
 # - GOOGLE_CLIENT_JSON (optional): the contents of google-client.json (the Desktop OAuth
 #   client). With it the apps have the Gmail client built in; without it, users enter their

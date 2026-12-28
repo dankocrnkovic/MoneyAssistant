@@ -1,0 +1,189 @@
+# Development
+
+How to build Money Assistant, release it and set up the sign-in services it uses. To only use the app, start from the [home page](./).
+
+The app is built with Tauri 2, React, TypeScript and SQLite.
+
+- **Work on the app:** [Getting started](#getting-started) · [Structure](#structure) · [How it works](#how-it-works)
+- **Build it:** [Windows](#build-for-windows) · [macOS](#build-on-a-mac) · [Android](#build-for-android) · [iPhone and iPad](#build-for-iphone-and-ipad)
+- **Publish it:** [Releases](#releases) · [Code signing](#code-signing)
+- **Sign-in services:** [Gmail](#gmail-setup) · [Outlook.com](#outlookcom-setup) · [Google Drive](#google-drive-setup)
+
+## Getting started
+
+Requirements: Node 24, pnpm, Rust (rustup), MSVC Build Tools and WebView2. The `.mny` import also needs Java; `tools/jdk` and `tools/lib` are used in development. For Android see *Build for Android*.
+
+```powershell
+pnpm install
+pnpm app                        # desktop app (Tauri dev, own identifier hr.money.app.dev)
+pnpm --filter money dev         # UI only, in the browser, on data/money.db through the Vite server
+pnpm --filter money dev:test    # the same on data/money-test.db, for experiments
+pnpm demo:db                    # a demo database with made-up data, data/demo.db
+pnpm --filter money dev:demo    # the UI on the demo database, http://localhost:1440 (AI answers are made up)
+pnpm icons                      # the app icon for all systems, drawn in scripts/icons.mjs
+pnpm screenshots                # the README screenshots from the demo (needs dev:demo running)
+pnpm screenshots:guides         # the same for the guides in docs/
+pnpm test                       # tests (Vitest)
+pnpm typecheck
+```
+
+Command-line import from Microsoft Money:
+
+```powershell
+.\tools\mny-export\export.ps1   # .mny -> data/money_raw.sqlite
+pnpm run import-mny             # money_raw.sqlite -> data/money.db, then checks against the original
+```
+
+Personal financial data (`*.mny`, `data/`) is git-ignored and must never be committed.
+
+## Structure
+
+| Folder | Contents |
+|---|---|
+| `apps/money` | the Tauri app: React UI in `src`, Rust shell in `src-tauri` |
+| `packages/core` | domain logic: amounts in cents, dates, balances, recurring items, budget, HUB3 |
+| `packages/db` | SQLite schema, migrations and queries behind a small `Db` interface (Tauri plugin or `node:sqlite`) |
+| `packages/import-mny` | Microsoft Money import and its verification against the original file |
+| `tools/mny-export` | `.mny` export to raw tables (Java, Jackcess) |
+| `docs/` | the website: the user guides, this page and the screenshots |
+
+## How it works
+
+- **Amounts** are integer cents and dates are ISO text. Writes are atomic: a split, a transfer or a new payee is saved in one SQLite transaction (`db_batch` in `src-tauri/src/batch.rs`).
+- **Migrations.** When a database opens, the app first copies it next to itself (`<name>.backup-<time>.db`) and then applies the new schema migrations. Each migration runs in a single transaction.
+- **Encryption.** SQLite is built as SQLCipher with LibTomCrypt from a small local copy of `libsqlite3-sys` (`src-tauri/vendor`), so no OpenSSL or Perl is needed. A database without a password stays an ordinary SQLite file. Sync files and saved bills are sealed with XChaCha20-Poly1305 (`src-tauri/src/crypt.rs`); the key for the sync folder is made from the password with Argon2id.
+- **Sync.** Triggers record every changed row, and each device writes its changes as files into its own subfolder, so no two devices write the same file. The other devices apply a row when it is newer than theirs (`packages/db/src/sync.ts`).
+- **Money import.** A Java exporter (Jackcess) reads the `.mny` file. The Rust command `mny_export` loads its output into a temporary SQLite database of raw tables. The conversion and verification are the same TypeScript code as `pnpm run import-mny`. The installer bundles a small jlink Java runtime (about 43 MB) as the `mny-export` resource.
+- **Translation.** UI strings are written in Croatian inside `t()` (`apps/money/src/i18n`), and English lives in the dictionaries `i18n/en/*.ts`. The test `apps/money/test/i18n.test.ts` reports every string that has no translation.
+
+## Build for Windows
+
+```powershell
+pnpm install
+pnpm app:installer
+```
+
+`scripts/build-installer.ps1` first builds a small Java runtime for the `.mny` import if needed (`tools\mny-export\build-bundle.ps1`). It then builds the app in release mode and writes the installer to `apps\money\src-tauri\target\release\bundle\nsis\Money Assistant_<version>_x64-setup.exe`. It installs for your user only, with no administrator rights, and adds a Start menu shortcut and a clean uninstall. The installer itself is in English or Croatian.
+
+The database is not part of the installation, so uninstalling or upgrading never touches it. To release a new version, see [Releases](#releases).
+
+## Build on a Mac
+
+```sh
+pnpm install
+pwsh tools/mny-export/build-bundle.ps1   # Java runtime for the .mny import (needs JDK 21 and PowerShell)
+pnpm app:build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+```
+
+Without the update key (see *Releases*) the build must skip the update files, as above. The app and the `.dmg` are written to `apps/money/src-tauri/target/release/bundle/`. Without a Mac, `.github/workflows/macos.yml` does the same on GitHub Actions on every push to the `macos` branch: it runs the Rust tests (including OCR on the made-up receipts in `apps/money/src-tauri/testdata/ocr`, whose text it shows as a notice on the run's page) and keeps the `.dmg` as an artifact for 14 days.
+
+## Build for Android
+
+Needs JDK 17 and the Android command-line tools (or Android Studio) with `platform-tools`, `platforms;android-36`, `build-tools;36.0.0` and `ndk;29.0.14206865`. Set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`, and run `rustup target add aarch64-linux-android`.
+
+```powershell
+pnpm --filter money tauri android dev                                     # on a phone with USB debugging
+pnpm --filter money tauri android build --apk --debug --target aarch64    # a debug APK, for adb install -r
+```
+
+- **Release key.** Android installs an update only if it is signed with the same key as the installed app, so the release keystore must never change. Keep it and its password outside the repository, with a backup. GitHub Actions gets it from secrets (see `.github/workflows/release.yml`); a local release build reads `gen/android/keystore.properties` (`storeFile`, `keyAlias`, `password`; git-ignored).
+- **Debug and release builds** have different signatures. Changing from one to the other means uninstalling the app, which **deletes the database on the phone**.
+- **Test native plugins on a release APK too.** R8 removes classes that ML Kit creates by reflection, unless `proguard-rules.pro` keeps them; a debug APK does not show this.
+- **OneDrive sign-in** uses an app registered in Microsoft Entra for personal accounts, with the delegated permissions `Files.ReadWrite` and `offline_access`. Computers use the same registration, which has `http://localhost` under *Mobile and desktop applications*; its id is also in `src/microsoft.rs`. For Android the registration lists the package `hr.money.app` and the signature hash of each signing key. The same hash is in `res/raw/msal_config.json` (debug and release) and `msalSignatureHash` in `app/build.gradle.kts`. A new signing key must be added in all these places.
+- **Google Drive sign-in** goes through Google Play services, which recognize the app by its package and signing key. Each signing key needs its own Android client in Google Cloud (see *Google Drive setup*); nothing is written in the code.
+
+## Build for iPhone and iPad
+
+There is no paid Apple Developer account behind the project, so the app is built unsigned (`tauri ios build --no-sign`), and `.github/workflows/release.yml` attaches it to each release. The Xcode project is not in git: `tauri ios init` makes it for each build.
+
+`.github/workflows/ios.yml` tries the app without a Mac, on every push to the `ios` branch or by hand. It runs the Rust tests in the iOS simulator (with OCR on the made-up receipts), walks through the screens on an iPad and an iPhone with a made-up database (`scripts/ios-selftest.js`), and keeps the screenshots and the `.ipa` as artifacts for 14 days.
+
+- **Frameworks.** Xcode does not know which Apple frameworks the Rust code uses: list each one in `tauri.ios.conf.json`, or the app closes on the device when it needs it.
+- **OneDrive sign-in** uses the same registration as Android and computers. It lists the bundle ID `hr.money.assistant` under *iOS / macOS*, with the redirect `msauth.hr.money.assistant://auth`.
+- **Google Drive sign-in** needs an iOS client (see *Google Drive setup*).
+
+## Releases
+
+`.github/workflows/release.yml` builds the Windows installer, the macOS app, the Android APK and the app for iPhone and iPad on GitHub Actions, side by side. The Windows and macOS builds also make the Java runtime for the `.mny` import (libraries from Maven Central, checked by SHA-256 in `tools/mny-export/fetch-libs.ps1`). A last job attaches the files to a **draft** release:
+
+- Windows: `MoneyAssistant_<version>_x64-setup.exe`, for the first install and for updates;
+- macOS: `MoneyAssistant_<version>_aarch64.dmg` for the first install, and `MoneyAssistant_<version>_aarch64.app.tar.gz` for updates;
+- Android: `MoneyAssistant_<version>_android-aarch64.apk`, for the first install and for updates;
+- iPhone and iPad: `MoneyAssistant_<version>_ios-unsigned.ipa`, which users sign with their own Apple account;
+- `latest.json` with all platforms except iPhone and iPad, and the update signatures (so no `.sig` files are attached).
+
+The Windows build is required. If the macOS, Android or iOS build fails, the draft is made without it, with a warning on the run, so check the files before publishing. To release:
+
+1. bump `version` in `apps/money/src-tauri/tauri.conf.json` (and to match in `Cargo.toml` and `apps/money/package.json`) and commit;
+2. push a matching tag: `git tag v0.2.0` and `git push origin v0.2.0` (or run *Release* by hand in the Actions tab; with *draft* unticked it is a trial run that keeps the files as an artifact and touches no release);
+3. when the workflow finishes, open the draft under Releases, check it and click *Publish release*.
+
+**Updates.** The app's updater (Tauri) reads `latest.json` from the latest *published* release and installs only an update signed with the update key. On Android the app reads the same file and hands the APK to the system installer, which checks the APK's own signature (see *Build for Android*). The public half of the update key is `plugins.updater.pubkey` in `tauri.conf.json`. The private key is `%USERPROFILE%\.tauri\money-assistant.key` (no password) and must never be committed. Add its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; the release workflow fails without it. Keep a copy of the key somewhere safe: without it, installed apps cannot be updated anymore. A local `pnpm app:installer` uses the same key file if it exists and otherwise builds without update files.
+
+For the Gmail client to be built in, add the repository secret `GOOGLE_CLIENT_JSON` (*Settings → Secrets and variables → Actions*) with the contents of `google-client.json`. Without it, users enter their own Client ID and secret in Settings. In the same way, `GOOGLE_DRIVE_CLIENT_JSON` holds the contents of `google-drive-client.json` for sync through Google Drive; without it, the apps for computers do not offer Google Drive.
+
+## Code signing
+
+An installer you build on your own computer has no "downloaded from the internet" mark, so SmartScreen does not block it. Signing only matters when you share it with others:
+
+1. Get a code signing certificate. For an individual in the EU this can be Certum Standard Code Signing in the cloud, used with SimplySign Desktop.
+2. Install the Windows SDK, which provides `signtool.exe`.
+3. Copy `apps/money/src-tauri/tauri.sign.example.json` to `tauri.sign.conf.json` (git-ignored) and fill in the certificate thumbprint.
+4. Run `pnpm app:installer -- -Sign`.
+
+## Gmail setup
+
+Reading bills from Gmail needs a Google Cloud project that represents the app. Sync through Google Drive uses a separate one (see *Google Drive setup*). **One person creates it once**: whoever builds the app. Everyone else signs in to their own Gmail with the same client. It is free.
+
+1. **Project.** In the [Google Cloud Console](https://console.cloud.google.com/projectcreate), create a project, for example "Money Assistant mail invoices".
+2. **Gmail API.** Enable the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
+3. **Consent screen** ([Google Auth Platform](https://console.cloud.google.com/auth/overview)):
+   - **Branding:** set the app name to "Money Assistant mail invoices" and add your e-mail address. For publishing you also need a home page, a privacy policy and terms. Pages in the GitHub repository will do for that, but Google verifies the name and logo only with pages on **a domain you own**, not on `github.com` or `github.io`. See [Verify the name and logo](#verify-the-name-and-logo).
+   - **Audience:** External.
+   - **Data access:** add the scope `https://www.googleapis.com/auth/gmail.readonly`.
+4. **Client.** Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client and download its JSON. Save it as `apps/money/src-tauri/google-client.json`; `build.rs` builds it into the app. The file is git-ignored and must never be committed. Without it, the Client ID and secret can be entered in Settings.
+5. **Publish.** Under Audience, click **Publish app** so the status is **In production**. In Testing, the sign-in expires every 7 days. Verification is not needed for personal use with up to 100 users. Instead, Google shows "Google hasn't verified this app" once at sign-in, and you continue with *Advanced → Go to Money Assistant mail invoices (unsafe)*.
+
+Labels, filters and connecting the app are the same for everyone: see [Bills from Gmail](bills-from-gmail.md).
+
+You can revoke access in the app (*Disconnect…* in the menu of the account) or in your [Google account](https://myaccount.google.com/connections).
+
+### Verify the name and logo
+
+This is optional. It only puts the app's name and logo on Google's sign-in screen; reading Gmail has a separate review.
+
+1. **Website.** Turn on GitHub Pages (*Settings → Pages*, branch `main`, folder `/docs`) and set your domain there under *Custom domain*. At your DNS provider, add a `CNAME` record from that name to `xxx.github.io` (`xxx` is the GitHub account). On Cloudflare set it to **DNS only**, otherwise GitHub cannot check the domain. Then turn on *Enforce HTTPS*.
+2. **Domain.** In [Search Console](https://search.google.com/search-console), signed in as the owner of the Google Cloud project, add a property of the type **Domain** and confirm it with the `TXT` record Google gives you. Keep that record.
+3. **Branding.** Enter the home page, `privacy.html` and `terms.html` on that domain, and the domain itself under *Authorized domains*. Then start the verification. If it fails right after the domain was confirmed, wait 24 hours.
+
+After you change `PRIVACY.md` or `TERMS.md`, run `pnpm site` to copy them to the website.
+
+## Outlook.com setup
+
+Reading bills from Outlook.com needs an app registration in Microsoft Entra. The one used by this app is in `src-tauri/src/microsoft.rs`; its id is not secret. If you publish your own version of the app, make your own. It is free.
+
+It must not be the one for OneDrive (see *Build for Android*). Microsoft's sign-in is good for everything the user has allowed that registration, so with a common one the sync could read mail too.
+
+1. **Registration.** In the [Entra admin center](https://entra.microsoft.com) open *App registrations → New registration*. Set a name that users will see, for example "Money Assistant mail", and choose **Personal accounts only**.
+2. **Redirect address.** Under *Authentication* add the platform **Mobile and desktop applications** with the address `http://localhost`, without a port.
+3. **Permissions.** Under *API permissions* add the delegated Microsoft Graph permissions `Mail.Read`, `offline_access`, `openid` and `profile`. Admin consent is not needed.
+4. **Pages.** Under *Branding & properties* add the addresses of the home page, the terms and the privacy policy. To confirm the *Publisher domain*, Microsoft reads `/.well-known/microsoft-identity-association.json` on it, which is in `docs/.well-known`; put the ids of your own registrations there.
+5. **Id.** Put the *Application (client) ID* in `OUTLOOK` in `src-tauri/src/microsoft.rs`. No secret is needed.
+
+How to use it: [Bills from Outlook.com](bills-from-outlook.md).
+
+## Google Drive setup
+
+Sync through Google Drive needs its own Google Cloud project. It must not be the Gmail one: disconnecting Gmail withdraws the user's consent for the whole project, which would also sign every device out of sync. Again, whoever builds the app creates it once.
+
+1. **Project.** [Create a project](https://console.cloud.google.com/projectcreate), for example "Money Assistant sync", and enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in it.
+2. **Consent screen**, as for Gmail: external, with the scope `https://www.googleapis.com/auth/drive.file`. It covers only files the app made and is not a sensitive scope. Click **Publish app**, otherwise the sign-in expires every 7 days.
+3. **Desktop client.** Create a **Desktop app** client and save its JSON as `apps/money/src-tauri/google-drive-client.json` (git-ignored, never commit it). `build.rs` builds it into the app. Without the file, the app for computers does not offer Google Drive.
+4. **Android clients.** Create one **Android** client for each signing key, with the package `hr.money.app` and the key's SHA-1 (`keytool -list -v -keystore <file>`): one for the release key and one for the debug key of each developer. They need no file.
+5. **iOS client.** Create an **iOS** client with the bundle ID `hr.money.assistant`. It has no secret: put its id, without `.apps.googleusercontent.com`, in `ios_client!` in `apps/money/src-tauri/src/google.rs`. While that is empty, the app for iPhone and iPad does not offer Google Drive.
+
+All these clients must be in the same project, because Google shows an app's files only to clients of the project that made them.
+
+## Third-party notices
+
+`THIRD_PARTY_NOTICES.md` lists the third-party components with their license texts and is installed with the app. `pnpm notices` regenerates it after dependencies change, and the installer build does so automatically.

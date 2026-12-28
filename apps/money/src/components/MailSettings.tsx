@@ -149,7 +149,7 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
   );
 }
 
-/** The user's own Google OAuth client, asked for only in builds without one (README, Gmail setup). */
+/** The user's own Google OAuth client, asked for only in builds without one (docs/development.md, Gmail setup). */
 function GmailClient({ onConnect, onCancel }: { onConnect: (client: { id: string; secret: string }) => void; onCancel: () => void }) {
   const [id, setId] = useState("");
   const [secret, setSecret] = useState("");
