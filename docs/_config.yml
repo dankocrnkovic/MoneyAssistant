@@ -5,6 +5,8 @@ lang: en
 repository: dankocrnkovic/MoneyAssistant
 # Confirms the domain to Microsoft (Entra); Jekyll leaves out names that start with a dot.
 include: [.well-known]
+# For builders, read on GitHub; not a page of the website.
+exclude: [development.md]
 defaults:
   - scope: { path: "" }
     values: { layout: default }

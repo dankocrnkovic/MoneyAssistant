@@ -1,6 +1,6 @@
 # Development
 
-How to build Money Assistant, release it and set up the sign-in services it uses. To only use the app, start from the [home page](./).
+How to build Money Assistant, release it and set up the sign-in services it uses. To only use the app, start from the [README](../README.md).
 
 The app is built with Tauri 2, React, TypeScript and SQLite.
 
@@ -45,7 +45,7 @@ Personal financial data (`*.mny`, `data/`) is git-ignored and must never be comm
 | `packages/db` | SQLite schema, migrations and queries behind a small `Db` interface (Tauri plugin or `node:sqlite`) |
 | `packages/import-mny` | Microsoft Money import and its verification against the original file |
 | `tools/mny-export` | `.mny` export to raw tables (Java, Jackcess) |
-| `docs/` | the website: the user guides, this page and the screenshots |
+| `docs/` | the website with the user guides and screenshots, and this page, which is only on GitHub |
 
 ## How it works
 
