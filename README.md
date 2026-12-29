@@ -187,7 +187,7 @@ The app for Android and iPhone has the same screens in a phone layout; an iPad s
 - **Portfolio prices** go to Yahoo Finance and send only ticker symbols. ECB exchange rates send nothing.
 - **Update checks** read the latest release from GitHub and send nothing about you; they can be turned off in Settings.
 
-Details are in the [privacy policy](PRIVACY.md).
+Details are in the [privacy policy](PRIVACY.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Build it yourself
 
