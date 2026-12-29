@@ -74,7 +74,7 @@ If you set a password, the app asks for it once on each new device.
 
 - **Folder:** the cloud and the account in use;
 - **Status:** when it last synced, and how many changes are waiting to be sent;
-- **Other devices:** each one with the time it was last seen.
+- **Other devices:** each one with the time it was last seen. After you reinstall the app or download the database again, the same device appears once more, as a new one.
 
 With Google Drive it looks the same:
 
@@ -101,6 +101,12 @@ Without a password, anyone who gets into your OneDrive or Google Drive can read 
 3. On the same computer sign in to the other cloud and click **Turn on sync**. Wait until it says *Synced*.
 4. On every other device sign out, sign in to the new cloud and choose **New database from…**.
 5. When everything works, you can delete the folder in the old cloud.
+
+## Remove an old device from the list
+
+In *Settings → Sync with other devices → Other devices* click **Remove from list** next to a device you no longer use. It disappears from the list on all your devices. What was entered on it stays. If it syncs again, it comes back to the list.
+
+This does not take away its access. If a device is lost, remove the app in your Microsoft or Google account (see [below](#turn-it-off)). What is already saved on that device stays there.
 
 ## Turn it off
 

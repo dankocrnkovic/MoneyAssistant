@@ -11,6 +11,17 @@ export const AUTO_SETTINGS = {
 /** Of one mailbox when several are connected: "gmail.lastScan:ana@example.com". */
 const MAIL_SCANS = [AUTO_SETTINGS.gmailLastScan, AUTO_SETTINGS.outlookLastScan].map((key) => `${key}:*`);
 
+const isAutoSetting = (key: unknown): boolean =>
+  Object.values(AUTO_SETTINGS).some((k) => k === key) || MAIL_SCANS.some((k) => String(key).startsWith(k.slice(0, -1)));
+
+/**
+ * Whether a synced row (`row`: null when deleted) is only what the app wrote by itself: such a
+ * setting, or a downloaded price. Devices each write their own, so an older one that is not
+ * applied is nothing to tell the user.
+ */
+export const isAutoRow = (tbl: string, key: unknown, row: Record<string, unknown> | null): boolean =>
+  (tbl === "setting" && isAutoSetting(key)) || (tbl === "holding_price" && row?.source === QUOTE_SOURCE);
+
 /** When mail was last checked: the latest complete scan of any mailbox (ISO), or null. */
 export async function lastMailScan(db: Db): Promise<string | null> {
   const [r] = await db.select<{ at: string | null }>(

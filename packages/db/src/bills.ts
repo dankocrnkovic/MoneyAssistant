@@ -2,6 +2,7 @@ import {
   addDays, adjustSplits, formatHub3Reference, matchBill, nextDue, payeeNamesMatch, referencePrefix, senderKey, suggestRecurring,
   type BillRuleKey, type Cents, type Frequency, type IsoDate, type BillSplit,
 } from "@money/core";
+import { SEEN_PREFIX } from "./billMerge.ts";
 import type { Db, Statement } from "./driver.ts";
 import { listUpcoming, type UpcomingBill } from "./queries.ts";
 import { getRecurringDraft, type RecurringDraft } from "./recurring.ts";
@@ -424,9 +425,9 @@ export async function restoreBill(db: Db, billId: string): Promise<void> {
  * Which bills the user has seen on the "Pristigli računi" screen: a setting per bill, not a column
  * of inbox_bill. Rows sync whole and the newer wins, so a column would let merely looking at the
  * list on one device undo a link made on another; and a new schema version would stop the sync to
- * devices that still run an older app.
+ * devices that still run an older app. The key is SEEN_PREFIX (billMerge.ts) with the bill's id.
  */
-const SEEN_PREFIX = "billSeen:";
+
 /** Set once the bills from before "seen" existed were marked (see startBillsSeen). */
 const SEEN_STARTED_KEY = "billsSeenStarted";
 const MARK_SEEN = `INSERT INTO setting (key, value)

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { clearSyncConflicts, getSyncStatus, listDevices, type Db, type ReplicaInfo, type SyncStatus } from "@money/db";
+import { clearSyncConflicts, getSyncStatus, listDevices, removeDevice, type Db, type ReplicaInfo, type SyncStatus } from "@money/db";
 import { t, tc, tError, textLocale } from "../i18n/index.ts";
 import { onMobile, pickFolder, pickNewDbFile, protectionOf } from "../db.ts";
 import { acceptRemoval, keepHere, takeFolderPassword } from "../protection.ts";
 import { AskPassword } from "./PasswordDialogs.tsx";
 import { CloudStart, SigningIn } from "./CloudStart.tsx";
+import { ConfirmDialog, rich } from "./Modal.tsx";
 import {
   availableClouds, cloudAccount, cloudOf, CLOUDS, cloudSignOut, connectOneDriveDirectly, databaseFromCloud, databaseFromSnapshot, isSyncing,
   isSyncingFiles, lastFilesRun, lastSyncRun, needsSignIn, oneDriveFolderOnDisk, onSyncStatus, renewCloudSignIn, setSyncFolder, storeFor,
@@ -36,6 +37,8 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
   const [busy, setBusy] = useState(() => isSyncing(dbPath));
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [devices, setDevices] = useState<ReplicaInfo[]>([]);
+  /** Waiting for a yes to take this device off the list. */
+  const [removing, setRemoving] = useState<ReplicaInfo | null>(null);
   /** Bill files, sent and fetched after the database. */
   const [files, setFiles] = useState(() => lastFilesRun(dbPath));
   const [filesBusy, setFilesBusy] = useState(() => isSyncingFiles(dbPath));
@@ -94,6 +97,18 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
     setError(null);
     const picked = await pickFolder();
     if (picked) use(picked);
+  };
+
+  const removeFromList = async (d: ReplicaInfo) => {
+    setRemoving(null);
+    setError(null);
+    if (!dir) return;
+    try {
+      await removeDevice(storeFor(dir), d.replica, protectionOf(dbPath)?.syncKey);
+      setDevices((all) => all.filter((x) => x.replica !== d.replica));
+    } catch (e) {
+      setError(tError(e));
+    }
   };
 
   const turnOff = () => {
@@ -250,7 +265,12 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
             <span className="settings-label">{t("Drugi uređaji")}</span>
             <div className="recent-list">
               {devices.length
-                ? devices.map((d) => <span key={d.replica}>{lastDevice(d)}</span>)
+                ? devices.map((d) => (
+                  <span key={d.replica}>
+                    {lastDevice(d)}{" "}
+                    <button className="link" disabled={busy} onClick={() => setRemoving(d)}>{t("Ukloni s popisa")}</button>
+                  </span>
+                ))
                 : <span className="muted">{t("Još nijedan.")}</span>}
             </div>
           </div>
@@ -309,6 +329,17 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
         <p className="muted small-note">
           {t("Dostupan je i {cloud}, ali koristi se samo jedan oblak. Za prelazak prvo sinkroniziraj sve uređaje. Zatim se na računalu odjavi, prijavi u {cloud} i uključi sinkronizaciju. Nakon toga se na mobitelu i ostalim uređajima odjavi, prijavi u {cloud} i preuzmi novu bazu.", { cloud: CLOUDS[otherCloud].name })}
         </p>
+      )}
+      {removing && (
+        <ConfirmDialog title={t("Ukloni uređaj s popisa")} confirmLabel={t("Ukloni s popisa")}
+          onConfirm={() => void removeFromList(removing)} onCancel={() => setRemoving(null)}
+          message={<>
+            <p>
+              {rich(t("Uređaj {name} (zadnje javljanje {time}) nestat će s popisa na svim uređajima. Njegove izmjene i tvoji podaci ostaju. Ako se opet sinkronizira, vratit će se na popis."),
+                { name: <strong>{removing.name}</strong>, time: timeFmt.format(new Date(removing.updated)) })}
+            </p>
+            {cloud && <p>{t("Time mu se ne oduzima pristup. Ako je uređaj izgubljen, ukloni aplikaciju u svom Microsoft ili Google računu.")}</p>}
+          </>} />
       )}
       {asking && (
         <AskPassword title={t("Lozinka baze")} onClose={() => setAsking(null)} confirmLabel={asking.join ? t("Preuzmi bazu") : t("Potvrdi")}

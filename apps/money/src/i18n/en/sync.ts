@@ -13,6 +13,12 @@ export const sync: Record<string, string> = {
     "Another device has a newer version of the app. Update the app to receive its changes.",
   "Drugi uređaji": "Other devices",
   "{name}, zadnje javljanje {time}": "{name}, last seen {time}",
+  "Ukloni s popisa": "Remove from list",
+  "Ukloni uređaj s popisa": "Remove device from list",
+  "Uređaj {name} (zadnje javljanje {time}) nestat će s popisa na svim uređajima. Njegove izmjene i tvoji podaci ostaju. Ako se opet sinkronizira, vratit će se na popis.":
+    "{name} (last seen {time}) will disappear from the list on all devices. Its changes and your data stay. If it syncs again, it comes back to the list.",
+  "Time mu se ne oduzima pristup. Ako je uređaj izgubljen, ukloni aplikaciju u svom Microsoft ili Google računu.":
+    "This does not take away its access. If the device is lost, remove the app in your Microsoft or Google account.",
   "Sukobi": "Conflicts",
   "{n} izmjena nije primijenjeno jer je ovdje postojala novija.": "{n} changes were not applied because a newer one existed here.",
   "Očisti popis": "Clear list",

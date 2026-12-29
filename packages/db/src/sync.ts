@@ -1,3 +1,5 @@
+import { FREE_SHA, mergeBillStatements, NOT_MERGED } from "./billMerge.ts";
+import { isAutoRow } from "./changeMark.ts";
 import { repairCategoryRoots } from "./categories.ts";
 import type { Db, SqlValue, Statement } from "./driver.ts";
 
@@ -14,6 +16,7 @@ import type { Db, SqlValue, Statement } from "./driver.ts";
  *   so a local edit made while importing is never overwritten by an older one.
  * - A transaction with its split lines (and a recurring item with its lines) travels and is
  *   applied as one unit, so two edits of the same split never mix lines.
+ * - A bill that two devices read before syncing has a row from each: they become one (billMerge.ts).
  * - A new device starts from a snapshot (VACUUM INTO) and then reads only what came after it.
  * - With a password every file but group.json is sealed with a key
  *   made from it and its name ends in ".enc". Each copy remembers in sync_meta.folder_key how it
@@ -253,6 +256,8 @@ export interface ReplicaInfo {
   replica: string; name: string; schema: number; firstSeq: number; updated: string;
   /** The app's version; missing before protection existed. */
   app?: string;
+  /** Another device took it off the list then. The device's next sync writes this file anew, without this. */
+  removed?: string;
 }
 interface PackageHeader { v: number; replica: string; from: number; to: number; created: string }
 export interface SnapshotInfo {
@@ -564,15 +569,26 @@ async function finishConversion(db: Db, store: SyncStore, protection: SyncProtec
 /** The user confirmed keeping the password another device removed: the folder is protected again. */
 export const keepPassword = (db: Db): Promise<void> => setFolderKey(db, "", null);
 
-/** The other devices in the folder, last seen first. */
+/** The other devices in the folder, last seen first, without those taken off the list. */
 export async function listDevices(store: SyncStore, own: string, key = ""): Promise<ReplicaInfo[]> {
   const found: ReplicaInfo[] = [];
   for (const r of await store.list("replicas")) {
     if (r === own || !REPLICA.test(r)) continue;
     const info = await readJson<ReplicaInfo>(store, `replicas/${r}/info.json`, key);
-    if (info) found.push(info);
+    if (info && !info.removed) found.push(info);
   }
   return found.sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+/**
+ * Takes a device that is no longer used off the list, on all devices. Its packages stay, because
+ * another device may not have read them yet, and it can still sync: then it is back on the list.
+ */
+export async function removeDevice(store: SyncStore, replica: string, key = ""): Promise<void> {
+  if (!REPLICA.test(replica)) return;
+  const path = `replicas/${replica}/info.json`;
+  const info = await readJson<ReplicaInfo>(store, path, key);
+  if (info && !info.removed) await write(store, path, JSON.stringify({ ...info, removed: nowIso() } satisfies ReplicaInfo), key);
 }
 
 export interface SyncRunResult {
@@ -666,24 +682,30 @@ async function entryStatements(db: Db, e: Entry): Promise<Statement[]> {
   const gp: SqlValue[] = [e.t, ...e.k, e.h, e.h, e.r];
   const stmts: Statement[] = [];
 
-  // The local version is newer: keep it, and keep the other one for the conflict list.
-  stmts.push({
+  // The local version is newer: keep it, and keep the other one for the conflict list (unless it is
+  // an old version of this device's own, sent back with a merged bill, or only something the app wrote by itself).
+  if (!isAutoRow(e.t, e.k[0], e.d ? null : e.row ?? null)) stmts.push({
     sql: `INSERT INTO sync_conflict (at, tbl, pk, local_hlc, remote_hlc, remote_replica, remote_json)
           SELECT ?, tbl, pk, hlc, ?, ?, ? FROM sync_row
-           WHERE tbl = ? AND pk = ${pkArr} AND (hlc > ? OR (hlc = ? AND replica > ?))`,
-    params: [nowIso(), e.h, e.r, JSON.stringify(e), e.t, ...e.k, e.h, e.h, e.r],
+           WHERE tbl = ? AND pk = ${pkArr} AND (hlc > ? OR (hlc = ? AND replica > ?)) AND ${NOT_MERGED}
+             AND ? <> (SELECT replica_id FROM sync_meta)`,
+    params: [nowIso(), e.h, e.r, JSON.stringify(e), e.t, ...e.k, e.h, e.h, e.r, e.r],
   });
+
+  // A bill's file_sha256 may be on another row here: the same bill, read on this device too.
+  const sha = e.t === "inbox_bill" && !e.d && typeof e.row?.file_sha256 === "string" ? e.row.file_sha256 : null;
 
   const insert = async (table: string, row: Record<string, SqlValue>, conflict: readonly string[] | null) => {
     const local = await columns(db, table);
     const cols = Object.keys(row).filter((c) => local.has(c));
     const set = cols.filter((c) => !conflict?.includes(c));
+    const isSha = (c: string) => sha !== null && table === e.t && c === "file_sha256";
     const upsert = conflict
       ? ` ON CONFLICT (${conflict.map(q).join(", ")}) DO ${set.length ? `UPDATE SET ${set.map((c) => `${q(c)} = excluded.${q(c)}`).join(", ")}` : "NOTHING"}`
       : "";
     stmts.push({
-      sql: `INSERT INTO ${q(table)} (${cols.map(q).join(", ")}) SELECT ${cols.map(() => "?").join(", ")} WHERE ${guard}${upsert}`,
-      params: [...cols.map((c) => row[c] ?? null), ...gp],
+      sql: `INSERT INTO ${q(table)} (${cols.map(q).join(", ")}) SELECT ${cols.map((c) => (isSha(c) ? FREE_SHA : "?")).join(", ")} WHERE ${guard}${upsert}`,
+      params: [...cols.flatMap((c) => (isSha(c) ? [sha, e.k[0], sha] : [row[c] ?? null])), ...gp],
     });
   };
 
@@ -698,13 +720,14 @@ async function entryStatements(db: Db, e: Entry): Promise<Statement[]> {
       for (const row of e.ch?.[c.table] ?? []) await insert(c.table, row, null);
     }
   }
-  // Last, because every statement above checks the old version.
+  // After the row itself, because every statement above checks the old version.
   stmts.push({
     sql: `INSERT INTO sync_row (tbl, pk, hlc, replica, deleted, seq) SELECT ?, ${pkArr}, ?, ?, ?, 0 WHERE ${guard}
           ON CONFLICT (tbl, pk) DO UPDATE SET hlc = excluded.hlc, replica = excluded.replica,
             deleted = excluded.deleted, seq = 0`,
     params: [e.t, ...e.k, e.h, e.r, e.d ? 1 : 0, ...gp],
   });
+  if (sha !== null) stmts.push(...mergeBillStatements(String(e.k[0]), sha));
   return stmts;
 }
 
@@ -734,17 +757,18 @@ async function repairStatements(db: Db): Promise<Statement[]> {
 const APPLY_START: Statement[] = [{ sql: "UPDATE sync_meta SET applying = 1" }, { sql: "PRAGMA defer_foreign_keys = ON" }];
 const APPLY_END: Statement = { sql: "UPDATE sync_meta SET applying = 0" };
 
-/** Applies the entries of one package and moves the replica's cursor, in one transaction if possible. */
-async function applyPackage(db: Db, header: PackageHeader, entries: Entry[]): Promise<{ failed: number }> {
+/** Applies the entries of one package and moves the replica's cursor. */
+const applyPackage = (db: Db, header: PackageHeader, entries: Entry[]): Promise<{ failed: number }> =>
+  applyEntries(db, entries, {
+    sql: `INSERT INTO sync_peer (replica, applied, synced_at) VALUES (?, ?, ?)
+          ON CONFLICT (replica) DO UPDATE SET applied = max(applied, excluded.applied), synced_at = excluded.synced_at`,
+    params: [header.replica, header.to, nowIso()],
+  });
+
+/** Applies entries and then `done`, in one transaction if possible. */
+async function applyEntries(db: Db, entries: Entry[], done: Statement): Promise<{ failed: number }> {
   const maxH = entries.reduce((m, e) => Math.max(m, Number(e.h) || 0), 0);
-  const tail: Statement[] = [
-    { sql: "UPDATE sync_meta SET hlc = max(hlc, ?)", params: [maxH] },
-    {
-      sql: `INSERT INTO sync_peer (replica, applied, synced_at) VALUES (?, ?, ?)
-            ON CONFLICT (replica) DO UPDATE SET applied = max(applied, excluded.applied), synced_at = excluded.synced_at`,
-      params: [header.replica, header.to, nowIso()],
-    },
-  ];
+  const tail: Statement[] = [{ sql: "UPDATE sync_meta SET hlc = max(hlc, ?)", params: [maxH] }, done];
   const body: Statement[] = [];
   for (const e of entries) body.push(...await entryStatements(db, e));
   try {
@@ -774,6 +798,19 @@ async function applyPackage(db: Db, header: PackageHeader, entries: Entry[]): Pr
   }
   await db.batch(tail);
   return { failed };
+}
+
+/**
+ * Bills that versions without merging (up to 0.7.5) could not store, because this device had read
+ * them too: they were left in the conflict list and are applied now. Most often there are none.
+ */
+async function retryBills(db: Db): Promise<void> {
+  const rows = await db.select<{ id: number; remote_json: string }>(
+    "SELECT id, remote_json FROM sync_conflict WHERE tbl = 'inbox_bill' AND error IS NOT NULL ORDER BY remote_hlc, id");
+  if (!rows.length) return;
+  await applyEntries(db, rows.map((r) => JSON.parse(r.remote_json) as Entry), {
+    sql: `DELETE FROM sync_conflict WHERE id IN (${rows.map(() => "?").join(", ")})`, params: rows.map((r) => r.id),
+  });
 }
 
 export interface ImportResult {
@@ -823,6 +860,7 @@ export async function importChanges(db: Db, store: SyncStore, key = ""): Promise
       cursor = p.to;
     }
   }
+  await retryBills(db);
   // A category whose parent was deleted elsewhere was left without one (repairStatements).
   if (result.packages) await repairCategoryRoots(db);
   return result;

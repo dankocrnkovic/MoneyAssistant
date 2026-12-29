@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
 import {
   addAttachment, adoptSnapshot, checkFolderGroup, connectReplica, expiredOrphans, folderProtection, getSyncMeta, keepPassword,
-  listAttachments, listDevices, listFileRefs, listSnapshots, migrate, runSync, type SyncProtection, type SyncStore,
+  listAttachments, listDevices, listFileRefs, listSnapshots, migrate, removeDevice, runSync, type SyncProtection, type SyncStore,
 } from "../src/index.ts";
 
 /** Password protection of the sync folder. */
@@ -140,6 +140,10 @@ describe("a protected sync folder", () => {
     await run(a);
     expect(await memos(a)).toBe("a1 b1");
     expect((await listDevices(store, (await getSyncMeta(a.db)).replicaId, P1.syncKey)).map((d) => d.name)).toEqual(["phone"]);
+    expectSealed(P1);
+    // Taking a device off the list writes its file sealed too.
+    await removeDevice(store, (await getSyncMeta(b.db)).replicaId, P1.syncKey);
+    expect(await listDevices(store, (await getSyncMeta(a.db)).replicaId, P1.syncKey)).toEqual([]);
     expectSealed(P1);
   });
 

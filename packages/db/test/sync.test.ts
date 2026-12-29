@@ -5,7 +5,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
 import {
   adoptSnapshot, connectReplica, countBillsToHandle, createCategory, deleteCategory, deleteTransaction, enterAutoEntries, exportChanges, folderState, getSyncMeta, getSyncStatus,
-  getInboxBill, getTransaction, importChanges, linkBill, listAccounts, listCategoryTree, listSnapshots, markBillsSeen, migrate, recurringInstanceId, saveRecurring, saveTransaction,
+  getInboxBill, getTransaction, importChanges, linkBill, listAccounts, listCategoryTree, listDevices, listSnapshots, markBillsSeen, migrate, QUOTE_SOURCE, recurringInstanceId, removeDevice,
+  savePrices, saveRecurring, saveTransaction,
   setDefaultAccount, SyncError, writeSnapshot, type SyncStore, type TransactionInput,
 } from "../src/index.ts";
 
@@ -226,6 +227,65 @@ describe("sync", () => {
     }
     // The desktop's version lost; the phone keeps it in the conflict list.
     expect((await getSyncStatus(b)).conflicts).toBe(1);
+  });
+
+  it("does not count prices that both devices downloaded as conflicts, only typed ones", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    await a.execute("INSERT INTO holding (id, kind, name) VALUES ('H','stock','Dionica')");
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    await sync(b, store);
+    const prices = (price: number, source: string | null) => [{ holdingId: "H", date: "2026-12-28", price, source }];
+
+    await savePrices(a, prices(10, QUOTE_SOURCE));
+    await later(b, Date.now() + 60_000);
+    await savePrices(b, prices(11, QUOTE_SOURCE));
+    for (const db of [a, b, a]) await sync(db, store);
+    for (const db of [a, b]) {
+      expect(await db.select("SELECT price FROM holding_price")).toEqual([{ price: 11 }]);
+      expect((await getSyncStatus(db)).conflicts).toBe(0);
+    }
+
+    // A price the user typed is replaced by a later download: that one is worth telling.
+    await savePrices(a, prices(12, null));
+    await later(b, Date.now() + 120_000);
+    await savePrices(b, prices(13, QUOTE_SOURCE));
+    for (const db of [a, b, a]) await sync(db, store);
+    expect((await getSyncStatus(b)).conflicts).toBe(1);
+  });
+
+  it("takes an old device off the list: its changes stay, and it is back when it syncs again", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    const c = await joinFromSnapshot(store, "dev-tablet");
+    const own = async (db: NodeDb) => (await getSyncMeta(db)).replicaId;
+    const names = async (db: NodeDb) => (await listDevices(store, await own(db))).map((d) => d.name).sort();
+    await saveTransaction(b, tx({ memo: "s mobitela" }));
+    await sync(b, store);
+    expect(await names(a)).toEqual(["dev-phone", "dev-tablet"]);
+
+    await removeDevice(store, await own(b));
+    expect(await names(a)).toEqual(["dev-tablet"]);
+    expect(await names(c)).toEqual(["Desktop"]);
+    // The tablet had not read the phone's change yet; it still gets it.
+    await sync(c, store);
+    expect(await memos(c)).toEqual(["s mobitela"]);
+
+    // The phone was in use after all.
+    await connectReplica(b, store, { id: "dev-phone", name: "dev-phone" });
+    await saveTransaction(b, tx({ memo: "još jedna" }));
+    await sync(b, store);
+    expect(await names(a)).toEqual(["dev-phone", "dev-tablet"]);
+    await sync(a, store);
+    expect(await memos(a)).toEqual(["još jedna", "s mobitela"]);
+
+    // Nothing to remove, or not a device: no file appears.
+    await removeDevice(store, "f".repeat(32));
+    await removeDevice(store, "../group");
+    expect((await store.list("replicas")).length).toBe(3);
   });
 
   it("deletes on the other device, unless the row was changed there later", async () => {
