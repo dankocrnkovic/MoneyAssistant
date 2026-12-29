@@ -11,8 +11,10 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-/** What goes into the app. */
-const APP = ["apps/money/src", "apps/money/src-tauri", "apps/money/index.html", "packages/*/src", "tools/mny-export"];
+// What goes into the app, as git pathspecs. One with a star is a pattern for the whole path, not
+// a folder: without the star at its end it matches no file, and commits in the shared packages
+// were left out. (Line comments: the pattern itself would end a block comment.)
+export const APP = ["apps/money/src", "apps/money/src-tauri", "apps/money/index.html", "packages/*/src/*", "tools/mny-export"];
 const NOT_NEWS = /^(Version \d|Website\b|README\b|Docs?\b|Development guide\b|Tests?\b|CI\b)/i;
 
 /** The list, one "- title" per line; empty when there is nothing to tell. */
