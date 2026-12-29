@@ -27,7 +27,6 @@ Only the latest released version. The app updates itself on Windows, macOS and A
 These are known and accepted, so they need no report:
 
 - The ids of the app's registrations with Google and Microsoft are in the code. They are not secrets.
-- The secret of Google's client for computers can be read from the released app. Google does not treat the secret of an installed app as one.
 - The Windows and macOS apps are not signed with a paid certificate, so the system warns when you install them. Updates are signed with the project's own key, and the app installs only updates that match it.
 - Without a password, anyone who can open your cloud folder or the files on your device can read your data. *Settings → Password protection* encrypts them.
 
