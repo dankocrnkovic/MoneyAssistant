@@ -169,7 +169,8 @@ pub fn run() {
                 files::clear_views();
             }
             // The readable tables of an import from Money that did not finish: at the start those
-            // of an earlier run, at the end also this run's.
+            // of an earlier run, at the end also this run's. The import is only in the desktop app.
+            #[cfg(desktop)]
             match event {
                 tauri::RunEvent::Ready => mny::clear_leftovers(false),
                 tauri::RunEvent::Exit => mny::clear_leftovers(true),
