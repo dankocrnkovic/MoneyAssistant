@@ -135,6 +135,8 @@ export const bills: Record<string, string> = {
   // dialogs (components/BillDialogs.tsx)
   "Primljeno {date}": "Received {date}",
   "Poveži račun sa stavkom": "Link bill to an item",
+  "Ovaj račun traži uplatu na {iban}, a dosadašnji računi ove stavke išli su na {known}. Prije plaćanja provjeri račun kod izdavatelja: adresu pošiljatelja i poziv na broj može prepisati bilo tko.":
+    "This bill asks for payment to {iban}, and the earlier bills of this item went to {known}. Check the account with the issuer before you pay: anyone can copy a sender's address and a payment reference.",
   "Odaberi ponavljajuću stavku kojoj račun pripada. Sljedeći računi istog izdavatelja povezat će se sami.":
     "Choose the recurring item this bill belongs to. Later bills from the same issuer will link themselves.",
   "Traži stavku…": "Search items…",

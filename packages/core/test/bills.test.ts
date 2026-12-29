@@ -67,6 +67,14 @@ describe("matchBill", () => {
     expect(m.candidates).toEqual([{ recurringId: "HEP", iban: true, sender: true, reference: false }]);
   });
 
+  it("does not link a bill to another account by itself, however well the rest fits", () => {
+    const m = matchBill({ iban: "HR9999999999999999999", sender: "HEP <x@hep.hr>", reference: "1234567-2612" }, [hep]);
+    expect(m.recurringId).toBeNull();
+    expect(m.candidates).toEqual([{ recurringId: "HEP", iban: false, sender: true, reference: true }]);
+    // A bill that names no account (a photo without a barcode) has nowhere else to send the money.
+    expect(matchBill({ iban: null, sender: "HEP <x@hep.hr>", reference: "1234567-2612" }, [hep]).recurringId).toBe("HEP");
+  });
+
   it("does not link on the IBAN alone", () => {
     expect(matchBill({ iban: "HR1210010051863000160", sender: "a@b.hr", reference: null }, [hep]).recurringId).toBeNull();
   });

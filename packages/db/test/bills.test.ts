@@ -4,7 +4,7 @@ import {
   addInboxBill, deleteRecurring, deleteTransaction, getBillDraft, getInboxBill, ignoreBill, linkBill, listBillRules,
   listInboxBills, listLinkedBills, knownMessageIds, migrate, MIGRATIONS, nextFreeInstance, saveInstanceOverride,
   saveTransaction, setBillVariableLine, reconcileBills, restoreBill, countBillsToHandle, getReadyBill, billsByTransaction,
-  markBillsSeen, startBillsSeen, skipRecurring, suggestRecurringForBill, getRecurringDraft, unlinkBill, type NewInboxBill,
+  markBillsSeen, startBillsSeen, skipRecurring, suggestRecurringForBill, getRecurringDraft, unlinkBill, knownBillAccounts, type NewInboxBill,
 } from "../src/index.ts";
 
 let db: NodeDb;
@@ -70,6 +70,22 @@ describe("inbox bills", () => {
       { billId: second!.id, recurringId: "HEP", instance: 12, amount: 5120, dueDate: null, ready: false },
     ]);
     expect((await getReadyBill(db, "HEP"))?.id).toBe(first!.id);
+  });
+
+  it("leaves a bill to another account for the user, and learns the account when it is linked by hand", async () => {
+    const first = await addInboxBill(db, bill({ reference: "1234567-2611" }));
+    await linkBill(db, first!.id, "HEP");
+    // The sender and the reference are as on every bill; only the account is someone else's.
+    const other = await addInboxBill(db, bill({ reference: "1234567-2612", iban: HOLDING_IBAN, receivedAt: "2027-01-10" }));
+    expect(other).toMatchObject({ status: "new", recurringId: null });
+    expect((await suggestRecurringForBill(db, other!.id))[0].id).toBe("HEP");
+    expect(await knownBillAccounts(db, "HEP")).toEqual([HEP_IBAN]);
+
+    // The issuer did change its account: linked by hand once, the next bill to it links itself.
+    await linkBill(db, other!.id, "HEP");
+    expect((await knownBillAccounts(db, "HEP")).sort()).toEqual([HEP_IBAN, HOLDING_IBAN].sort());
+    const next = await addInboxBill(db, bill({ reference: "1234567-2701", iban: HOLDING_IBAN, receivedAt: "2027-02-10" }));
+    expect(next).toMatchObject({ status: "linked", recurringId: "HEP" });
   });
 
   it("refines the reference prefix from several bills", async () => {

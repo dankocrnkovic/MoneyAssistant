@@ -116,7 +116,10 @@ export interface BillMatch {
  * Matches a bill against the rules. A match is strong when two of IBAN, sender and reference
  * prefix agree (the IBAN alone is shared by items of one issuer, e.g. two Holding bills).
  * Links automatically only when exactly one item matches strongly, preferring the items whose
- * reference matches when several share IBAN and sender.
+ * reference matches when several share IBAN and sender. A bill that names an account links
+ * automatically only to an item whose bills already went to that account: the sender's address
+ * and the reference can be copied from any earlier bill, and the account is where the money goes.
+ * Such a bill stays for the user, with the item among the candidates.
  */
 export function matchBill(bill: BillKey, rules: readonly BillRuleKey[]): BillMatch {
   const byItem = new Map<string, { recurringId: string; iban: boolean; sender: boolean; reference: boolean }>();
@@ -132,7 +135,7 @@ export function matchBill(bill: BillKey, rules: readonly BillRuleKey[]): BillMat
     if (!prev || score(hit) > score(prev)) byItem.set(r.recurringId, hit);
   }
   const candidates = [...byItem.values()].sort((a, b) => score(b) - score(a));
-  let strong = candidates.filter((c) => score(c) >= 2);
+  let strong = candidates.filter((c) => score(c) >= 2 && (c.iban || !bill.iban));
   if (strong.length > 1 && strong.some((c) => c.reference)) strong = strong.filter((c) => c.reference);
   if (strong.length > 1) strong = strong.filter((c) => score(c) === score(strong[0]));
   return { recurringId: strong.length === 1 ? strong[0].recurringId : null, candidates };

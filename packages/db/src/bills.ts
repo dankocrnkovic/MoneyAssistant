@@ -558,6 +558,14 @@ export async function getBillDraft(db: Db, billId: string): Promise<BillDraft> {
 }
 
 /**
+ * The accounts (IBANs) that an item's bills went to so far, as its rules know them. A bill to
+ * another one is not linked by itself (matchBill), and the app says so when the user links it.
+ */
+export async function knownBillAccounts(db: Db, recurringId: string): Promise<string[]> {
+  return [...new Set((await listBillRules(db, recurringId)).map((r) => r.iban).filter((i): i is string => !!i))];
+}
+
+/**
  * Recurring items to offer when linking a bill by hand: items whose rules partly match first,
  * then by payee name and amount.
  */

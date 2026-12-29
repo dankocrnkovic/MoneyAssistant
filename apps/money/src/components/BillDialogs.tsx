@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatHub3Reference, formatMoney } from "@money/core";
 import {
-  getBillDraft, linkBill, listPayees, suggestRecurringForBill,
+  getBillDraft, knownBillAccounts, linkBill, listPayees, suggestRecurringForBill,
   type AccountSummary, type BillDraft, type Db, type InboxBill, type UpcomingBill,
 } from "@money/db";
 import { t, tError } from "../i18n/index.ts";
@@ -49,6 +49,11 @@ export function LinkBillDialog({ db, bill, onClose, onLinked }: {
   useEffect(() => {
     if (items?.length && chosen === null) setChosen(items[0].id);
   }, [items, chosen]);
+  // The accounts the chosen item's bills went to so far: a bill to another one gets a warning.
+  const { data: known } = useAsync(async () => ({ item: chosen, accounts: chosen ? await knownBillAccounts(db, chosen) : [] }), [db, chosen]);
+  // While another item's accounts are still being read, the last one's are not shown.
+  const accounts = known?.item === chosen ? known.accounts : [];
+  const otherAccount = !!bill.iban && accounts.length > 0 && !accounts.includes(bill.iban);
 
   const link = async () => {
     if (!chosen) return;
@@ -83,6 +88,12 @@ export function LinkBillDialog({ db, bill, onClose, onLinked }: {
         ))}
         {items && shown.length === 0 && <div className="muted">{t("Nema takve stavke.")}</div>}
       </div>
+      {otherAccount && (
+        <p className="form-error" role="alert">
+          {t("Ovaj račun traži uplatu na {iban}, a dosadašnji računi ove stavke išli su na {known}. Prije plaćanja provjeri račun kod izdavatelja: adresu pošiljatelja i poziv na broj može prepisati bilo tko.",
+            { iban: bill.iban!, known: accounts.join(", ") })}
+        </p>
+      )}
       <div className="modal-actions">
         <button className="btn" onClick={onClose}>{t("Odustani")}</button>
         <button className="btn primary" disabled={!chosen} onClick={() => void link()}>{t("Poveži")}</button>
