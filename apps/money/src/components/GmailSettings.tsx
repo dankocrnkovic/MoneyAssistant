@@ -1,11 +1,12 @@
 import { useEffect, useId, useState } from "react";
 import { editLabel, gmailDisconnect, gmailLabels, loadGmailLabels, saveGmailLabels } from "../gmail.ts";
 import { t } from "../i18n/index.ts";
+import { openPage } from "./AboutSettings.tsx";
 import { MailAccountBlock, MailChip, type AccountProps } from "./MailAccountBlock.tsx";
 
 /**
  * A connected Gmail account in the settings card for bills from mail: the Gmail labels whose mails
- * hold bills (added, renamed, removed). They are kept on this computer, like the other settings.
+ * hold bills (added, renamed, removed). They are kept on this device, like the other settings.
  */
 export function GmailSettings(props: AccountProps) {
   const { account, onChange } = props;
@@ -66,7 +67,11 @@ export function GmailSettings(props: AccountProps) {
   );
   return (
     <MailAccountBlock {...props} provider="Gmail" error={error} onRetry={() => setAttempt((n) => n + 1)} disconnect={gmailDisconnect}
-      disconnectNote={t("Prijava se briše s ovog računala i opoziva kod Googlea. Već preuzeti računi ostaju.")}>
+      disconnectNote={<>
+        <p>{t("Prijava se briše samo s ovog uređaja. Već preuzeti računi ostaju.")}</p>
+        <p>{t("Pristup za sve uređaje možeš ukloniti na svom Google računu. Time prestaje i sinkronizacija preko Google Drivea, ako je koristiš s tim računom.")}</p>
+        <p><button className="link" onClick={() => void openPage("google-account").catch(setError)}>{t("Aplikacije s pristupom Google računu")} ↗</button></p>
+      </>}>
       <span className="muted">{t("Oznake s računima")}</span>
       {labels.map((label, i) => editing?.index === i ? <span key={label}>{field}</span> : (
         <MailChip key={label} name={label} unknown={unknown(label) && t("Ove oznake nema u Gmailu.")}

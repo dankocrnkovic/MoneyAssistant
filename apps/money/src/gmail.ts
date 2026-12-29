@@ -6,15 +6,14 @@ import { savePrefs } from "./prefs.ts";
 
 /**
  * Gmail for bills: thin wrappers over the Rust commands in
- * src-tauri/src/gmail.rs. Sign-in happens in the system browser; the token stays in the
- * system credential store (Windows Credential Manager, macOS Keychain) and never comes here.
- * Only available in the desktop app.
+ * src-tauri/src/gmail.rs. Sign-in happens on Google's page, in the system browser or on a phone or
+ * tablet over the app; the token stays in the system's secret store and never comes here.
  * Error messages from Rust are Croatian.
  */
 
 export interface GmailStatus {
   accounts: MailAccount[];
-  /** An OAuth client is known (built into the app at build time): signing in needs no input. */
+  /** An OAuth client is known (built into the app at build time, always on phones): signing in needs no input. */
   hasClient: boolean;
 }
 
@@ -22,6 +21,8 @@ export interface GmailStatus {
 export interface GmailSettings extends AccountSettings {
   /** Gmail labels that hold bills, e.g. ["Režije"]. */
   labels: string[];
+  /** Those of them that a complete scan has read here; the next one looks further back for the others. */
+  scanned?: string[];
 }
 
 const KEY = "money.gmail";
@@ -33,22 +34,27 @@ function loadAll(): GmailSettings[] {
     // Up to version 0.7.0: one account, and only its labels.
     if (!Array.isArray(v.accounts)) return Array.isArray(v.labels) ? [{ email: null, labels: strings(v.labels), first: true }] : [];
     return v.accounts.filter((a) => a && typeof a === "object").map((a: Partial<GmailSettings>) => ({
-      email: typeof a.email === "string" ? a.email : null, labels: strings(a.labels), ...(a.first === true && { first: true }),
+      email: typeof a.email === "string" ? a.email : null, labels: strings(a.labels), scanned: strings(a.scanned), ...(a.first === true && { first: true }),
     }));
   } catch {
     return [];
   }
 }
 
-export const loadGmailLabels = (account: MailAccount): string[] => settingsOf(loadAll(), account, "gmail")?.labels ?? [];
+const settings = (account: MailAccount) => settingsOf(loadAll(), account, "gmail");
+export const loadGmailLabels = (account: MailAccount): string[] => settings(account)?.labels ?? [];
 
 export function saveGmailLabels(account: MailAccount, labels: string[]): string[] {
+  save(account, { labels });
+  return labels;
+}
+
+function save(account: MailAccount, change: Partial<GmailSettings>): void {
   const all = loadAll();
   const old = settingsOf(all, account, "gmail");
-  const accounts = [...all.filter((s) => s !== old), { ...old, email: account.email, labels }];
+  const accounts = [...all.filter((s) => s !== old), { labels: [], ...old, ...change, email: account.email }];
   localStorage.setItem(KEY, JSON.stringify({ accounts }));
   savePrefs();
-  return labels;
 }
 
 /**
@@ -74,16 +80,17 @@ export async function gmailStatus(): Promise<GmailStatus> {
 }
 
 /**
- * Opens Google's sign-in in the system browser and waits (up to 5 minutes) for the result: `id`
+ * Opens Google's sign-in and waits for the result (in a browser up to 5 minutes): `id`
  * again, or another account without it. A client is given only when the app has none.
  */
 export function gmailConnect(id: string | null, client = { id: "", secret: "" }): Promise<MailAccount> {
   return invoke<MailAccount>("gmail_connect", { id, clientId: client.id, clientSecret: client.secret });
 }
 
-/** Ends a sign-in that still waits for the browser. */
+/** Ends a sign-in that still waits for the browser. On a phone the page itself is closed. */
 export const gmailCancelConnect = () => invoke<void>("gmail_cancel_connect");
 
+/** Forgets the sign-in on this device; the consent at Google stays (gmail.rs says why). */
 export const gmailDisconnect = (id: string) => invoke<void>("gmail_disconnect", { id });
 
 /** Names of the user's own Gmail labels. */
@@ -99,11 +106,11 @@ export function gmailSource(account: MailAccount): MailSource {
     start() {
       const labels = loadGmailLabels(account);
       return {
-        fromStart: false,
+        fromStart: labels.some((l) => !settings(account)?.scanned?.includes(l)),
         read: (after, dbPath, skip) => invoke<ScanResult>("gmail_scan", {
           id: account.id, labels, after: Math.floor(after.getTime() / 1000), dbPath, skip: [...skip],
         }),
-        done() {},
+        done: () => save(account, { scanned: labels }),
       };
     },
     missing: (names) => t("U Gmailu nema oznaka: {labels}", { labels: names }),

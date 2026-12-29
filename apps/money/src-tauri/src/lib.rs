@@ -20,10 +20,10 @@ mod gdrive;
 mod ios;
 #[cfg(any(target_os = "macos", test))]
 mod keychain;
-// Desktop only: Gmail sign-in (loopback redirect, OS credential store),
-// the .mny import (Java + mdbtools) and opening pages in the system browser.
-#[cfg(desktop)]
+// Bills from Gmail, with a sign-in of its own (Google Play services on Android).
 mod gmail;
+// What tells the two Google sign-ins apart.
+mod google_scopes;
 // Microsoft Graph, for OneDrive and Outlook.com.
 mod graph;
 // Sign-in to Google for Google Drive (Google Play services on Android).
@@ -32,8 +32,8 @@ mod google;
 #[cfg(desktop)]
 mod links;
 // Bills from mail: what Gmail and Outlook.com have in common.
-#[cfg(desktop)]
 mod mail;
+// Desktop only: the .mny import (Java + mdbtools) and opening pages in the system browser (links).
 #[cfg(desktop)]
 mod mny;
 // Sign-in to Microsoft for OneDrive (MSAL on Android) and Outlook.com.
@@ -71,7 +71,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(gdrive::init()).plugin(ocr::mlkit::init()).plugin(secrets::init()).plugin(theme::init());
+    let builder = builder.plugin(apk_update::init()).plugin(onedrive::init()).plugin(gdrive::init()).plugin(gmail::init()).plugin(ocr::mlkit::init()).plugin(secrets::init()).plugin(theme::init());
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(ios::init());
     builder
@@ -86,17 +86,11 @@ pub fn run() {
             mny::raw_select,
             #[cfg(desktop)]
             mny::raw_close,
-            #[cfg(desktop)]
             gmail::gmail_connect,
-            #[cfg(desktop)]
             gmail::gmail_status,
-            #[cfg(desktop)]
             gmail::gmail_cancel_connect,
-            #[cfg(desktop)]
             gmail::gmail_labels,
-            #[cfg(desktop)]
             gmail::gmail_disconnect,
-            #[cfg(desktop)]
             gmail::gmail_scan,
             #[cfg(desktop)]
             outlook::outlook_accounts,
@@ -110,7 +104,6 @@ pub fn run() {
             outlook::outlook_folders,
             #[cfg(desktop)]
             outlook::outlook_scan,
-            #[cfg(desktop)]
             mail::mail_discard,
             bills::bill_pdf,
             #[cfg(desktop)]

@@ -1,13 +1,12 @@
 fn main() {
-    google_client("google-client.json", "MONEY_GMAIL");
     google_client("google-drive-client.json", "MONEY_DRIVE");
     tauri_build::build()
 }
 
-/// Builds one of the app's Google OAuth clients into the binary when its file is present: the file
-/// Google Cloud Console downloads for a "Desktop app" client. One is for bills from Gmail
-/// (src/gmail.rs; without it the user enters a client in Settings), the other for the sync folder
-/// in Google Drive (src/google.rs; without it Google Drive is not offered). The files are not in
+/// Builds the app's Google OAuth client into the binary when its file is present: the file
+/// Google Cloud Console downloads for a "Desktop app" client. It is for the sync folder in Google
+/// Drive (src/google.rs; without it Google Drive is not offered) and for bills from Gmail
+/// (src/gmail.rs; without it the user enters a client in Settings). The file is not in
 /// git (.gitignore). For installed apps Google does not treat the client secret as a secret.
 fn google_client(file: &str, name: &str) {
     println!("cargo:rerun-if-changed={file}");

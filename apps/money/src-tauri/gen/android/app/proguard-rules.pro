@@ -25,6 +25,8 @@
 -keep class hr.money.app.MsalPlugin { *; }
 -keep class hr.money.app.DrivePlugin { *; }
 -keep class hr.money.app.DriveArgs { *; }
+-keep class hr.money.app.GmailPlugin { *; }
+-keep class hr.money.app.GmailArgs { *; }
 -keep class hr.money.app.SecretsPlugin { *; }
 -keep class hr.money.app.ThemePlugin { *; }
 -keep class hr.money.app.BarsArgs { *; }

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { AUTO_SETTINGS } from "@money/db";
 import { t } from "./i18n/index.ts";
-import { mailAvailable, scanSuffix, settingsOf, type AccountSettings, type MailAccount, type MailSource, type ScanResult } from "./mail.ts";
+import { outlookAvailable, scanSuffix, settingsOf, type AccountSettings, type MailAccount, type MailSource, type ScanResult } from "./mail.ts";
 import { savePrefs } from "./prefs.ts";
 
 /**
@@ -59,7 +59,7 @@ export function saveOutlookFolders(account: MailAccount, folders: ChosenFolder[]
 
 /** The connected accounts. */
 export async function outlookAccounts(): Promise<MailAccount[]> {
-  return mailAvailable ? invoke<MailAccount[]>("outlook_accounts") : [];
+  return outlookAvailable ? invoke<MailAccount[]>("outlook_accounts") : [];
 }
 
 /**
@@ -103,6 +103,6 @@ export function outlookSource(account: MailAccount): MailSource {
 
 /** The connected accounts. Without any folders chosen, the system's credential store is not asked. */
 export async function outlookSources(): Promise<MailSource[]> {
-  if (!mailAvailable || !loadAll().some((s) => s.folders.length)) return [];
+  if (!outlookAvailable || !loadAll().some((s) => s.folders.length)) return [];
   return (await outlookAccounts()).map(outlookSource);
 }

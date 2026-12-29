@@ -7,7 +7,7 @@ The app is built with Tauri 2, React, TypeScript and SQLite.
 - **Work on the app:** [Getting started](#getting-started) · [Structure](#structure) · [How it works](#how-it-works)
 - **Build it:** [Windows](#build-for-windows) · [macOS](#build-on-a-mac) · [Android](#build-for-android) · [iPhone and iPad](#build-for-iphone-and-ipad)
 - **Publish it:** [Releases](#releases) · [Code signing](#code-signing)
-- **Sign-in services:** [Forks](#forks) · [Gmail](#gmail-setup) · [Outlook.com](#outlookcom-setup) · [Google Drive](#google-drive-setup)
+- **Sign-in services:** [Forks](#forks) · [Google](#google-setup) · [Outlook.com](#outlookcom-setup)
 
 ## Getting started
 
@@ -52,7 +52,7 @@ Personal financial data (`*.mny`, `data/`) is git-ignored and must never be comm
 - **Amounts** are integer cents and dates are ISO text. Writes are atomic: a split, a transfer or a new payee is saved in one SQLite transaction (`db_batch` in `src-tauri/src/batch.rs`).
 - **Migrations.** When a database opens, the app first copies it next to itself (`<name>.backup-<time>.db`) and then applies the new schema migrations. Each migration runs in a single transaction.
 - **Encryption.** SQLite is built as SQLCipher with LibTomCrypt from a small local copy of `libsqlite3-sys` (`src-tauri/vendor`), so no OpenSSL or Perl is needed. A database without a password stays an ordinary SQLite file. Sync files and saved bills are sealed with XChaCha20-Poly1305 (`src-tauri/src/crypt.rs`); the key for the sync folder is made from the password with Argon2id.
-- **Sync.** Triggers record every changed row, and each device writes its changes as files into its own subfolder, so no two devices write the same file. The other devices apply a row when it is newer than theirs (`packages/db/src/sync.ts`).
+- **Sync.** Triggers record every changed row, and each device writes its changes as files into its own subfolder, so no two devices write the same file. The other devices apply a row when it is newer than theirs (`packages/db/src/sync.ts`). A bill that two devices read before syncing becomes one, with its link and "paid" (`billMerge.ts`).
 - **Money import.** A Java exporter (Jackcess) reads the `.mny` file. The Rust command `mny_export` loads its output into a temporary SQLite database of raw tables. The conversion and verification are the same TypeScript code as `pnpm run import-mny`. The installer bundles a small jlink Java runtime (about 43 MB) as the `mny-export` resource.
 - **Translation.** UI strings are written in Croatian inside `t()` (`apps/money/src/i18n`), and English lives in the dictionaries `i18n/en/*.ts`. The test `apps/money/test/i18n.test.ts` reports every string that has no translation.
 
@@ -90,7 +90,7 @@ pnpm --filter money tauri android build --apk --debug --target aarch64    # a de
 - **Debug and release builds** have different signatures. Changing from one to the other means uninstalling the app, which **deletes the database on the phone**.
 - **Test native plugins on a release APK too.** R8 removes classes that ML Kit creates by reflection, unless `proguard-rules.pro` keeps them; a debug APK does not show this.
 - **OneDrive sign-in** uses an app registered in Microsoft Entra for personal accounts, with the delegated permissions `Files.ReadWrite` and `offline_access`. Computers use the same registration, which has `http://localhost` under *Mobile and desktop applications*; its id is also in `src/microsoft.rs`. For Android the registration lists the package `hr.money.app` and the signature hash of each signing key. The same hash is in `res/raw/msal_config.json` (debug and release) and `msalSignatureHash` in `app/build.gradle.kts`. A new signing key must be added in all these places.
-- **Google Drive sign-in** goes through Google Play services, which recognize the app by its package and signing key. Each signing key needs its own Android client in Google Cloud (see *Google Drive setup*); nothing is written in the code.
+- **Google sign-in**, for Google Drive and for Gmail, goes through Google Play services, which recognize the app by its package and signing key. Each signing key needs its own Android client in Google Cloud (see *Google setup*); nothing is written in the code. The two sign-ins are separate (`DrivePlugin.kt`, `GmailPlugin.kt`, `google_scopes.rs`): Play services add to a token all that the user has allowed before, unless the request says not to.
 
 ## Build for iPhone and iPad
 
@@ -100,7 +100,7 @@ There is no paid Apple Developer account behind the project, so the app is built
 
 - **Frameworks.** Xcode does not know which Apple frameworks the Rust code uses: list each one in `tauri.ios.conf.json`, or the app closes on the device when it needs it.
 - **OneDrive sign-in** uses the same registration as Android and computers. It lists the bundle ID `hr.money.assistant` under *iOS / macOS*, with the redirect `msauth.hr.money.assistant://auth`.
-- **Google Drive sign-in** needs an iOS client (see *Google Drive setup*).
+- **Google sign-in**, for Google Drive and for Gmail, needs an iOS client (see *Google setup*).
 
 ## Releases
 
@@ -120,7 +120,7 @@ The Windows build is required. If the macOS, Android or iOS build fails, the dra
 
 **Updates.** The app's updater (Tauri) reads `latest.json` from the latest *published* release and installs only an update signed with the update key. On Android the app reads the same file and hands the APK to the system installer, which checks the APK's own signature (see *Build for Android*). The public half of the update key is `plugins.updater.pubkey` in `tauri.conf.json`. The private key is `%USERPROFILE%\.tauri\money-assistant.key` (no password) and must never be committed. Add its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; the release workflow fails without it. Keep a copy of the key somewhere safe: without it, installed apps cannot be updated anymore. A local `pnpm app:installer` uses the same key file if it exists and otherwise builds without update files.
 
-For the Gmail client to be built in, add the repository secret `GOOGLE_CLIENT_JSON` (*Settings → Secrets and variables → Actions*) with the contents of `google-client.json`. Without it, users enter their own Client ID and secret in Settings. In the same way, `GOOGLE_DRIVE_CLIENT_JSON` holds the contents of `google-drive-client.json` for sync through Google Drive; without it, the apps for computers do not offer Google Drive.
+For sync through Google Drive and bills from Gmail, add the repository secret `GOOGLE_DRIVE_CLIENT_JSON` (*Settings → Secrets and variables → Actions*) with the contents of `google-drive-client.json`. Without it, the apps for computers do not offer Google Drive, and for Gmail users enter their own Client ID and secret in Settings.
 
 ## Code signing
 
@@ -138,29 +138,37 @@ The [MIT License](../LICENSE) lets you change the app and publish your own versi
 **If you share your own version with anyone, use your own registrations and a name of your own**, and replace:
 
 - **Microsoft:** the ids of OneDrive and Outlook.com in `apps/money/src-tauri/src/microsoft.rs`, the OneDrive id in both `msal_config.json` files (see [Build for Android](#build-for-android)) and `docs/.well-known/microsoft-identity-association.json`;
-- **Google:** the iOS client in `apps/money/src-tauri/src/google.rs`. The clients for computers are not in the repository, so you add your own (see [Gmail](#gmail-setup) and [Google Drive](#google-drive-setup));
+- **Google:** the iOS client in `apps/money/src-tauri/src/google.rs`. The clients for computers are not in the repository, so you add your own (see [Google](#google-setup));
 - **Privacy policy and terms:** `PRIVACY.md` and `TERMS.md` speak for the author of this app. Write your own.
 
 The ids in the code are not secret, but that is not permission to use them in another app. Registrations that are misused can be shut down at any time.
 
 > **Disclaimer.** Versions of the app published by others are not made, checked or supported by the author of Money Assistant. To the extent permitted by law, the author is not liable for them, for misuse of the code or of these registrations, or for any damage that results. The only official downloads are the [releases of this repository](https://github.com/dankocrnkovic/MoneyAssistant/releases).
 
-## Gmail setup
+## Google setup
 
-Reading bills from Gmail needs a Google Cloud project that represents the app. Sync through Google Drive uses a separate one (see *Google Drive setup*). **One person creates it once**: whoever builds the app. Everyone else signs in to their own Gmail with the same client. It is free.
+Sync through Google Drive and reading bills from Gmail need a Google Cloud project that represents the app. **One person creates it once**: whoever builds the app. Everyone else signs in to their own account with the same clients. It is free.
 
-1. **Project.** In the [Google Cloud Console](https://console.cloud.google.com/projectcreate), create a project, for example "Money Assistant mail invoices".
-2. **Gmail API.** Enable the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
-3. **Consent screen** ([Google Auth Platform](https://console.cloud.google.com/auth/overview)):
-   - **Branding:** set the app name to "Money Assistant mail invoices" and add your e-mail address. For publishing you also need a home page, a privacy policy and terms. Pages in the GitHub repository will do for that, but Google verifies the name and logo only with pages on **a domain you own**, not on `github.com` or `github.io`. See [Verify the name and logo](#verify-the-name-and-logo).
+1. **Project.** In the [Google Cloud Console](https://console.cloud.google.com/projectcreate), create a project, for example "Money Assistant". Enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) in it.
+2. **Consent screen** ([Google Auth Platform](https://console.cloud.google.com/auth/overview)):
+   - **Branding:** set the app's name and add your e-mail address. For publishing you also need a home page, a privacy policy and terms. Pages in the GitHub repository will do for that, but Google verifies the name and logo only with pages on **a domain you own**, not on `github.com` or `github.io`. See [Verify the name and logo](#verify-the-name-and-logo).
    - **Audience:** External.
-   - **Data access:** add the scope `https://www.googleapis.com/auth/gmail.readonly`.
-4. **Client.** Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client and download its JSON. Save it as `apps/money/src-tauri/google-client.json`; `build.rs` builds it into the app. The file is git-ignored and must never be committed. Without it, the Client ID and secret can be entered in Settings.
-5. **Publish.** Under Audience, click **Publish app** so the status is **In production**. In Testing, the sign-in expires every 7 days. Verification is not needed for personal use with up to 100 users. Instead, Google shows "Google hasn't verified this app" once at sign-in, and you continue with *Advanced → Go to Money Assistant mail invoices (unsafe)*.
+   - **Data access:** add the scopes `https://www.googleapis.com/auth/drive.file`, which covers only files the app made, and `https://www.googleapis.com/auth/gmail.readonly`.
+3. **Desktop client.** Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client and download its JSON. Save it as `apps/money/src-tauri/google-drive-client.json`; `build.rs` builds it into the app. The file is git-ignored and must never be committed. Without it, the app for computers does not offer Google Drive, and for Gmail the Client ID and secret can be entered in Settings.
+4. **Android clients.** Create one **Android** client for each signing key, with the package `hr.money.app` and the key's SHA-1 (`keytool -list -v -keystore <file>`): one for the release key and one for the debug key of each developer. They need no file.
+5. **iOS client.** Create an **iOS** client with the bundle ID `hr.money.assistant`. It has no secret: put its id, without `.apps.googleusercontent.com`, in `ios_client!` in `apps/money/src-tauri/src/google.rs`. While that is empty, the app for iPhone and iPad offers neither Google Drive nor Gmail.
+6. **Publish.** Under Audience, click **Publish app** so the status is **In production**. In Testing, the sign-in expires every 7 days. For Gmail, verification is not needed for personal use with up to 100 users. Instead, Google shows "Google hasn't verified this app" at sign-in, and you continue with *Advanced → Go to … (unsafe)*.
+
+All these clients must be in one project:
+
+- Google shows an app's files in Drive only to clients of the project that made them.
+- An Android client is tied to the app's package and signing key, and Google takes each such pair in one project only. So Drive and Gmail cannot have a project each.
+
+Mail and files are still two sign-ins (`google_scopes.rs`). Each asks for its own scope only, and the app refuses a sign-in that got both. *Disconnect…* and *Sign out* only forget the sign-in on that device. They must not revoke it at Google: that would withdraw the user's consent for the whole project, on every device.
+
+Gmail accounts connected with version 0.7.5 or earlier used another project. They keep working with its client, which is stored with the sign-in, and move to the common one on *Reconnect*. If the old client is deleted, the app asks the user to connect again.
 
 Labels, filters and connecting the app are the same for everyone: see [Bills from Gmail](bills-from-gmail.md).
-
-You can revoke access in the app (*Disconnect…* in the menu of the account) or in your [Google account](https://myaccount.google.com/connections).
 
 ### Verify the name and logo
 
@@ -185,18 +193,6 @@ It must not be the one for OneDrive (see *Build for Android*). Microsoft's sign-
 5. **Id.** Put the *Application (client) ID* in the function `outlook` in `src-tauri/src/microsoft.rs`. No secret is needed.
 
 How to use it: [Bills from Outlook.com](bills-from-outlook.md).
-
-## Google Drive setup
-
-Sync through Google Drive needs its own Google Cloud project. It must not be the Gmail one: disconnecting Gmail withdraws the user's consent for the whole project, which would also sign every device out of sync. Again, whoever builds the app creates it once.
-
-1. **Project.** [Create a project](https://console.cloud.google.com/projectcreate), for example "Money Assistant sync", and enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in it.
-2. **Consent screen**, as for Gmail: external, with the scope `https://www.googleapis.com/auth/drive.file`. It covers only files the app made and is not a sensitive scope. Click **Publish app**, otherwise the sign-in expires every 7 days.
-3. **Desktop client.** Create a **Desktop app** client and save its JSON as `apps/money/src-tauri/google-drive-client.json` (git-ignored, never commit it). `build.rs` builds it into the app. Without the file, the app for computers does not offer Google Drive.
-4. **Android clients.** Create one **Android** client for each signing key, with the package `hr.money.app` and the key's SHA-1 (`keytool -list -v -keystore <file>`): one for the release key and one for the debug key of each developer. They need no file.
-5. **iOS client.** Create an **iOS** client with the bundle ID `hr.money.assistant`. It has no secret: put its id, without `.apps.googleusercontent.com`, in `ios_client!` in `apps/money/src-tauri/src/google.rs`. While that is empty, the app for iPhone and iPad does not offer Google Drive.
-
-All these clients must be in the same project, because Google shows an app's files only to clients of the project that made them.
 
 ## Third-party notices
 

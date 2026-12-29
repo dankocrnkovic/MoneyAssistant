@@ -219,8 +219,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
         </div>
       ),
     },
-    // Desktop only: sign-in to Gmail and Outlook.com.
-    !onMobile && { id: "mail", label: t("Računi iz pošte"), content: <MailSettings db={db} dbPath={dbPath} /> },
+    { id: "mail", label: t("Računi iz pošte"), content: <MailSettings db={db} dbPath={dbPath} /> },
     aiAvailable && { id: "ai", label: t("AI obrada računa"), content: <AiSettings dbPath={dbPath} onKeyChanged={() => void syncNow(db, dbPath)} /> },
     // iPhone and iPad: an app cannot update itself there.
     !onIos && {

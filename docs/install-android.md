@@ -57,7 +57,7 @@ Don't uninstall the old version before an update: that would delete the database
 
 ## What is only on a computer
 
-Import from Microsoft Money, connecting Gmail or Outlook.com and backups to a folder. Bills from mail reach the phone through sync.
+Import from Microsoft Money, connecting Outlook.com and backups to a folder. Bills from Outlook.com reach the phone through sync. [Gmail](bills-from-gmail.md) can be connected on the phone too.
 
 ## Uninstall
 

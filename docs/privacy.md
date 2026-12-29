@@ -5,7 +5,7 @@ title: Privacy policy
 
 # Privacy policy
 
-**Money Assistant** · Effective 27 December 2026
+**Money Assistant** · Effective 29 December 2026
 
 > **In short:** Money Assistant runs on your computer, phone or tablet and keeps your data there. The developer does not collect, receive or store any of your data. The app has no servers, no accounts, no analytics of its own and no advertising. A few optional features contact other services directly; they are listed below, and reading receipts with AI is off until you turn it on.
 
@@ -17,7 +17,7 @@ Money Assistant is a free, open-source personal finance app by Danko Crnković, 
 
 - **Your database:** accounts, transactions, categories, payees, recurring items, budget, portfolio and bills. It is a SQLite file in a location you choose, or on Android, iPhone and iPad in the app's private folder. It is encrypted if you set a password (see below); otherwise anyone who gets a copy can read it, so keep it somewhere safe. On iPhone and iPad, the backups that the device itself makes (to iCloud or to a computer) can contain it.
 - **Backups:** copies of the database are saved to a folder you choose. This happens only if you turn on backups in Settings, and the app makes a copy before upgrading a database.
-- **Settings:** the open and recent databases, the backup folder, the sync folder, the addresses of the connected Gmail and Outlook.com accounts with their chosen labels and folders, and the interface language, stored in the app's local storage on your computer, with a copy in `prefs.json` in the app's settings folder (on Windows `%APPDATA%\hr.money.app`).
+- **Settings:** the open and recent databases, the backup folder, the sync folder, the addresses of the connected Gmail and Outlook.com accounts with their chosen labels and folders, and the interface language, stored in the app's local storage on your device, with a copy in `prefs.json` in the app's settings folder (on Windows `%APPDATA%\hr.money.app`).
 - **Bills and receipt photos:** PDF and picture files saved in a `bills` folder next to your database.
 
 None of this is sent to the developer. If you turn on sync, copies go to the folder you choose, as described below. To delete it, delete the database file, its `bills` folder, any backups and the app's settings folder.
@@ -44,9 +44,11 @@ The app uses that access only to find bills you receive by e-mail:
 
 - It reads the **names of your Gmail labels**, so that you can choose the ones that hold your bills.
 - In those labels only, it looks for **messages with PDF attachments**. From each one it reads the sender, the subject, the date received and the PDF attachments. It does not read other mail.
-- On your computer, it reads the payment details in each PDF: the payee, amount, IBAN, payment reference, due date and payment barcode. It saves the PDF next to your local database and those details in it, and links the bill to a recurring item. A PDF that turns out not to be a bill is deleted from your computer right after it is read; one that cannot be read stays in the `bills` folder.
+- On your device, it reads the payment details in each PDF: the payee, amount, IBAN, payment reference, due date and payment barcode. It saves the PDF next to your local database and those details in it, and links the bill to a recurring item. A PDF that turns out not to be a bill is deleted from your device right after it is read; one that cannot be read stays in the `bills` folder.
 
-The app connects directly from your computer to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`). No other server is involved in reading your mail. If you turn on sync, the saved PDFs and their details are also copied to the sync folder you chose, so that you can open them on your other devices. If one check does not reach all mails, the app keeps the identifiers of those it has looked at on your computer until it finishes. The sign-in token is stored in the secure store of your user account (Windows Credential Manager or the macOS keychain). It is never saved in the database or sent anywhere else.
+The app connects directly from your device to Google (`oauth2.googleapis.com` and `gmail.googleapis.com`). No other server is involved in reading your mail. If you turn on sync, the saved PDFs and their details are also copied to the sync folder you chose, so that you can open them on your other devices. If one check does not reach all mails, the app keeps the identifiers of those it has looked at on your device until it finishes. The sign-in token is stored in the secure store of your system (Windows Credential Manager, or the keychain on a Mac, iPhone or iPad). On Android Google Play services keep it, and the app remembers only the e-mail address. The token is never saved in the database or sent anywhere else.
+
+Sync through Google Drive has a sign-in of its own. The one for Gmail cannot reach your files, and the one for Google Drive cannot reach your mail.
 
 **Limited Use.** Money Assistant's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. In particular, your Gmail data:
 
@@ -54,7 +56,7 @@ The app connects directly from your computer to Google (`oauth2.googleapis.com` 
 - is not transferred to anyone, except to your own sync folder if you turn on sync, and is never sold;
 - is never used for advertising, never read by people, and never used to train AI or machine learning models.
 
-You can disconnect Gmail at any time in the app (*Settings → Bills from mail*, *Disconnect…* in the menu of the account). This revokes the token at Google and deletes it from your computer. You can also remove access in your [Google account](https://myaccount.google.com/connections). Bills already saved stay in your database until you delete them.
+You can disconnect Gmail at any time in the app (*Settings → Bills from mail*, *Disconnect…* in the menu of the account). This makes this device forget the sign-in; your other devices stay connected. To remove the app's access on all devices, use your [Google account](https://myaccount.google.com/connections); that also ends the access for sync through Google Drive. Bills already saved stay in your database until you delete them.
 
 ## Outlook.com (optional)
 

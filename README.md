@@ -89,7 +89,7 @@ Recurring bills and deposits, with overdue items on top and the totals for this 
 
 The number next to *Bills* counts bills that are not linked yet, and linked ones you have not seen. A bill counts as seen once it has been listed on that screen, on any of your devices.
 
-Mail is connected on a computer. Its bills reach your phone through sync. How to set it up and use it: [Bills from Gmail](docs/bills-from-gmail.md), [Bills from Outlook.com](docs/bills-from-outlook.md).
+Gmail can be connected on any device, Outlook.com on a computer. With sync, the bills reach your other devices. How to set it up and use it: [Bills from Gmail](docs/bills-from-gmail.md), [Bills from Outlook.com](docs/bills-from-outlook.md).
 
 ### Sync between your devices
 
@@ -156,7 +156,7 @@ For demos and screenshots: *Settings → Privacy* blurs account balances, income
 - **More than one database?** Keep each in its own folder: databases in the same folder share `bills/`.
 - **Settings.** Pick the database, keep a list of recent ones, choose the interface language and a light or dark theme, and install updates from GitHub Releases.
 
-The app for Android and iPhone has the same screens in a phone layout; an iPad shows them as on a computer. Money import, connecting Gmail or Outlook.com and backups to a folder are only on computers.
+The app for Android and iPhone has the same screens in a phone layout; an iPad shows them as on a computer. Money import, connecting Outlook.com and backups to a folder are only on computers.
 
 ## Keyboard in the register
 
@@ -177,7 +177,7 @@ The app for Android and iPhone has the same screens in a phone layout; an iPad s
 
 - Your data is stored on your own device, in a SQLite file and a `bills/` folder next to it. It is not uploaded unless you turn on a feature that does so.
 - **Sync** (optional) copies the database and the saved bills to your OneDrive or Google Drive, or to another folder you choose. Without a password, anyone with access to that folder can read them.
-- **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in the system's secure store. Bill PDFs are saved in a `bills/` folder next to your database and, if sync is on, in your sync folder.
+- **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in the system's secure store; on Android, Google Play services keep it. Bill PDFs are saved in a `bills/` folder next to your database and, if sync is on, in your sync folder.
 - **Outlook.com** (optional) uses the read-only permission `Mail.Read` and looks only at mails with attachments in the folders you choose. The sign-in stays on the computer, encrypted with a key in the system's secure store. Bill PDFs are kept in the same way as those from Gmail. PDFs in mail that are not bills are deleted as soon as they are read.
 - **Photos of bills and receipts** are read on your device, with the barcode reader in the app and the system's OCR. On Android the OCR is Google's ML Kit, which reads the photo on the phone but sends Google technical data about its use. Bill photos you add, and smaller copies of receipt photos, are saved in the same `bills/` folder.
 - **Password** (optional): encrypts all of this, and the keys stay in the system's secure store. A lost password cannot be recovered.

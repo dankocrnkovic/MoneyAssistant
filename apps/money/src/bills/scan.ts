@@ -1,7 +1,7 @@
 import { billFieldsFromHub3, dueDateNear, extractBillText, isPayableText } from "@money/core";
-import { addInboxBill, getInboxBill, getSetting, knownMessageIds, reconcileBills, setSetting, unusedFiles, type Db, type InboxBill, type NewInboxBill } from "@money/db";
+import { addInboxBill, getInboxBill, getSetting, getSyncMeta, knownMessageIds, reconcileBills, setSetting, unusedFiles, type Db, type InboxBill, type NewInboxBill } from "@money/db";
 import { gmailSources } from "../gmail.ts";
-import { loadUnfinished, saveUnfinished, type MailSource } from "../mail.ts";
+import { lastScanHere, loadUnfinished, saveScanHere, saveUnfinished, type MailSource } from "../mail.ts";
 import { outlookSources } from "../outlook.ts";
 import { billOcr, billPdf, discardPdfs, importBillFiles, importPickedFiles, isBillImage, type ImportedFile } from "./files.ts";
 import type { BillPdf } from "./pdf.ts";
@@ -128,6 +128,12 @@ export function scanStart(lastScan: string | null, now: Date): Date {
   return new Date(now.getTime() - FIRST_SCAN_DAYS * 86_400_000);
 }
 
+/**
+ * The earlier of two last scans, null when either is missing. The one in the database can be of
+ * another device; the one of this device can be later than what an older backup, opened now, holds.
+ */
+const earlier = (a: string | null, b: string | null) => (a && b ? (a < b ? a : b) : null);
+
 export interface ScanOptions {
   /** Look back this many days instead of since the last scan (mails already stored are skipped). */
   days?: number;
@@ -143,10 +149,11 @@ export async function scanMail(
   db: Db, dbPath: string, source: MailSource, { days, deps = defaultDeps, now = new Date() }: ScanOptions = {},
 ): Promise<ScanSummary> {
   const scan = source.start();
+  const { replicaId: replica } = await getSyncMeta(db);
   const back = days ?? (scan.fromStart ? FIRST_SCAN_DAYS : undefined);
   const start = back !== undefined
     ? new Date(now.getTime() - back * 86_400_000)
-    : scanStart(await getSetting(db, source.lastScanKey), now);
+    : scanStart(earlier(await getSetting(db, source.lastScanKey), lastScanHere(source.id, replica)), now);
   const unfinished = loadUnfinished(source.id, dbPath);
   const after = unfinished && new Date(unfinished.after) < start ? new Date(unfinished.after) : start;
   const seen = new Set(unfinished?.seen);
@@ -186,6 +193,7 @@ export async function scanMail(
   } else {
     saveUnfinished(source.id, dbPath, null);
     await setSetting(db, source.lastScanKey, now.toISOString());
+    saveScanHere(source.id, replica, now.toISOString());
     scan.done();
   }
   return summary;
@@ -231,7 +239,7 @@ export function scanAllMail(
   return run;
 }
 
-/** The scan at startup: the bills found, or null when no mailbox is connected (or on a phone). */
+/** The scan at startup: the bills found, or null when no mailbox is connected. */
 export async function scanOnStartup(db: Db, dbPath: string): Promise<InboxBill[] | null> {
   const runs = await scanAllMail(db, dbPath);
   for (const r of runs) if (r.error) console.warn("Mail scan failed", r.source.id, r.error);

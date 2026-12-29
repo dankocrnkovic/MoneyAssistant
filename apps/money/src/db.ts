@@ -104,7 +104,7 @@ export const inTauri = isTauri();
 
 /**
  * The Android app (Tauri mobile). There the database lives in the app's own
- * folder, and desktop-only features (Gmail, .mny import, backups to a folder, updates, sync
+ * folder, and desktop-only features (Outlook.com, .mny import, backups to a folder, updates, sync
  * through a folder) are not offered.
  */
 export const onAndroid = inTauri && /Android/i.test(navigator.userAgent);

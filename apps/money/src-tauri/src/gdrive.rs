@@ -501,6 +501,7 @@ impl<'a> Drive<'a> {
 /// Google Play services on the Kotlin side, which keep and renew the access.
 #[cfg(target_os = "android")]
 mod account {
+    use crate::google_scopes;
     use serde_json::{json, Value};
     use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
     use tauri::{AppHandle, Manager, Runtime, Wry};
@@ -538,7 +539,15 @@ mod account {
     /// Google does not say which account the user chose: Drive does.
     pub async fn sign_in(app: &AppHandle, expected: Option<String>) -> Result<String, String> {
         let answer = call(app, "signIn", json!({ "account": expected })).await?;
-        let account = super::email(answer["token"].as_str().ok_or("Prijava nije uspjela.")?).await?;
+        let token = answer["token"].as_str().ok_or("Prijava nije uspjela.")?;
+        let account = super::email(token).await?;
+        // Up to 0.7.5 the app got tokens with all that was allowed; one of them can still be kept.
+        if google_scopes::mixed(&google_scopes::of_token(token).await?) {
+            let new = call(app, "renew", json!({ "account": account, "refused": token })).await?;
+            if google_scopes::mixed(&google_scopes::of_token(new["token"].as_str().unwrap_or_default()).await?) {
+                return Err(google_scopes::MIXED.into());
+            }
+        }
         if let Some(e) = expected.filter(|e| !e.eq_ignore_ascii_case(&account)) {
             return Err(format!("Prijavi se računom koji ova baza već koristi: {e}"));
         }

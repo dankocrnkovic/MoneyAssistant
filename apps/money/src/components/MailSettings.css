@@ -36,3 +36,11 @@ button.mail-chip-name:hover { text-decoration: underline; }
 /* As wide as its own text, not as the longest folder in it. */
 .mail-folder-pick { font: inherit; field-sizing: content; max-width: 240px; }
 .mail-settings .small-note p { margin: 6px 0 0; }
+@media (max-width: 700px) {
+  /* The labels take the whole width, not only that below the address; larger for a finger. */
+  .mail-choice, .mail-block-error { padding-left: 0; }
+  .mail-chip { height: 40px; }
+  .mail-chip-remove { width: 34px; height: 34px; font-size: 18px; }
+  .mail-label-edit { flex: 1 1 100%; flex-wrap: wrap; }
+  .mail-label-edit .cell { flex: 1 1 100%; width: auto; min-width: 0; }
+}

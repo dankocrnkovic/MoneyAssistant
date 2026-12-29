@@ -7,11 +7,10 @@ import type { ScannedPdf } from "./bills/files.ts";
  * itself (bills/scan.ts) is common.
  */
 
-/**
- * Mail needs the desktop app (Rust side); in a plain browser it is never connected. On Android
- * the bills arrive through the synced database instead.
- */
-export const mailAvailable = inTauri && !onMobile;
+/** Mail needs the app (Rust side); in a plain browser it is never connected. */
+export const mailAvailable = inTauri;
+/** Outlook.com signs in only on computers so far. */
+export const outlookAvailable = mailAvailable && !onMobile;
 
 /** A connected account. */
 export interface MailAccount {
@@ -63,7 +62,7 @@ export interface ScanResult {
 
 /** One scan of the labels or folders chosen when it started. */
 export interface MailScan {
-  /** A folder or the account is new: look back as far as the first scan does. */
+  /** A label, a folder or the account is new here: look back as far as the first scan does. */
   fromStart: boolean;
   /** Messages with PDFs received after `after`, without those in `skip`; the PDFs are saved in bills/. */
   read(after: Date, dbPath: string, skip: Iterable<string>): Promise<ScanResult>;
@@ -76,13 +75,39 @@ export interface MailSource {
   id: string;
   /** Which account, for the user (its address). */
   name: string;
-  /** Setting in the database: when the last complete scan started (ISO). */
+  /**
+   * Setting in the database: when the last complete scan started (ISO). It syncs, so it can be another
+   * device's, which may read other labels: a scan goes by `lastScanHere` too.
+   */
   lastScanKey: string;
   /** Connected, with at least one label or folder chosen. */
   ready(): Promise<boolean>;
   start(): MailScan;
   /** What to tell the user about `missingFolders`. */
   missing(names: string): string;
+}
+
+const SCANNED_KEY = "money.mailScanned";
+/** By the replica id of the database, then by mailbox. */
+type Scanned = Record<string, Record<MailSource["id"], string | undefined> | undefined>;
+
+function loadScanned(): Scanned {
+  try {
+    return (JSON.parse(localStorage.getItem(SCANNED_KEY) ?? "{}") as Scanned | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** When this device last read the mailbox to the end into this database (ISO), or null. */
+export function lastScanHere(id: MailSource["id"], replica: string): string | null {
+  const at = loadScanned()[replica]?.[id];
+  return typeof at === "string" ? at : null;
+}
+
+export function saveScanHere(id: MailSource["id"], replica: string, at: string): void {
+  const all = loadScanned();
+  localStorage.setItem(SCANNED_KEY, JSON.stringify({ ...all, [replica]: { ...all[replica], [id]: at } }));
 }
 
 /** A scan that took all it may and left some mails for the next one. */

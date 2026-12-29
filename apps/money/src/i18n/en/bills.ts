@@ -7,8 +7,9 @@ export const bills: Record<string, string> = {
   // settings card (components/MailSettings.tsx, MailAccountBlock.tsx, GmailSettings.tsx, OutlookSettings.tsx)
   "Računi iz pošte": "Bills from mail",
   "Gmail": "Gmail",
-  "Pošta je dostupna samo u desktop aplikaciji.": "Mail is only available in the desktop app.",
+  "Pošta je dostupna samo u aplikaciji.": "Mail is only available in the app.",
   "Dodaj poštu": "Add mailbox",
+  "Dodaj Gmail": "Add Gmail",
   "Poveži poštu na koju ti stižu PDF računi. Aplikacija će ih sama pronaći u oznakama ili mapama koje odabereš.":
     "Connect the mailbox that receives your PDF bills. The app will find them by itself in the labels or folders you choose.",
   "Nastavi u pregledniku": "Continue in the browser",
@@ -29,12 +30,15 @@ export const bills: Record<string, string> = {
   "Aplikacija samo čita odabrane oznake i mape; ništa ne šalje i ne mijenja.": "The app only reads the labels and folders you choose; it sends nothing and changes nothing.",
   "Više": "More",
   "Manje": "Less",
-  "PDF-ovi koji nisu računi brišu se s računala čim se pročitaju. Ako je uključena sinkronizacija, PDF-ovi računa kopiraju se i u tvoju mapu za sinkronizaciju. Pregled i plaćanje su na ekranu Pristigli računi. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.":
-    "PDFs that are not bills are deleted from the computer as soon as they are read. If sync is on, bill PDFs are also copied to your sync folder. Review and pay bills on the Bills screen. Step-by-step instructions are on GitHub: README.md, section \"Guides\".",
-  "Prijava se briše s ovog računala i opoziva kod Googlea. Već preuzeti računi ostaju.":
-    "The sign-in is removed from this computer and revoked at Google. Bills already downloaded stay.",
-  "Povezivanjem dopuštaš aplikaciji da u oznakama koje odabereš pronađe mailove s PDF privicima i pročita im pošiljatelja, naslov, datum i PDF-ove. Iz njih čita podatke za plaćanje i sprema račune na ovo računalo. Čita i nazive tvojih oznaka. Google pritom traži dopuštenje za čitanje cijele pošte.":
-    "By connecting, you allow the app to find mails with PDF attachments in the labels you choose, and to read their sender, subject, date and PDFs. It reads the payment details in them and saves the bills on this computer. It also reads the names of your labels. Google asks for permission to read all your mail.",
+  "PDF-ovi koji nisu računi brišu se s uređaja čim se pročitaju. Ako je uključena sinkronizacija, PDF-ovi računa kopiraju se i u tvoju mapu za sinkronizaciju. Pregled i plaćanje su na ekranu Pristigli računi. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.":
+    "PDFs that are not bills are deleted from the device as soon as they are read. If sync is on, bill PDFs are also copied to your sync folder. Review and pay bills on the Bills screen. Step-by-step instructions are on GitHub: README.md, section \"Guides\".",
+  "Prijava se briše samo s ovog uređaja. Već preuzeti računi ostaju.":
+    "The sign-in is removed from this device only. Bills already downloaded stay.",
+  "Pristup za sve uređaje možeš ukloniti na svom Google računu. Time prestaje i sinkronizacija preko Google Drivea, ako je koristiš s tim računom.":
+    "You can remove the access for all devices in your Google account. That also stops sync through Google Drive, if you use it with that account.",
+  "Aplikacije s pristupom Google računu": "Apps with access to your Google account",
+  "Povezivanjem dopuštaš aplikaciji da u oznakama koje odabereš pronađe mailove s PDF privicima i pročita im pošiljatelja, naslov, datum i PDF-ove. Iz njih čita podatke za plaćanje i sprema račune na ovaj uređaj. Čita i nazive tvojih oznaka. Google pritom traži dopuštenje za čitanje cijele pošte.":
+    "By connecting, you allow the app to find mails with PDF attachments in the labels you choose, and to read their sender, subject, date and PDFs. It reads the payment details in them and saves the bills on this device. It also reads the names of your labels. Google asks for permission to read all your mail.",
   "Podaci iz pošte ne šalju se nikome. Ako je uključena sinkronizacija, računi se kopiraju i u tvoju mapu u oblaku.":
     "Your mail data is not sent to anyone. If sync is on, the bills are also copied to your own cloud folder.",
   "Pravila privatnosti": "Privacy policy",
@@ -171,6 +175,12 @@ export const bills: Record<string, string> = {
   "Upiši Client ID i Client secret.": "Enter the Client ID and Client secret.",
   "Gmail nije povezan.": "Gmail is not connected.",
   "Prijava u Gmail je istekla ili je opozvana. Ponovno poveži Gmail.": "The Gmail sign-in has expired or was revoked. Connect Gmail again.",
+  "Aplikacija nema dopuštenje za Gmail. Ponovno poveži Gmail i dopusti čitanje pošte.":
+    "The app is not allowed to use Gmail. Connect Gmail again and allow reading mail.",
+  "Google je ovoj prijavi dao zajedno pristup pošti i Google Driveu, pa nije spremljena. Prijavi problem na GitHubu.":
+    "Google gave this sign-in access to both mail and Google Drive, so it was not saved. Report the problem on GitHub.",
+  "Gmail nije dostupan: {error}": "Gmail is not reachable: {error}",
+  "Google nije dostupan: {error}": "Google is not reachable: {error}",
   "Prijava je otkazana.": "Sign-in was cancelled.",
   "Google je odbio prijavu ({code}).": "Google refused the sign-in ({code}).",
   "Neispravan odgovor prijave.": "Invalid sign-in response.",

@@ -58,7 +58,9 @@ class DrivePlugin(private val activity: Activity) : Plugin(activity) {
     )
   }
 
-  private fun request() = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE)))
+  /** Only this scope, without what the user allowed the app earlier (Gmail, GmailPlugin.kt). */
+  private fun request() =
+    AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).setOptOutIncludingGrantedScopes(true)
 
   private fun answer(invoke: Invoke, result: AuthorizationResult) {
     val token = result.accessToken
@@ -114,8 +116,13 @@ class DrivePlugin(private val activity: Activity) : Plugin(activity) {
 
   /** An access token (no UI), a new one when the last one was refused. */
   @Command
-  fun token(invoke: Invoke) {
-    val name = account
+  fun token(invoke: Invoke) = tokenOf(account, invoke)
+
+  /** The same for an account that is just signing in. */
+  @Command
+  fun renew(invoke: Invoke) = tokenOf(invoke.parseArgs(DriveArgs::class.java).account, invoke)
+
+  private fun tokenOf(name: String?, invoke: Invoke) {
     if (name == null) {
       invoke.reject("Nisi prijavljen u Google Drive.")
       return

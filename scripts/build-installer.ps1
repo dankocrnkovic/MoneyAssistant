@@ -7,10 +7,8 @@
 #
 # Before the build:
 #   - the .mny importer runtime (tools\mny-export\dist) is made if it is missing;
-#   - without apps\money\src-tauri\google-client.json the app is built without a Gmail
-#     client (Gmail can still be connected with your own Client ID in Settings);
-#   - without apps\money\src-tauri\google-drive-client.json it does not offer sync through
-#     Google Drive.
+#   - without apps\money\src-tauri\google-drive-client.json the app does not offer sync through
+#     Google Drive, and Gmail can be connected only with your own Client ID in Settings.
 param(
     [switch]$Sign,
     [switch]$RefreshTools
@@ -29,11 +27,8 @@ Write-Host '== Third-party notices' -ForegroundColor Cyan
 & node (Join-Path $root 'scripts\third-party-notices.mjs')
 if ($LASTEXITCODE -ne 0) { throw 'third-party-notices.mjs failed' }
 
-if (-not (Test-Path (Join-Path $tauri 'google-client.json'))) {
-    Write-Warning 'google-client.json not found: the installer will not contain a Gmail client.'
-}
 if (-not (Test-Path (Join-Path $tauri 'google-drive-client.json'))) {
-    Write-Warning 'google-drive-client.json not found: the installer will not offer sync through Google Drive.'
+    Write-Warning 'google-drive-client.json not found: the installer will not offer sync through Google Drive and will not contain a Gmail client.'
 }
 
 $buildArgs = @('--filter', 'money', 'tauri', 'build')

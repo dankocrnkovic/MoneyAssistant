@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { lastMailScan, listInboxBills, type Db } from "@money/db";
 import { aboutRun, FIRST_SCAN_DAYS, scanAllMail, type MailRun } from "../bills/scan.ts";
+import { onMobile } from "../db.ts";
 import { gmailCancelConnect, gmailConnect, gmailStatus, loadGmailLabels } from "../gmail.ts";
 import { t, tError, tn, textLocale } from "../i18n/index.ts";
-import { mailAvailable, type MailAccount } from "../mail.ts";
+import { mailAvailable, outlookAvailable, type MailAccount } from "../mail.ts";
 import { loadOutlookFolders, outlookAccounts, outlookCancelConnect, outlookConnect } from "../outlook.ts";
 import { openPage } from "./AboutSettings.tsx";
 import { GmailSettings } from "./GmailSettings.tsx";
 import { Icon } from "./Icon.tsx";
+import { signingIn } from "./MailAccountBlock.tsx";
 import { OutlookSettings } from "./OutlookSettings.tsx";
 import { RowMenu } from "./RowMenu.tsx";
 import "./MailSettings.css";
@@ -24,7 +26,7 @@ export function MailSettings({ db, dbPath }: { db: Db; dbPath: string }) {
       {mailAvailable ? <Mailboxes db={db} dbPath={dbPath} /> : (
         <>
           <h2>{t("Računi iz pošte")}</h2>
-          <p className="muted small-note">{t("Pošta je dostupna samo u desktop aplikaciji.")}</p>
+          <p className="muted small-note">{t("Pošta je dostupna samo u aplikaciji.")}</p>
         </>
       )}
     </div>
@@ -85,6 +87,8 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
   const loaded = gmail !== null && outlook !== null;
   const none = loaded && !gmail.length && !outlook.length;
   const ready = !!gmail?.some((a) => loadGmailLabels(a).length) || !!outlook?.some((a) => loadOutlookFolders(a).length);
+  const addClass = "btn" + (none && !adding && !waiting ? " primary" : "");
+  const goOn = onMobile ? t("Nastavi") : t("Nastavi u pregledniku");
   const block = (provider: Provider, account: MailAccount) => ({
     account, busy: waiting !== null, waiting: waiting?.provider === provider && waiting.id === account.id,
     onReconnect: () => void connect(provider, account.id), onCancel: cancel, onChange: changed,
@@ -94,10 +98,10 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
   return (
     <div className="mail-settings">
       <BillScan db={db} dbPath={dbPath} ready={ready}>
-        {loaded && (
-          <RowMenu label={t("Dodaj poštu")} className={"btn" + (none && !adding && !waiting ? " primary" : "")} disabled={waiting !== null}
+        {loaded && (outlookAvailable ? (
+          <RowMenu label={t("Dodaj poštu")} className={addClass} disabled={waiting !== null}
             items={[{ label: "Gmail", onClick: () => add("gmail") }, { label: "Outlook.com", onClick: () => add("outlook") }]} />
-        )}
+        ) : <button className={addClass} disabled={waiting !== null} onClick={() => add("gmail")}>{t("Dodaj Gmail")}</button>)}
       </BillScan>
       {error && <div className="form-error">{error}</div>}
       {!loaded && <div className="muted">{t("Provjeravam…")}</div>}
@@ -123,7 +127,7 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
           <div className="mail-block-title">Gmail</div>
           {/* Google asks for this right before its own page: what is read, why, and who gets it. */}
           <div className="muted">
-            {t("Povezivanjem dopuštaš aplikaciji da u oznakama koje odabereš pronađe mailove s PDF privicima i pročita im pošiljatelja, naslov, datum i PDF-ove. Iz njih čita podatke za plaćanje i sprema račune na ovo računalo. Čita i nazive tvojih oznaka. Google pritom traži dopuštenje za čitanje cijele pošte.")}
+            {t("Povezivanjem dopuštaš aplikaciji da u oznakama koje odabereš pronađe mailove s PDF privicima i pročita im pošiljatelja, naslov, datum i PDF-ove. Iz njih čita podatke za plaćanje i sprema račune na ovaj uređaj. Čita i nazive tvojih oznaka. Google pritom traži dopuštenje za čitanje cijele pošte.")}
           </div>
           <div className="muted">
             {t("Podaci iz pošte ne šalju se nikome. Ako je uključena sinkronizacija, računi se kopiraju i u tvoju mapu u oblaku.")}{" "}
@@ -131,7 +135,7 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
           </div>
           {hasClient ? (
             <div className="form-inline">
-              <button className="btn primary" onClick={() => void connect("gmail", null)}>{t("Nastavi u pregledniku")}</button>
+              <button className="btn primary" onClick={() => void connect("gmail", null)}>{goOn}</button>
               <button className="btn" onClick={() => setAdding(null)}>{t("Odustani")}</button>
             </div>
           ) : <GmailClient onConnect={(client) => void connect("gmail", null, client)} onCancel={() => setAdding(null)} />}
@@ -143,9 +147,9 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
             <Icon name="bills" />
             <div className="mail-block-name">
               <div>{waiting.provider === "gmail" ? "Gmail" : "Outlook.com"}</div>
-              <div className="muted">{t("Dovrši prijavu u pregledniku…")}</div>
+              <div className="muted">{signingIn()}</div>
             </div>
-            <button className="btn" onClick={cancel}>{t("Odustani")}</button>
+            {!onMobile && <button className="btn" onClick={cancel}>{t("Odustani")}</button>}
           </div>
         </div>
       )}
@@ -159,7 +163,7 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
         <button className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t("Manje") : t("Više")}</button>
         {more && (
           <p>
-            {t("PDF-ovi koji nisu računi brišu se s računala čim se pročitaju. Ako je uključena sinkronizacija, PDF-ovi računa kopiraju se i u tvoju mapu za sinkronizaciju. Pregled i plaćanje su na ekranu Pristigli računi. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.")}
+            {t("PDF-ovi koji nisu računi brišu se s uređaja čim se pročitaju. Ako je uključena sinkronizacija, PDF-ovi računa kopiraju se i u tvoju mapu za sinkronizaciju. Pregled i plaćanje su na ekranu Pristigli računi. Upute korak po korak su na GitHubu: README.md, odjeljak „Guides”.")}
           </p>
         )}
       </div>
@@ -167,7 +171,7 @@ function Mailboxes({ db, dbPath }: { db: Db; dbPath: string }) {
   );
 }
 
-/** The user's own Google OAuth client, asked for only in builds without one (docs/development.md, Gmail setup). */
+/** The user's own Google OAuth client, asked for only in builds without one (docs/development.md, Google setup). */
 function GmailClient({ onConnect, onCancel }: { onConnect: (client: { id: string; secret: string }) => void; onCancel: () => void }) {
   const [id, setId] = useState("");
   const [secret, setSecret] = useState("");

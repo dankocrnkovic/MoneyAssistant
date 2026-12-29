@@ -2,21 +2,19 @@
 //! (gdrive.rs); on Android Google Play services do this (DrivePlugin.kt). How it is kept:
 //! account.rs.
 //!
-//! This is another Google Cloud project than the one for Gmail (gmail.rs): disconnecting Gmail
-//! revokes the user's consent for its whole project. For the same reason signing out here only
-//! forgets this computer's sign-in: revoking it would sign out the other devices too.
+//! Bills from Gmail (gmail.rs) use the same clients in a sign-in of their own (google_scopes.rs).
+//! Signing out of either only forgets the sign-in on this device: revoking it at Google would
+//! withdraw the user's consent for both, on all devices.
 
 use crate::account::{Account, State};
+use crate::google_scopes::{has, mixed, FILES as SCOPE, MIXED};
 use crate::oauth::Texts;
 use tauri::AppHandle;
-
-/// Only the files this app makes, not the rest of the user's Drive.
-pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 
 /// The Desktop client, built in from google-drive-client.json by build.rs (absent in builds
 /// without that file: Google Drive is then not offered).
 #[cfg(desktop)]
-const CLIENT: Option<(&str, &str)> = match (option_env!("MONEY_DRIVE_CLIENT_ID"), option_env!("MONEY_DRIVE_CLIENT_SECRET")) {
+pub const CLIENT: Option<(&str, &str)> = match (option_env!("MONEY_DRIVE_CLIENT_ID"), option_env!("MONEY_DRIVE_CLIENT_SECRET")) {
     (Some(id), Some(secret)) => Some((id, secret)),
     _ => None,
 };
@@ -30,6 +28,12 @@ macro_rules! ios_client {
     };
 }
 
+#[cfg(target_os = "ios")]
+pub const CLIENT: Option<(&str, &str)> = if ios_client!().is_empty() { None } else { Some((concat!(ios_client!(), ".apps.googleusercontent.com"), "")) };
+/// The address of the app that Google's page returns to on iPhone and iPad.
+#[cfg(target_os = "ios")]
+pub const APP_REDIRECT: &str = concat!("com.googleusercontent.apps.", ios_client!(), ":/oauth2redirect");
+
 static ACCOUNT: Account = Account {
     id: "gdrive",
     #[cfg(target_os = "ios")]
@@ -37,7 +41,7 @@ static ACCOUNT: Account = Account {
     #[cfg(target_os = "ios")]
     client_secret: None,
     #[cfg(target_os = "ios")]
-    app_redirect: concat!("com.googleusercontent.apps.", ios_client!(), ":/oauth2redirect"),
+    app_redirect: APP_REDIRECT,
     #[cfg(desktop)]
     client_id: match CLIENT { Some((id, _)) => id, None => "" },
     #[cfg(desktop)]
@@ -60,9 +64,6 @@ static ACCOUNT: Account = Account {
 
 /// Whether this build has a client to sign in with.
 pub fn available() -> bool {
-    #[cfg(target_os = "ios")]
-    return !ios_client!().is_empty();
-    #[cfg(desktop)]
     CLIENT.is_some()
 }
 
@@ -80,8 +81,12 @@ pub async fn sign_in(app: &AppHandle, expected: Option<String>) -> Result<String
         return Err("Ova verzija aplikacije nema prijavu u Google Drive.".into());
     }
     let json = ACCOUNT.authorize(app, expected.as_deref()).await?;
-    if !json["scope"].as_str().unwrap_or_default().split(' ').any(|s| s == SCOPE) {
+    let granted = json["scope"].as_str().unwrap_or_default();
+    if !has(granted, SCOPE) {
         return Err(crate::gdrive::NO_ACCESS.into());
+    }
+    if mixed(granted) {
+        return Err(MIXED.into());
     }
     let account = crate::gdrive::email(json["access_token"].as_str().ok_or("Prijava nije uspjela.")?).await?;
     ACCOUNT.finish(app, &json, account, expected).await

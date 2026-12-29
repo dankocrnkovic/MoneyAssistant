@@ -1,9 +1,13 @@
 import { useState, type ReactNode } from "react";
+import { onMobile } from "../db.ts";
 import { t, tError } from "../i18n/index.ts";
 import type { MailAccount } from "../mail.ts";
 import { Icon } from "./Icon.tsx";
 import { ConfirmDialog } from "./Modal.tsx";
 import { RowMenu } from "./RowMenu.tsx";
+
+/** While a sign-in is going on: on a phone its page is over the app, where it can also be closed. */
+export const signingIn = () => (onMobile ? t("Prijavljujem…") : t("Dovrši prijavu u pregledniku…"));
 
 /** What the settings card (MailSettings.tsx) gives each account's block. */
 export interface AccountProps {
@@ -31,7 +35,7 @@ export function MailAccountBlock({
   error: unknown;
   onRetry: () => void;
   disconnect: (id: string) => Promise<void>;
-  disconnectNote: string;
+  disconnectNote: ReactNode;
   children: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -56,9 +60,9 @@ export function MailAccountBlock({
         <Icon name="bills" />
         <div className="mail-block-name">
           <div>{provider}</div>
-          <div className="muted" title={account.email ?? undefined}>{waiting ? t("Dovrši prijavu u pregledniku…") : account.email ?? "?"}</div>
+          <div className="muted" title={account.email ?? undefined}>{waiting ? signingIn() : account.email ?? "?"}</div>
         </div>
-        {waiting ? <button className="btn" onClick={onCancel}>{t("Odustani")}</button> : (
+        {waiting ? !onMobile && <button className="btn" onClick={onCancel}>{t("Odustani")}</button> : (
           <RowMenu items={[
             { label: t("Ponovno poveži"), onClick: onReconnect, disabled: busy },
             { label: t("Odspoji…"), onClick: () => setConfirming(true), disabled: busy, danger: true, separator: true },

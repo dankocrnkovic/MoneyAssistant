@@ -81,7 +81,7 @@ If the 7 days have passed, the data is still on the device. You only cannot open
 
 ## What is only on a computer
 
-Import from Microsoft Money, connecting Gmail or Outlook.com and backups to a folder. Bills from mail reach the device through sync.
+Import from Microsoft Money, connecting Outlook.com and backups to a folder. Bills from Outlook.com reach the device through sync. [Gmail](bills-from-gmail.md) can be connected on the device too.
 
 ## Uninstall
 

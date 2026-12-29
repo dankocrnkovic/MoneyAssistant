@@ -11,14 +11,14 @@ Install guides: [Windows](install-windows.md) · [macOS](install-macos.md) · [A
 ## How it works
 
 1. In Gmail, your bills get a **label**, for example *Bills*. You choose which mails get it.
-2. The app looks at mails with that label and saves their PDF attachments on your computer. PDFs that turn out not to be bills are deleted right after they are read.
+2. The app looks at mails with that label and saves their PDF attachments on your device. PDFs that turn out not to be bills are deleted right after they are read.
 3. From each PDF it reads the Croatian payment barcode (HUB3), or the text if there is no barcode, and the due date.
 4. The bill shows on the *Bills* screen. You link it to a recurring item once, and later bills from the same sender link themselves.
 5. When you pay, you scan the barcode with your banking app and save the transaction with one click.
 
-**What the app can do in your Gmail:** only read. It cannot send, change or delete anything. Google's permission covers all your mail, but the app looks only for mails with your labels that have a PDF. Reading happens on your computer, and the bills are not sent to anyone. If sync is on, they are also copied to your own cloud. Details are in the [privacy policy](privacy.md#gmail-optional).
+**What the app can do in your Gmail:** only read. It cannot send, change or delete anything. Google's permission covers all your mail, but the app looks only for mails with your labels that have a PDF. Reading happens on your device, and the bills are not sent to anyone. If sync is on, they are also copied to your own cloud. Details are in the [privacy policy](privacy.md#gmail-optional).
 
-Gmail is connected on a **computer**. On a phone you see the same bills through [sync](sync.md).
+You can connect Gmail on a computer, on Android and on an iPhone or iPad. With [sync](sync.md), one device is enough: the others get the same bills. If you connect it on more than one, each bill still shows once.
 
 ## Set it up
 
@@ -34,13 +34,13 @@ Do this at [mail.google.com](https://mail.google.com) on a computer, because the
 
 ### 2. Connect Gmail
 
-1. In Money Assistant open *Settings → Bills from mail*, click **Add mailbox** and choose *Gmail*. The app says what it will read. Click **Continue in the browser**.
+1. In Money Assistant open *Settings → Bills from mail*, click **Add mailbox** and choose *Gmail*. On a phone or tablet click **Add Gmail**. The app says what it will read. Click **Continue in the browser**, or **Continue** on a phone or tablet.
 2. Choose your Google account.
-3. Google may say **Google hasn't verified this app**. This is because the app has not gone through Google's review. If you trust the app, click *Advanced*, then *Go to Money Assistant mail invoices (unsafe)*.
+3. Google may say **Google hasn't verified this app**. This is because the app has not gone through Google's review. If you trust the app, click *Advanced*, then *Go to Money Assistant … (unsafe)*.
 4. Allow the app to view your mail. If there is a box next to this permission, tick it.
-5. When the page says that Gmail is connected, close it and go back to the app. You have 5 minutes for the sign-in. If you closed the page, click *Cancel* in the app and start again.
+5. On a computer, when the page says that Gmail is connected, close it and go back to the app. You have 5 minutes for the sign-in. If you closed the page, click *Cancel* in the app and start again. On a phone or tablet the page closes by itself.
 
-To connect another Gmail account, do the same again. You can have up to five, each with its own labels.
+To connect another Gmail account, do the same again. You can have up to five, each with its own labels. Accounts and labels are set on each device separately.
 
 ### 3. Tell the app which label to read
 
@@ -49,7 +49,7 @@ To connect another Gmail account, do the same again. You can have up to five, ea
 1. In the block of your account click **+ Add label**, type the name of your label and click **Add**. You can add more than one, and rename one by clicking its name.
 2. Click **Check now**. The first check goes back 6 months.
 
-From then on the app checks each time it opens. To check in between, click *Check now* on the *Bills* screen.
+From then on the app checks each time it opens. It does not check while it is closed. To check in between, click *Check now* on the *Bills* screen.
 
 ## Link a bill to a recurring item
 
@@ -87,13 +87,15 @@ On the *Bills* screen click **Add bill…** and pick a PDF or a photo of a paper
 | What you see | What to do |
 |---|---|
 | **No new bills, but you have some** | Check in Gmail that the mail has the label and that the bill is a PDF attachment. Bills behind a link in the mail are not found: download the PDF and add it with *Add bill…*. |
-| **You added a label or a filter later** | In Settings open the **⋯** menu next to *Check now* and choose *Scan the last 6 months again*. Bills already saved are not added twice. |
+| **You added a filter later** | A label you add in the app is read 6 months back by itself. For older mails that a new filter has put under a label you already use, open Settings and the **⋯** menu next to *Check now* and choose *Scan the last 6 months again*. Bills already saved are not added twice. |
 | **There are more mails; run the check again** | One check reads up to 200 mails with PDFs from each mailbox. Click *Check now* again; the app goes on from where it stopped, also the next time it opens. |
 | **Gmail has no labels: …** | The label was renamed or deleted in Gmail. Correct its name in Settings. |
 | **A bill is marked *text*** | It has no barcode, so the details come from its text. Check them before you pay. |
 | **The Gmail sign-in has expired or was revoked** | Click *Reconnect* next to the account in Settings. |
-| **Google does not let you sign in at all** | An app without Google's review may have only 100 users. Save the PDFs from your mail and add them with *Add bill…*. If you build the app yourself, you can use [your own Google project](https://github.com/dankocrnkovic/MoneyAssistant#gmail-setup). |
+| **Google does not let you sign in at all** | An app without Google's review may have only 100 users. Save the PDFs from your mail and add them with *Add bill…*. If you build the app yourself, you can use [your own Google project](https://github.com/dankocrnkovic/MoneyAssistant/blob/main/docs/development.md#google-setup). |
 
 ## Disconnect
 
-In *Settings → Bills from mail* open the **⋯** menu of the account and choose *Disconnect…*. This removes the sign-in from the computer and withdraws the permission at Google. Bills you already have stay. You can also remove the app in your [Google account](https://myaccount.google.com/connections).
+In *Settings → Bills from mail* open the **⋯** menu of the account and choose *Disconnect…*. This removes the sign-in from this device only. Bills you already have stay.
+
+To withdraw the permission on all devices, remove the app in your [Google account](https://myaccount.google.com/connections). That also stops [sync](sync.md) through Google Drive, if you use it with that account, until you sign in again.
