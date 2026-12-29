@@ -215,12 +215,26 @@ jobs:
             echo 'Google client: none (secret GOOGLE_DRIVE_CLIENT_JSON not set)'
           fi
 
+      - name: Build
+        run: pnpm --filter money tauri build --target aarch64-apple-darwin --no-bundle
+
       # Ad-hoc signed (tauri.macos.conf.json); the update key has no
       # password, and CI=true (set by GitHub) makes tauri use the empty one.
-      - name: Build app and .dmg
+      # Apart from the build, to be tried again without it: on these Macs the disk image is sometimes
+      # still in use when it should be ejected ("hdiutil: couldn't eject ... Resource busy").
+      - name: Package .app and .dmg
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: pnpm --filter money tauri build --target aarch64-apple-darwin --bundles app,dmg
+        run: |
+          bundle=apps/money/src-tauri/target/aarch64-apple-darwin/release/bundle
+          for attempt in 1 2 3; do
+            if pnpm --filter money tauri bundle --target aarch64-apple-darwin --bundles app,dmg; then exit 0; fi
+            echo "::warning::Packaging for macOS failed (attempt $attempt of 3)."
+            # The unfinished image; the next attempt makes its own.
+            rm -f "$bundle"/dmg/rw.*.dmg "$bundle"/macos/rw.*.dmg
+            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          done
+          exit 1
 
       - name: Release files
         env:
