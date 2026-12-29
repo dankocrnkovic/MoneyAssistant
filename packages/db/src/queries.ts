@@ -1,4 +1,5 @@
 import {
+  todayIso,
   withRunningBalance,
   type Cents,
   type Frequency,
@@ -18,7 +19,10 @@ export interface AccountSummary {
   favorite: boolean;
   /** The account "Transakcije" opens: exactly one while any account is open (see defaultAccountId). */
   isDefault: boolean;
+  /** At the end of today: without transactions already entered with a later date. */
   balance: Cents;
+  /** With those too, whatever their date. */
+  balanceWithFuture: Cents;
   transactionCount: number;
 }
 
@@ -36,20 +40,22 @@ export function defaultAccountId(
   return (open.find((a) => a.id === chosen) ?? open.find((a) => a.favorite) ?? open[0])?.id ?? null;
 }
 
-export async function listAccounts(db: Db): Promise<AccountSummary[]> {
+export async function listAccounts(db: Db, today: IsoDate = todayIso()): Promise<AccountSummary[]> {
   const rows = await db.select<{
     id: string; name: string; type: string; currency: string; closed: number; favorite: number;
-    balance: number; cnt: number;
+    balance: number; future: number; cnt: number;
   }>(
     `SELECT a.id, a.name, a.type, a.currency, a.closed, a.favorite,
-            a.opening_balance + coalesce(sum(t.amount), 0) AS balance, count(t.id) AS cnt
+            a.opening_balance + coalesce(sum(CASE WHEN t.date <= ? THEN t.amount END), 0) AS balance,
+            coalesce(sum(CASE WHEN t.date > ? THEN t.amount END), 0) AS future, count(t.id) AS cnt
        FROM account a LEFT JOIN txn t ON t.account_id = a.id
       GROUP BY a.id
       ORDER BY a.closed, a.sort_order, a.name`,
-  );
+    [today, today]);
   const accounts = rows.map((r) => ({
     id: r.id, name: r.name, type: r.type, currency: r.currency,
-    closed: !!r.closed, favorite: !!r.favorite, balance: r.balance, transactionCount: r.cnt,
+    closed: !!r.closed, favorite: !!r.favorite, balance: r.balance,
+    balanceWithFuture: r.balance + r.future, transactionCount: r.cnt,
   }));
   const def = defaultAccountId(accounts, await getSetting(db, DEFAULT_ACCOUNT_KEY));
   return accounts.map((a) => ({ ...a, isDefault: a.id === def }));

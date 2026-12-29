@@ -105,6 +105,8 @@ export const overview: Record<string, string> = {
     "Estimate: monthly average of the last {n} months for categories not covered by any recurring item, entered on the 1st of each month (for the current month, the prorated remainder today). Transfers and recurring transactions already entered are not included.",
   "Rok {date}": "Due {date}",
   "zakašnjelo": "overdue",
+  "s budućima": "with future ones",
+  "S već unesenim transakcijama koje imaju datum nakon današnjeg": "With transactions already entered with a date after today",
   "Već unesena transakcija s budućim datumom": "Transaction already entered with a future date",
   "uneseno": "entered",
   "Unesi": "Enter",

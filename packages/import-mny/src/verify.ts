@@ -26,7 +26,7 @@ export async function verifyImport(raw: Db, app: Db): Promise<VerifyResult> {
   for (const a of await listAccounts(app)) {
     checks++;
     const exp = expectedBal.get(accLegacy.get(a.id)!);
-    if (exp !== a.balance) errors.push(`Saldo ${a.name}: očekivano ${exp}, dobiveno ${a.balance}`);
+    if (exp !== a.balanceWithFuture) errors.push(`Saldo ${a.name}: očekivano ${exp}, dobiveno ${a.balanceWithFuture}`);
   }
 
   // Investment accounts became a portfolio: what went in minus what came out must equal

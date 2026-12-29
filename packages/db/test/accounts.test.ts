@@ -23,6 +23,22 @@ const txn = (over: Partial<TransactionInput>): TransactionInput => ({
   categoryId: "food", transferAccountId: null, memo: null, number: null, splits: [], ...over,
 });
 
+describe("balance", () => {
+  it("is as of today, with later transactions apart", async () => {
+    await saveTransaction(db, txn({ accountId: "A", date: "2026-12-28", amount: -1000 }));
+    await saveTransaction(db, txn({ accountId: "A", date: "2026-12-29", amount: -500 }));
+    await saveTransaction(db, txn({ accountId: "A", date: "2026-12-30", amount: -2000 }));
+    const on = async (today: string) => {
+      const a = (await listAccounts(db, today)).find((x) => x.id === "A")!;
+      return [a.balance, a.balanceWithFuture, a.transactionCount];
+    };
+    expect(await on("2026-12-29")).toEqual([8500, 6500, 3]);
+    expect(await on("2026-12-30")).toEqual([6500, 6500, 3]);
+    // Before the first transaction only the opening balance counts.
+    expect(await on("2026-12-01")).toEqual([10000, 6500, 3]);
+  });
+});
+
 describe("deleteAccount", () => {
   it("deletes a closed account and keeps the other side of its transfers", async () => {
     await saveTransaction(db, txn({}));

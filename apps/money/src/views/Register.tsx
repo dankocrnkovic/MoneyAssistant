@@ -231,6 +231,11 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
         <div className="balance-box register-balance">
           <span className="label">{t("Saldo")}</span>
           <Amount cents={account.balance} currency={account.currency} sensitive />
+          {account.balanceWithFuture !== account.balance && (
+            <span className="kpi-sub muted" title={t("S već unesenim transakcijama koje imaju datum nakon današnjeg")}>
+              {t("s budućima")} <Amount cents={account.balanceWithFuture} currency={account.currency} signed={false} sensitive />
+            </span>
+          )}
         </div>
       </header>
 

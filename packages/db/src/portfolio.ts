@@ -3,6 +3,7 @@ import {
   isValidDate,
   marketValue,
   position,
+  todayIso,
   type Cents,
   type HoldingAction,
   type HoldingEntry,
@@ -214,7 +215,8 @@ const toEntry = (r: EntryRow): HoldingEntry => ({
   date: r.date, action: r.action, quantity: r.quantity, price: r.price, amount: r.amount, fee: r.fee,
 });
 
-export async function listHoldings(db: Db): Promise<HoldingSummary[]> {
+/** All holdings; with `until`, as they were on that day (at the latest prices). */
+export async function listHoldings(db: Db, until?: IsoDate): Promise<HoldingSummary[]> {
   const rows = await db.select<{
     id: string; kind: HoldingKind; name: string; symbol: string | null; institution: string | null;
     interest_rate: number | null; closed: number; notes: string | null;
@@ -229,7 +231,9 @@ export async function listHoldings(db: Db): Promise<HoldingSummary[]> {
               row_number() OVER (PARTITION BY holding_id ORDER BY date DESC) AS rn
          FROM holding_price) WHERE rn <= 2`);
   const byHolding = new Map<string, EntryRow[]>();
-  for (const e of entries) byHolding.set(e.holding_id, [...(byHolding.get(e.holding_id) ?? []), e]);
+  for (const e of entries) {
+    if (!until || e.date <= until) byHolding.set(e.holding_id, [...(byHolding.get(e.holding_id) ?? []), e]);
+  }
 
   return rows.map((h) => {
     const list = byHolding.get(h.id) ?? [];
@@ -492,9 +496,12 @@ export async function setSetting(db: Db, key: string, value: string | null): Pro
     "INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, value]);
 }
 
-/** Total current value of the open holdings (cents); holdings without a price are left out. */
-export async function portfolioValue(db: Db): Promise<{ value: Cents; cost: Cents; missingPrices: number }> {
-  const list = (await listHoldings(db)).filter((h) => !h.closed);
+/**
+ * Total value of the open holdings today (cents); holdings without a price are left out. Entries
+ * with a later date do not count yet, like in the balances of the accounts they are paid from.
+ */
+export async function portfolioValue(db: Db, today: IsoDate = todayIso()): Promise<{ value: Cents; cost: Cents; missingPrices: number }> {
+  const list = (await listHoldings(db, today)).filter((h) => !h.closed);
   return {
     value: list.reduce((s, h) => s + (h.value ?? 0), 0),
     cost: list.reduce((s, h) => s + h.costBasis, 0),

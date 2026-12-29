@@ -184,6 +184,23 @@ export default function App() {
     listAccounts(db).then(setAccounts, (e) => setError(String(e)));
   }, [db]);
 
+  // Balances are as of today: when the app is still open on another day, they are counted again.
+  useEffect(() => {
+    if (!db) return;
+    let day = todayIso();
+    const check = () => {
+      if (document.visibilityState !== "visible" || todayIso() === day) return;
+      day = todayIso();
+      onChanged();
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [db, onChanged]);
+
   // Sync with the other devices (Settings: sync folder); their changes reload the screens.
   const [syncKey, setSyncKey] = useState(0);
   useEffect(() => {

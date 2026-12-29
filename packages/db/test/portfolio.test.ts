@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
 import {
   deleteHoldingTxn, deleteTransaction, getHoldingEntries, getRegister, listAccounts, listHoldings, migrate, MIGRATIONS,
-  saveHolding, saveHoldingTxn, savePrices, saveTransaction, setSavingsBalance,
+  portfolioValue, saveHolding, saveHoldingTxn, savePrices, saveTransaction, setSavingsBalance,
 } from "../src/index.ts";
 
 let db: NodeDb;
@@ -114,5 +114,20 @@ describe("portfolio history", () => {
     const h = await portfolioHistory(db, "2026-01-01", "2026-01-05");
     expect(h.values).toEqual([0, 10000, 15000, 17000, 17000]);
     expect(h.invested).toEqual([0, 10000, 15000, 15000, 15000]);
+  });
+});
+
+describe("total with an entry dated later", () => {
+  it("counts the money once: in the account until that day, in the portfolio from it", async () => {
+    db = new NodeDb(":memory:");
+    await migrate(db);
+    await db.execute("INSERT INTO account (id, name, type, currency, opening_balance) VALUES ('A','Tekući','bank','EUR',1000000)");
+    const holdingId = await saveHolding(db, { kind: "savings", name: "Štednja", symbol: null, institution: null, interestRate: null, notes: null });
+    await saveHoldingTxn(db, {
+      holdingId, action: "deposit", date: "2027-01-10", quantity: null, price: null, amount: 200000, fee: 0, accountId: "A", memo: null,
+    });
+    const on = async (today: string) => [(await listAccounts(db, today))[0].balance, (await portfolioValue(db, today)).value];
+    expect(await on("2027-01-09")).toEqual([1000000, 0]);
+    expect(await on("2027-01-10")).toEqual([800000, 200000]);
   });
 });
