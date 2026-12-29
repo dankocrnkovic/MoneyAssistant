@@ -423,6 +423,33 @@ jobs:
     if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      # All commits and tags, for the release notes.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The titles of the commits since the last published release (a draft that was never published
+      # does not count). They go into the release and into latest.json, which the app shows.
+      - name: Release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          published=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
+          previous=$(grep -vxF "$TAG" <<< "$published" | head -n 1 || true)
+          notes=''
+          if [ -n "$previous" ]; then notes=$(node scripts/release-notes.mjs "$previous"); fi
+          printf '%s\n' "${notes:-Money Assistant $VERSION}" > "$RUNNER_TEMP/notes.txt"
+          {
+            if [ -n "$notes" ]; then printf "## What's new\n\n%s\n\n" "$notes"; fi
+            if [ -n "$previous" ]; then
+              echo "**Full changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$previous...$TAG"
+            fi
+          } > "$RUNNER_TEMP/release.md"
+          cat "$RUNNER_TEMP/release.md"
+
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
@@ -456,7 +483,7 @@ jobs:
           }
           $latest = [ordered]@{
             version = $env:VERSION
-            notes = "Money Assistant $env:VERSION"
+            notes = (Get-Content "$env:RUNNER_TEMP/notes.txt" -Raw).Trim()
             pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
             platforms = $platforms
           }
@@ -479,7 +506,7 @@ jobs:
             gh release upload $env:TAG @files --clobber
           } else {
             gh release create $env:TAG @files --draft --target $env:GITHUB_SHA `
-              --title "Money Assistant $env:VERSION" --generate-notes
+              --title "Money Assistant $env:VERSION" --notes-file "$env:RUNNER_TEMP/release.md"
           }
           if ($LASTEXITCODE -ne 0) { throw 'gh release failed' }
 

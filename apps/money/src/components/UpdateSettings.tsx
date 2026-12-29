@@ -3,6 +3,7 @@ import type { Db } from "@money/db";
 import { t, tError, textLocale } from "../i18n/index.ts";
 import { inTauri } from "../db.ts";
 import { appVersion, checkForUpdate, type AvailableUpdate } from "../updates.ts";
+import { newsIn, ReleaseNotes } from "./ReleaseNotes.tsx";
 import { useUpdateInstall } from "./useUpdateInstall.ts";
 
 interface Props {
@@ -24,6 +25,7 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
   const [version, setVersion] = useState<string | null>(null);
   const [state, setState] = useState<State>({ kind: "idle" });
   const { state: progress, install } = useUpdateInstall(db, dbPath);
+  const news = state.kind === "available" ? newsIn(state.update.notes) : [];
   const installing = progress.kind === "installing";
   const dateFmt = new Intl.DateTimeFormat(textLocale(), { dateStyle: "medium" });
 
@@ -87,10 +89,10 @@ export function UpdateSettings({ db, dbPath, checkOnStart, onCheckOnStart }: Pro
               {state.kind === "error" && <span className="amt neg">{state.message}</span>}
             </div>
           </div>
-          {state.kind === "available" && state.update.notes && (
+          {news.length > 0 && (
             <div className="settings-row top">
               <span className="settings-label">{t("Što je novo")}</span>
-              <pre className="release-notes">{state.update.notes}</pre>
+              <ReleaseNotes news={news} />
             </div>
           )}
         </>

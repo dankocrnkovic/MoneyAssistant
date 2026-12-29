@@ -68,7 +68,7 @@ Keep the database in a folder of its own, for example `Documents/Money`. Saved b
 
 ![Updates in Settings](screenshots/guides/updates.png)
 
-The app looks for a new version when it starts and shows a notice. To install it, open *Settings → Updates*, click *Check for updates*, then *Download and install version …*. The app starts again in the new version. Your database stays where it is.
+The app looks for a new version when it starts and shows a notice with what is new. Click *Update now* there, or later open *Settings → Updates*, click *Check for updates*, then *Download and install version …*. The app starts again in the new version. Your database stays where it is.
 
 After an update macOS may ask for the password of the *login* keychain, because Money Assistant wants to use the key `hr.money.app` there. That is where the app keeps its sign-ins and the key of a protected database. The app is not signed with an Apple certificate, so each new version is a new app to macOS.
 

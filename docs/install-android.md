@@ -51,7 +51,7 @@ You can change the language at the bottom of this screen, and later in *More →
 
 ## Updates
 
-The app looks for a new version when it starts. To install it, open *More → Settings → Updates*, tap *Check for updates*, then *Download and install version …*. Android asks you to confirm. The first time it also asks you to allow installing from Money Assistant itself. Your database stays.
+The app looks for a new version when it starts and shows a notice with what is new. Tap *Update now* there, or later open *More → Settings → Updates*, tap *Check for updates*, then *Download and install version …*. Android asks you to confirm. The first time it also asks you to allow installing from Money Assistant itself. Your database stays.
 
 Don't uninstall the old version before an update: that would delete the database.
 

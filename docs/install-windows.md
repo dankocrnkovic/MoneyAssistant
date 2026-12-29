@@ -56,7 +56,7 @@ Keep the database in a folder of its own, for example `Documents\Money`. Saved b
 
 ![Updates in Settings](screenshots/guides/updates.png)
 
-The app looks for a new version when it starts and shows a notice. To install it, open *Settings → Updates*, click *Check for updates*, then *Download and install version …*. The app closes and the new version opens. Your database stays where it is.
+The app looks for a new version when it starts and shows a notice with what is new. Click *Update now* there, or later open *Settings → Updates*, click *Check for updates*, then *Download and install version …*. The app closes and the new version opens. Your database stays where it is.
 
 Updates carry the project's own signature, and the app refuses any that don't match.
 
