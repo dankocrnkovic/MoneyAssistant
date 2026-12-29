@@ -388,6 +388,70 @@ describe("sync", () => {
     for (const db of [a, b, c]) expect(await memos(db)).toEqual(["a", "b", "c"]);
   });
 
+  it("keeps a payment that uses an account and a payee made on another device, whichever is read first", async () => {
+    // Folders are read in the order of the replicas' ids, which are random: with the roles both
+    // ways round, in one of the two the third device reads the payments before what they use.
+    for (const swap of [false, true]) {
+      const store = setup();
+      const first = await firstDevice(store);
+      const second = await joinFromSnapshot(store, "dev-phone");
+      const third = await joinFromSnapshot(store, "dev-laptop");
+      const [maker, user] = swap ? [second, first] : [first, second];
+      await maker.batch([
+        { sql: "INSERT INTO account (id, name, type, currency) VALUES ('NEW','Štednja','bank','EUR')" },
+        { sql: "INSERT INTO payee (id, name) VALUES ('Q','Nova trgovina')" },
+      ]);
+      await sync(maker, store);
+      await sync(user, store);
+      await saveTransaction(user, tx({ accountId: "NEW", payeeName: null, memo: "na novom računu" }));
+      await saveTransaction(user, tx({ payeeId: "Q", payeeName: null, memo: "novom primatelju" }));
+      await sync(user, store);
+      expect(await sync(third, store)).toMatchObject({ packages: 2, failed: 0 });
+      for (let i = 0; i < 2; i++) for (const db of [first, second, third]) await sync(db, store);
+      for (const db of [first, second, third]) {
+        expect(await db.select("SELECT memo, account_id, payee_id FROM txn ORDER BY memo")).toEqual([
+          { memo: "na novom računu", account_id: "NEW", payee_id: null },
+          { memo: "novom primatelju", account_id: "A", payee_id: "Q" },
+        ]);
+        expect(await getSyncStatus(db)).toMatchObject({ pending: 0, conflicts: 0 });
+      }
+    }
+  });
+
+  it("counts a reference cleared here as later than the version it was cleared in", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    await saveTransaction(a, tx({ payeeName: "Lidl", memo: "stari" }));
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    const c = await joinFromSnapshot(store, "dev-laptop");
+    for (const db of [b, c]) await sync(db, store);
+    const [{ id: lidl }] = await a.select<{ id: string }>("SELECT id FROM payee WHERE name = 'Lidl'");
+    // The desktop deletes the payee, and the laptop knows. The phone, whose clock is far ahead, uses it meanwhile.
+    await a.batch([{ sql: "UPDATE txn SET payee_id = NULL WHERE payee_id = ?", params: [lidl] },
+      { sql: "DELETE FROM payee WHERE id = ?", params: [lidl] }]);
+    await sync(a, store);
+    await sync(c, store);
+    await later(b, Date.UTC(2100, 0, 1));
+    const id = await saveTransaction(b, tx({ payeeId: lidl, payeeName: null, memo: "novi" }));
+    await exportChanges(b, store);
+    const stamp = async (db: NodeDb) =>
+      (await db.select<{ hlc: number }>("SELECT hlc FROM sync_row WHERE tbl = 'txn' AND pk = json_array(?)", [id]))[0].hlc;
+    const sent = await stamp(b);
+
+    // The laptop has nothing to wait for: it takes the payment without the payee, as a change of its own.
+    expect(await importChanges(c, store)).toMatchObject({ packages: 1, failed: 0 });
+    expect(await c.select("SELECT payee_id FROM txn WHERE id = ?", [id])).toEqual([{ payee_id: null }]);
+    expect(await stamp(c)).toBeGreaterThan(sent);
+
+    for (let i = 0; i < 3; i++) for (const db of [a, b, c]) await sync(db, store);
+    for (const db of [a, b, c]) {
+      expect(await db.select("SELECT payee_id FROM txn WHERE id = ?", [id])).toEqual([{ payee_id: null }]);
+      expect(await stamp(db)).toBe(await stamp(a));
+      expect((await getSyncStatus(db)).pending).toBe(0);
+    }
+  });
+
   it("refuses a folder of another database", async () => {
     const store = setup();
     await firstDevice(store);

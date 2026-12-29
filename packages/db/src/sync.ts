@@ -837,29 +837,36 @@ async function repairStatements(db: Db): Promise<Statement[]> {
 const APPLY_START: Statement[] = [{ sql: "UPDATE sync_meta SET applying = 1" }, { sql: "PRAGMA defer_foreign_keys = ON" }];
 const APPLY_END: Statement = { sql: "UPDATE sync_meta SET applying = 0" };
 
-/** Applies the entries of one package and moves the replica's cursor. */
-const applyPackage = (db: Db, header: PackageHeader, entries: Entry[]): Promise<{ failed: number }> =>
+/**
+ * Applies the entries of one package and moves the replica's cursor. `asItIs`: only when all of
+ * it fits; null when it does not, and then nothing has changed.
+ */
+const applyPackage = (db: Db, header: PackageHeader, entries: Entry[], asItIs = false): Promise<{ failed: number } | null> =>
   applyEntries(db, entries, {
     sql: `INSERT INTO sync_peer (replica, applied, synced_at) VALUES (?, ?, ?)
           ON CONFLICT (replica) DO UPDATE SET applied = max(applied, excluded.applied), synced_at = excluded.synced_at`,
     params: [header.replica, header.to, nowIso()],
-  });
+  }, asItIs);
 
-/** Applies entries and then `done`, in one transaction if possible. */
-async function applyEntries(db: Db, entries: Entry[], done: Statement): Promise<{ failed: number }> {
+/** Applies entries and then `done`, in one transaction if possible. With `asItIs`, see applyPackage. */
+async function applyEntries(db: Db, entries: Entry[], done: Statement, asItIs = false): Promise<{ failed: number } | null> {
   const maxH = entries.reduce((m, e) => Math.max(m, Number(e.h) || 0), 0);
-  const tail: Statement[] = [{ sql: "UPDATE sync_meta SET hlc = max(hlc, ?)", params: [maxH] }, done];
+  // The clock moves past what was read before anything is changed here on top of it: the repair
+  // below is such a change, and with an earlier time it would lose to the version it repairs.
+  const clock: Statement = { sql: "UPDATE sync_meta SET hlc = max(hlc, ?)", params: [maxH] };
   const body: Statement[] = [];
   for (const e of entries) body.push(...await entryStatements(db, e));
   try {
-    await db.batch([...APPLY_START, ...body, ...tail, APPLY_END]);
+    await db.batch([...APPLY_START, ...body, clock, done, APPLY_END]);
     return { failed: 0 };
   } catch {
-    // Usually a reference to a row deleted elsewhere: apply, then clear such references.
+    // Usually a reference to a row that is not here: not read yet, or deleted elsewhere.
+    if (asItIs) return null;
   }
+  // Deleted elsewhere: apply, then clear such references.
   const repair = await repairStatements(db);
   try {
-    await db.batch([...APPLY_START, ...body, APPLY_END, ...repair, ...tail]);
+    await db.batch([...APPLY_START, ...body, clock, APPLY_END, ...repair, done]);
     return { failed: 0 };
   } catch {
     // Still failing (e.g. a unique value taken locally): one entry at a time, skipping the bad ones.
@@ -868,7 +875,7 @@ async function applyEntries(db: Db, entries: Entry[], done: Statement): Promise<
   for (const e of entries) {
     const stmts = await entryStatements(db, e);
     try {
-      await db.batch([...APPLY_START, ...stmts, APPLY_END, ...repair]);
+      await db.batch([...APPLY_START, ...stmts, clock, APPLY_END, ...repair]);
     } catch (err) {
       failed++;
       await db.execute(
@@ -876,7 +883,7 @@ async function applyEntries(db: Db, entries: Entry[], done: Statement): Promise<
         [nowIso(), String(e.t), JSON.stringify(e.k), e.h, e.r, JSON.stringify(e), err instanceof Error ? err.message : String(err)]);
     }
   }
-  await db.batch(tail);
+  await db.batch([clock, done]);
   return { failed };
 }
 
@@ -906,17 +913,24 @@ export interface ImportResult {
   newerSchema: boolean;
 }
 
-/** Reads and applies the other replicas' new packages. */
+/**
+ * Reads and applies the other replicas' new packages. A package may point to rows that another
+ * replica made (a payment in an account from another device), and which replica's folder is read
+ * first is chance. So a package that does not fit as it is waits until the others are read, and
+ * its replica's later ones with it. Only when nothing more can be read is it applied with the
+ * references to missing rows cleared: those rows were deleted elsewhere (repairStatements).
+ */
 export async function importChanges(db: Db, store: SyncStore, key = ""): Promise<ImportResult> {
   const meta = await getSyncMeta(db);
   const schema = await schemaVersion(db);
   const cursors = new Map((await db.select<{ replica: string; applied: number }>("SELECT replica, applied FROM sync_peer"))
     .map((p) => [p.replica, p.applied]));
   const result: ImportResult = { packages: 0, entries: 0, failed: 0, behind: [], newerSchema: false };
-  for (const replica of await store.list("replicas")) {
-    if (replica === meta.replicaId || !REPLICA.test(replica)) continue;
+
+  /** Applies what it can of one replica; true when a package is left that does not fit as it is. */
+  const readReplica = async (replica: string, asItIs: boolean): Promise<boolean> => {
     const info = await readJson<ReplicaInfo>(store, `replicas/${replica}/info.json`, key);
-    if (!info) continue;
+    if (!info) return false;
     let cursor = cursors.get(replica) ?? info.firstSeq - 1;
     for (const p of await packages(store, replica, key)) {
       if (p.to <= cursor) continue;
@@ -933,12 +947,32 @@ export async function importChanges(db: Db, store: SyncStore, key = ""): Promise
         break;
       }
       const entries = rest.map((l) => JSON.parse(l) as Entry);
-      const { failed } = await applyPackage(db, { ...header, replica, to: p.to }, entries);
+      const applied = await applyPackage(db, { ...header, replica, to: p.to }, entries, asItIs);
+      if (!applied) return true;
       result.packages++;
       result.entries += entries.length;
-      result.failed += failed;
+      result.failed += applied.failed;
       cursor = p.to;
+      cursors.set(replica, cursor);
+      // The next one may again point to rows that are still on their way.
+      asItIs = true;
     }
+    return false;
+  };
+
+  let waiting = (await store.list("replicas")).filter((r) => r !== meta.replicaId && REPLICA.test(r));
+  while (waiting.length) {
+    const before = result.packages;
+    const left: string[] = [];
+    for (const replica of waiting) {
+      if (await readReplica(replica, true)) left.push(replica);
+    }
+    // Nothing came that could complete them: the first one is applied as far as it goes.
+    if (left.length && result.packages === before) {
+      await readReplica(left[0], false);
+      if (result.packages === before) break; // its file is gone meanwhile: the next run looks again
+    }
+    waiting = left;
   }
   await retryBills(db);
   // A category whose parent was deleted elsewhere was left without one (repairStatements).
