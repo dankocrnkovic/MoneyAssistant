@@ -321,6 +321,39 @@ pub async fn raw_select(path: String, sql: String, params: Vec<JsonValue>) -> Re
     Ok(out)
 }
 
+/// How long an import's folder is left alone: one that still runs in another window is younger.
+const LEFTOVER_AFTER_MS: u128 = 60 * 60 * 1000;
+
+/// Whether `name` is the temporary folder of an import that started more than an hour before `now_ms`.
+fn is_leftover(name: &str, now_ms: u128) -> bool {
+    name.strip_prefix("money-import-")
+        .and_then(|stamp| stamp.parse::<u128>().ok())
+        .is_some_and(|stamp| now_ms.saturating_sub(stamp) > LEFTOVER_AFTER_MS)
+}
+
+/// Removes what an interrupted import left in the temporary folder: the raw tables of a Money
+/// file are readable, whether or not the app's own database has a password. `own`: also the
+/// imports of this run that are still open (the app is closing).
+pub fn clear_leftovers(own: bool) {
+    if own {
+        let open: Vec<(String, SqlitePool)> = pools().lock().map(|mut p| p.drain().collect()).unwrap_or_default();
+        for (path, pool) in open {
+            tauri::async_runtime::block_on(pool.close());
+            if let Some(dir) = Path::new(&path).parent()
+                && dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with("money-import-"))
+            {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        }
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or_default();
+    for entry in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
+        if entry.file_name().to_str().is_some_and(|name| is_leftover(name, now)) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 /// Closes and deletes a raw file made by `mny_export`.
 #[tauri::command]
 pub async fn raw_close(path: String) -> Result<(), String> {
@@ -347,6 +380,19 @@ mod tests {
         assert_eq!(plain_path(Path::new(r"\\?\C:\Users\x\Money")), PathBuf::from(r"C:\Users\x\Money"));
         assert_eq!(plain_path(Path::new(r"\\?\UNC\server\share\m")), PathBuf::from(r"\\server\share\m"));
         assert_eq!(plain_path(Path::new(r"C:\plain")), PathBuf::from(r"C:\plain"));
+    }
+
+    #[test]
+    fn only_old_import_folders_are_leftovers() {
+        let now = 1_800_000_000_000;
+        assert!(is_leftover("money-import-1799990000000", now));
+        // Started a minute ago: perhaps still running in another window.
+        assert!(!is_leftover(&format!("money-import-{}", now - 60_000), now));
+        assert!(!is_leftover(&format!("money-import-{}", now + 5_000), now));
+        // Not an import's folder, whatever its age.
+        for name in ["money-import-test-1234", "money-import-", "money-assistant-view", "money-import-12x", "other"] {
+            assert!(!is_leftover(name, now), "{name}");
+        }
     }
 
     #[test]

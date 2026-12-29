@@ -168,5 +168,12 @@ pub fn run() {
             if matches!(event, tauri::RunEvent::Ready | tauri::RunEvent::Exit) {
                 files::clear_views();
             }
+            // The readable tables of an import from Money that did not finish: at the start those
+            // of an earlier run, at the end also this run's.
+            match event {
+                tauri::RunEvent::Ready => mny::clear_leftovers(false),
+                tauri::RunEvent::Exit => mny::clear_leftovers(true),
+                _ => {}
+            }
         });
 }
