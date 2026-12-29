@@ -70,6 +70,28 @@ export function editLabel(labels: readonly string[], name: string, replace?: num
   return replace === undefined ? [...labels, n] : labels.map((l, i) => (i === replace ? n : l));
 }
 
+/**
+ * The labels in Gmail meant by a name. Gmail names a label under another one by its whole path
+ * ("Home/Bills") but shows only the last part, so that part is enough when no label has exactly
+ * this name.
+ */
+export function findLabels(name: string, gmail: readonly string[]): string[] {
+  const n = name.trim().toLowerCase();
+  const exact = gmail.filter((g) => g.toLowerCase() === n);
+  return exact.length || !n ? exact : gmail.filter((g) => g.toLowerCase().endsWith(`/${n}`));
+}
+
+/** The chosen labels, with the whole name for those entered only by the last part of it. */
+export function wholeLabels(labels: readonly string[], gmail: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const l of labels) {
+    const found = findLabels(l, gmail);
+    const name = found.length === 1 && found[0].toLowerCase() !== l.toLowerCase() ? found[0] : l;
+    if (!out.some((o) => o.toLowerCase() === name.toLowerCase())) out.push(name);
+  }
+  return out;
+}
+
 export async function gmailStatus(): Promise<GmailStatus> {
   if (!mailAvailable) return { accounts: [], hasClient: false };
   const status = await invoke<GmailStatus>("gmail_status");

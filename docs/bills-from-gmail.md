@@ -46,7 +46,7 @@ To connect another Gmail account, do the same again. You can have up to five, ea
 
 ![Bills from mail in Settings, with Gmail connected](screenshots/guides/gmail-settings.png)
 
-1. In the block of your account click **+ Add label**, type the name of your label and click **Add**. You can add more than one, and rename one by clicking its name.
+1. In the block of your account click **+ Add label**, type the name of your label and click **Add**. You can add more than one, and rename one by clicking its name. For a label under another one, the last part of its name is enough; the app adds the rest, for example *Home/Bills*.
 2. Click **Check now**. The first check goes back 6 months.
 
 From then on the app checks each time it opens. It does not check while it is closed. To check in between, click *Check now* on the *Bills* screen.
@@ -89,7 +89,7 @@ On the *Bills* screen click **Add bill…** and pick a PDF or a photo of a paper
 | **No new bills, but you have some** | Check in Gmail that the mail has the label and that the bill is a PDF attachment. Bills behind a link in the mail are not found: download the PDF and add it with *Add bill…*. |
 | **You added a filter later** | A label you add in the app is read 6 months back by itself. For older mails that a new filter has put under a label you already use, open Settings and the **⋯** menu next to *Check now* and choose *Scan the last 6 months again*. Bills already saved are not added twice. |
 | **There are more mails; run the check again** | One check reads up to 200 mails with PDFs from each mailbox. Click *Check now* again; the app goes on from where it stopped, also the next time it opens. |
-| **Gmail has no labels: …** | The label was renamed or deleted in Gmail. Correct its name in Settings. |
+| **Gmail has no labels: …** | The label was renamed or deleted in Gmail. Correct its name in Settings. In version 0.8.0 and older, a label under another one needs its whole name, for example *Home/Bills*. |
 | **A bill is marked *text*** | It has no barcode, so the details come from its text. Check them before you pay. |
 | **The Gmail sign-in has expired or was revoked** | Click *Reconnect* next to the account in Settings. |
 | **Google does not let you sign in at all** | An app without Google's review may have only 100 users. Save the PDFs from your mail and add them with *Add bill…*. If you build the app yourself, you can use [your own Google project](https://github.com/dankocrnkovic/MoneyAssistant/blob/main/docs/development.md#google-setup). |

@@ -21,6 +21,7 @@ export const bills: Record<string, string> = {
   "Ponovno poveži": "Reconnect",
   "Oznake s računima": "Labels with bills",
   "Ove oznake nema u Gmailu.": "Gmail has no such label.",
+  "U Gmailu je više takvih oznaka: {labels}. Upiši puni naziv.": "Gmail has several such labels: {labels}. Enter the whole name.",
   "Ukloni": "Remove",
   "npr. Režije": "e.g. Bills",
   "Dodaj": "Add",

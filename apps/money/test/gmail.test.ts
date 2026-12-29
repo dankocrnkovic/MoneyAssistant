@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { editLabel, gmailSource, loadGmailLabels, saveGmailLabels } from "../src/gmail.ts";
+import { editLabel, findLabels, gmailSource, loadGmailLabels, saveGmailLabels, wholeLabels } from "../src/gmail.ts";
 import { setLang, tError } from "../src/i18n/index.ts";
 
 describe("Gmail labels in settings", () => {
@@ -18,6 +18,27 @@ describe("Gmail labels in settings", () => {
     expect(editLabel([], "   ")).toEqual({ error: "Upiši naziv oznake." });
     expect(editLabel(["Režije"], "režije")).toEqual({ error: "Ta oznaka je već na popisu." });
     expect(editLabel(["Režije", "Računi"], "računi", 0)).toEqual({ error: "Ta oznaka je već na popisu." });
+  });
+});
+
+describe("Gmail labels under other labels", () => {
+  const gmail = ["Dom", "Dom/Struja i plin", "Dom/Struja i plin/Računi", "Posao/Putovanja", "Obitelj/Putovanja", "Vrt", "Dom/Vrt"];
+
+  it("finds a label by the last part of its name", () => {
+    expect(findLabels(" računi ", gmail)).toEqual(["Dom/Struja i plin/Računi"]);
+    expect(findLabels("Struja i plin/Računi", gmail)).toEqual(["Dom/Struja i plin/Računi"]);
+    expect(findLabels("Putovanja", gmail)).toEqual(["Posao/Putovanja", "Obitelj/Putovanja"]);
+  });
+
+  it("prefers the label with exactly that name and does not guess", () => {
+    expect(findLabels("vrt", gmail)).toEqual(["Vrt"]);
+    expect(findLabels("uni", gmail)).toEqual([]);
+    expect(findLabels("", gmail)).toEqual([]);
+  });
+
+  it("completes the names chosen before, once each", () => {
+    expect(wholeLabels(["Računi", "vrt", "Putovanja", "Nema je"], gmail)).toEqual(["Dom/Struja i plin/Računi", "vrt", "Putovanja", "Nema je"]);
+    expect(wholeLabels(["Dom/Struja i plin/Računi", "Računi"], gmail)).toEqual(["Dom/Struja i plin/Računi"]);
   });
 });
 

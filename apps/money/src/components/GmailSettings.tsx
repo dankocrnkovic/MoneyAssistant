@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { editLabel, gmailDisconnect, gmailLabels, loadGmailLabels, saveGmailLabels } from "../gmail.ts";
+import { editLabel, findLabels, gmailDisconnect, gmailLabels, loadGmailLabels, saveGmailLabels, wholeLabels } from "../gmail.ts";
 import { t } from "../i18n/index.ts";
 import { openPage } from "./AboutSettings.tsx";
 import { MailAccountBlock, MailChip, type AccountProps } from "./MailAccountBlock.tsx";
@@ -26,7 +26,13 @@ export function GmailSettings(props: AccountProps) {
     if (props.waiting) return;
     let live = true;
     setError(null);
-    gmailLabels(account.id).then((l) => live && setGmail(l), (e) => live && setError(e));
+    gmailLabels(account.id).then((l) => {
+      if (!live) return;
+      setGmail(l);
+      const chosen = loadGmailLabels(account);
+      const whole = wholeLabels(chosen, l);
+      if (whole.join("\n") !== chosen.join("\n")) save(whole);
+    }, (e) => live && setError(e));
     return () => {
       live = false;
     };
@@ -42,12 +48,20 @@ export function GmailSettings(props: AccountProps) {
   };
   const enter = () => {
     if (!editing) return;
-    const next = editLabel(labels, editing.text, editing.index ?? undefined);
+    const found = findLabels(editing.text, gmail ?? []);
+    if (found.length > 1) return setInvalid(several(found));
+    const next = editLabel(labels, found[0] ?? editing.text, editing.index ?? undefined);
     if (!Array.isArray(next)) return setInvalid(t(next.error));
     save(next);
     stop();
   };
-  const unknown = (label: string) => gmail !== null && !gmail.some((g) => g.toLowerCase() === label.toLowerCase());
+  const several = (found: string[]) => t("U Gmailu je više takvih oznaka: {labels}. Upiši puni naziv.", { labels: found.join(", ") });
+  /** Why bills cannot be read under a chosen label. */
+  const problem = (label: string) => {
+    if (!gmail || gmail.some((g) => g.toLowerCase() === label.toLowerCase())) return false;
+    const found = findLabels(label, gmail);
+    return found.length > 1 ? several(found) : t("Ove oznake nema u Gmailu.");
+  };
 
   const field = editing && (
     <span className="mail-label-edit">
@@ -74,7 +88,7 @@ export function GmailSettings(props: AccountProps) {
       </>}>
       <span className="muted">{t("Oznake s računima")}</span>
       {labels.map((label, i) => editing?.index === i ? <span key={label}>{field}</span> : (
-        <MailChip key={label} name={label} unknown={unknown(label) && t("Ove oznake nema u Gmailu.")}
+        <MailChip key={label} name={label} unknown={problem(label)}
           onEdit={() => {
             setInvalid(null);
             setEditing({ index: i, text: label });
