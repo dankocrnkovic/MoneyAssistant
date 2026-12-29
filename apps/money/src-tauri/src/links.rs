@@ -5,6 +5,7 @@ const PAGES: &[(&str, &str)] = &[
     ("repository", "https://github.com/dankocrnkovic/MoneyAssistant"),
     ("issues", "https://github.com/dankocrnkovic/MoneyAssistant/issues"),
     ("privacy", "https://moneyassistant.dcdev.cc/privacy.html"),
+    ("coffee", "https://buymeacoffee.com/dankocrnkovic"),
     ("google-account", "https://myaccount.google.com/connections"),
 ];
 

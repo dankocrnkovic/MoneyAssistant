@@ -8,6 +8,7 @@ const PAGES = {
   repository: "https://github.com/dankocrnkovic/MoneyAssistant",
   issues: "https://github.com/dankocrnkovic/MoneyAssistant/issues",
   privacy: "https://moneyassistant.dcdev.cc/privacy.html",
+  coffee: "https://buymeacoffee.com/dankocrnkovic",
   "google-account": "https://myaccount.google.com/connections",
 } as const;
 type Page = keyof typeof PAGES;
@@ -21,7 +22,7 @@ export async function openPage(page: Page): Promise<void> {
   else window.open(PAGES[page], "_blank", "noopener");
 }
 
-/** Settings card about the app: open source on GitHub, where to report a problem. */
+/** Settings card about the app: open source on GitHub, where to report a problem, how to support it. */
 export function AboutSettings() {
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
@@ -48,6 +49,9 @@ export function AboutSettings() {
         </button>
         <button className="link" onClick={open("issues")} title={PAGES.issues}>
           {t("Prijavi problem ili predloži novost")} ↗
+        </button>
+        <button className="link" onClick={open("coffee")} title={PAGES.coffee}>
+          {t("Časti me kavom")} ↗
         </button>
       </div>
     </div>

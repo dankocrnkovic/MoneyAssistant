@@ -175,6 +175,7 @@ export const shell: Record<string, string> = {
   "Money Assistant {version}, otvorenog koda (MIT licenca).": "Money Assistant {version}, open source (MIT license).",
   "Money Assistant je otvorenog koda (MIT licenca).": "Money Assistant is open source (MIT license).",
   "Izvorni kod na GitHubu": "Source code on GitHub",
+  "Časti me kavom": "Buy me a coffee",
   "Prijavi problem ili predloži novost": "Report a problem or suggest a feature",
   "Nepoznata stranica.": "Unknown page.",
   "Ažuriranja se provjeravaju samo u desktop aplikaciji.": "Updates are checked only in the desktop app.",
