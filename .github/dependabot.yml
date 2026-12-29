@@ -1,0 +1,12 @@
+# The workflows pin the actions they use to commits, so that a version tag moved later cannot
+# change what runs in a release. Dependabot proposes the newer versions, once a week in one pull
+# request. dtolnay/rust-toolchain is pinned to a commit of its branch "stable" and is updated by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
