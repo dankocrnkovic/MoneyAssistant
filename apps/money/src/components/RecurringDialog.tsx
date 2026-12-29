@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { addMonths, formatDate, formatMoney, parseHrDate, todayIso, type Frequency } from "@money/core";
 import {
   saveRecurring,
@@ -18,7 +18,6 @@ import { AmountInput, amountOf } from "./AmountInput.tsx";
 import { DateInput } from "./DateInput.tsx";
 import { t, tError } from "../i18n/index.ts";
 
-type Pick = { kind: "cat"; id: string } | { kind: "xfer"; accountId: string } | null;
 type EndMode = "never" | "date" | "count";
 
 /** Interval unit words [one, more]; built at render so they follow the language. */
@@ -50,19 +49,16 @@ interface Props {
 export function RecurringDialog({ db, accounts, payees, categories, initial, header, submitLabel, onSaved, onDelete, onClose }: Props) {
   const isNew = !initial?.id;
   const open = accounts.filter((a) => !a.closed || a.id === initial?.accountId || a.id === initial?.transferAccountId);
-  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "?";
   const catPath = useMemo(() => new Map(categories.map((c) => [c.id, c.path])), [categories]);
-  const pickLabel = (p: Pick) => (!p ? "" : p.kind === "xfer" ? `[${accountName(p.accountId)}]` : catPath.get(p.id) ?? "");
-
-  const initialPick: Pick = initial?.transferAccountId
-    ? { kind: "xfer", accountId: initial.transferAccountId }
-    : initial?.categoryId ? { kind: "cat", id: initial.categoryId } : null;
 
   const [accountId, setAccountId] = useState(initial?.accountId ?? open.find((a) => a.type !== "investment")?.id ?? open[0]?.id ?? "");
   const [payeeText, setPayeeText] = useState(initial?.payeeName ?? "");
   const [payeeId, setPayeeId] = useState<string | null>(initial?.payeeId ?? null);
-  const [pick, setPick] = useState<Pick>(initialPick);
-  const [catText, setCatText] = useState(pickLabel(initialPick));
+  const [categoryId, setCategoryId] = useState<string | null>(initial?.categoryId ?? null);
+  const [catText, setCatText] = useState((initial?.categoryId && catPath.get(initial.categoryId)) || "");
+  // A transfer is a kind of its own, like in the form for a new transaction.
+  const [transfer, setTransfer] = useState(!!initial?.transferAccountId);
+  const [otherId, setOtherId] = useState(initial?.transferAccountId ?? "");
   const [splits, setSplits] = useState<SplitInput[]>(initial?.splits ?? []);
   const [splitOpen, setSplitOpen] = useState(false);
   const [deposit, setDeposit] = useState((initial?.amount ?? -1) > 0);
@@ -84,6 +80,23 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, hea
     () => categoryComboOptions(categories, open.filter((a) => a.id !== accountId && !a.closed)),
     [categories, open, accountId]);
 
+  const others = open.filter((a) => a.id !== accountId && (!a.closed || a.id === otherId));
+  // A new transfer needs no payee; one that has it (from Money) keeps it.
+  const payeeShown = !transfer || (!!initial?.transferAccountId && !!initial.payeeName);
+  const setKind = (kind: "out" | "in" | "transfer") => {
+    setError(null);
+    setTransfer(kind === "transfer");
+    if (kind === "transfer" && !otherId && others.length === 1) setOtherId(others[0].id);
+    // A transfer already there may also be one into this account.
+    if (kind === "transfer" && transfer) return;
+    setDeposit(kind === "in");
+  };
+  const chooseAccount = (id: string) => {
+    // The other account of the transfer chosen as the item's own: the two change places.
+    if (id === otherId) setOtherId(accountId);
+    setAccountId(id);
+  };
+
   const sign = deposit ? 1 : -1;
   const parsedAmount = amountText.trim() ? amountOf(amountText) : null;
   const signedAmount = parsedAmount === null ? null : sign * Math.abs(parsedAmount);
@@ -94,21 +107,22 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, hea
     if (!nextDate) return setError(t("Neispravan datum sljedećeg roka."));
     let amount = signedAmount;
     if (amountText.trim() && parsedAmount === null) return setError(t("Neispravan iznos."));
-    if (amount === null) amount = splits.reduce((s, l) => s + l.amount, 0);
-    if (catText.trim() && !pick && !splits.length) return setError(t("Odaberi kategoriju ili račun za prijenos s popisa."));
+    if (amount === null) amount = transfer ? 0 : splits.reduce((s, l) => s + l.amount, 0);
+    if (transfer && !otherId) return setError(t("Odaberi drugi račun za transfer."));
+    if (!transfer && catText.trim() && !categoryId && !splits.length) return setError(t("Odaberi kategoriju ili račun za prijenos s popisa."));
     const endDate = endMode === "date" ? parseHrDate(endText) : null;
     if (endMode === "date" && !endDate) return setError(t("Neispravan datum završetka."));
     const samePayee = payeeId && payees.find((p) => p.id === payeeId)?.name === payeeText.trim();
     const input: RecurringInput = {
       id: initial?.id,
       accountId,
-      payeeId: samePayee ? payeeId : null,
-      payeeName: payeeText.trim() || null,
-      categoryId: !splits.length && pick?.kind === "cat" ? pick.id : null,
-      transferAccountId: !splits.length && pick?.kind === "xfer" ? pick.accountId : null,
+      payeeId: samePayee && payeeShown ? payeeId : null,
+      payeeName: (payeeShown && payeeText.trim()) || null,
+      categoryId: !transfer && !splits.length ? categoryId : null,
+      transferAccountId: transfer ? otherId : null,
       amount,
       memo: memo || null,
-      splits,
+      splits: transfer ? [] : splits,
       frequency,
       interval: frequency === "once" ? 1 : Number(interval),
       nextDate,
@@ -127,6 +141,28 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, hea
   };
 
   const unit = frequency === "once" ? null : units()[frequency];
+  const kinds = [
+    { kind: "out" as const, label: t("Isplata"), on: !transfer && !deposit },
+    { kind: "in" as const, label: t("Uplata"), on: !transfer && deposit },
+    ...(transfer || others.length ? [{ kind: "transfer" as const, label: t("Transfer"), on: transfer }] : []),
+  ];
+  const ownAccount = (
+    <Fragment key="own">
+      <label htmlFor="rec-account">{!transfer ? t("Račun") : deposit ? t("Na račun") : t("S računa")}</label>
+      <select id="rec-account" className="cell select" value={accountId} onChange={(e) => chooseAccount(e.target.value)}>
+        {open.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select>
+    </Fragment>
+  );
+  const otherAccount = transfer && (
+    <Fragment key="other">
+      <label htmlFor="rec-other">{deposit ? t("S računa") : t("Na račun")}</label>
+      <select id="rec-other" className="cell select" value={otherId} onChange={(e) => { setOtherId(e.target.value); setError(null); }}>
+        {!otherId && <option value="">{t("Odaberi račun…")}</option>}
+        {others.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select>
+    </Fragment>
+  );
   return (
     <Modal title={isNew ? t("Nova ponavljajuća stavka") : t("Uređivanje ponavljajuće stavke")} onClose={onClose} width={640}>
       {header}
@@ -138,52 +174,60 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, hea
       }}>
         <span className="form-section">{t("Transakcija")}</span>
 
-        <label htmlFor="rec-account">{t("Račun")}</label>
-        <select id="rec-account" className="cell select" value={accountId} onChange={(e) => {
-          setAccountId(e.target.value);
-          if (pick?.kind === "xfer" && pick.accountId === e.target.value) { setPick(null); setCatText(""); }
-        }}>
-          {open.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
-
-        <label>{t("Primatelj")}</label>
-        <Combobox className="cell" text={payeeText} options={payeeOptions} placeholder={t("Primatelj")}
-          onTextChange={(t) => { setPayeeText(t); setPayeeId(null); }}
-          onPick={(o) => { setPayeeText(o.label); setPayeeId(o.id); }} />
-
-        <label>{t("Kategorija")}</label>
-        <div className="cat-cell">
-          <CategoryField
-            db={db}
-            kind={deposit ? "income" : "expense"}
-            className="cell"
-            text={splits.length ? t("Split ({n})", { n: splits.length }) : catText}
-            readOnly={splits.length > 0}
-            onClickReadOnly={() => setSplitOpen(true)}
-            options={categoryOptions}
-            placeholder={t("Kategorija ili [račun] za prijenos")}
-            invalid={!!catText.trim() && !pick && !splits.length}
-            onTextChange={(t) => { setCatText(t); setPick(null); }}
-            onPick={(o) => {
-              setCatText(o.label);
-              setPick(o.id.startsWith("x:") ? { kind: "xfer", accountId: o.id.slice(2) } : { kind: "cat", id: o.id.slice(2) });
-            }}
-          />
-          <button className="mini" title={t("Split na više kategorija")} onClick={() => setSplitOpen(true)}
-            disabled={pick?.kind === "xfer"}>{t("Split")}</button>
-        </div>
-
         <label>{t("Iznos")}</label>
         <div className="form-inline">
           <div className="seg">
-            <button className={deposit ? "" : "on"} onClick={() => setDeposit(false)}>{t("Isplata")}</button>
-            <button className={deposit ? "on" : ""} onClick={() => setDeposit(true)}>{t("Uplata")}</button>
+            {kinds.map((k) => (
+              <button key={k.kind} className={k.on ? "on" : ""} aria-pressed={k.on} onClick={() => setKind(k.kind)}>{k.label}</button>
+            ))}
           </div>
           <div className="form-amount">
             <AmountInput value={amountText} ariaLabel={t("Iznos")} placeholder="0,00"
               onChange={setAmountText} />
           </div>
         </div>
+
+        {deposit ? [otherAccount, ownAccount] : [ownAccount, otherAccount]}
+
+        {payeeShown && (
+          <>
+            <label>{t("Primatelj")}</label>
+            <Combobox className="cell" text={payeeText} options={payeeOptions} placeholder={t("Primatelj")}
+              onTextChange={(t) => { setPayeeText(t); setPayeeId(null); }}
+              onPick={(o) => { setPayeeText(o.label); setPayeeId(o.id); }} />
+          </>
+        )}
+
+        {!transfer && (
+          <>
+            <label>{t("Kategorija")}</label>
+            <div className="cat-cell">
+              <CategoryField
+                db={db}
+                kind={deposit ? "income" : "expense"}
+                className="cell"
+                text={splits.length ? t("Split ({n})", { n: splits.length }) : catText}
+                readOnly={splits.length > 0}
+                onClickReadOnly={() => setSplitOpen(true)}
+                options={categoryOptions}
+                placeholder={t("Kategorija")}
+                invalid={!!catText.trim() && !categoryId && !splits.length}
+                onTextChange={(t) => { setCatText(t); setCategoryId(null); }}
+                onPick={(o) => {
+                  if (o.id.startsWith("x:")) {
+                    setCatText("");
+                    setTransfer(true);
+                    setOtherId(o.id.slice(2));
+                    return;
+                  }
+                  setCatText(o.label);
+                  setCategoryId(o.id.slice(2));
+                }}
+              />
+              <button className="mini" title={t("Split na više kategorija")} onClick={() => setSplitOpen(true)}>{t("Split")}</button>
+            </div>
+          </>
+        )}
 
         <label htmlFor="rec-memo">{t("Bilješka")}</label>
         <input id="rec-memo" className="cell" value={memo} onChange={(e) => setMemo(e.target.value)} />
@@ -269,13 +313,13 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, hea
           splits={splits}
           total={signedAmount}
           sign={sign}
-          initialCategoryId={pick?.kind === "cat" ? pick.id : null}
+          initialCategoryId={categoryId}
           onClose={() => setSplitOpen(false)}
           onSave={(lines, total) => {
             setSplits(lines);
             setDeposit(total > 0);
             setAmountText(total ? formatMoney(Math.abs(total)) : "");
-            if (lines.length) { setPick(null); setCatText(""); }
+            if (lines.length) { setCategoryId(null); setCatText(""); }
             setSplitOpen(false);
             setError(null);
           }}

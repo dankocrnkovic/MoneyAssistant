@@ -103,7 +103,6 @@ export const entry: Record<string, string> = {
   "Uređivanje ponavljajuće stavke": "Edit recurring item",
   "Nova ponavljajuća stavka": "New recurring item",
   "Transakcija": "Transaction",
-  "Kategorija ili [račun] za prijenos": "Category or [account] for a transfer",
   "Raspored": "Schedule",
   "Jednom": "Once",
   "Dnevno": "Daily",

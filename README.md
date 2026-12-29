@@ -77,7 +77,7 @@ You can leave the model and the thinking effort on *Recommended*: a receipt then
 
 ![Upcoming recurring items, with an overdue one](docs/screenshots/upcoming.png)
 
-Recurring bills and deposits, with overdue items on top and the totals for this month and the next. You can enter, skip or edit them, or change a single occurrence only (date, amount, split). Items set to automatic entry are entered when the database opens.
+Recurring bills, deposits and transfers between your accounts, with overdue items on top and the totals for this month and the next. You can enter, skip or edit them, or change a single occurrence only (date, amount, split). Items set to automatic entry are entered when the database opens.
 
 ### Bills: mail, PDFs and photos, with the payment barcode
 

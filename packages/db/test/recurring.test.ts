@@ -154,6 +154,17 @@ describe("editing recurring items", () => {
     await expect(saveRecurring(db, { ...base, transferAccountId: "A", categoryId: null })).rejects.toThrow(/drugi račun/);
   });
 
+  it("stores a transfer out of an account or into it, without a payee, and changes one back", async () => {
+    const transfer = { ...base, payeeName: null, categoryId: null, transferAccountId: "B", nextDate: "2026-10-10" };
+    const out = await saveRecurring(db, { ...transfer, amount: -10000 });
+    const into = await saveRecurring(db, { ...transfer, amount: 2500 });
+    expect(await getRecurring(db, out)).toMatchObject({ transferAccountId: "B", categoryId: null, payeeId: null, amount: -10000 });
+    for (const id of [out, into]) await saveTransaction(db, (await getRecurringDraft(db, id))!.input);
+    expect(await balances()).toEqual({ A: 92500, B: 7500 });
+    await saveRecurring(db, { ...(await getRecurring(db, out))!, transferAccountId: null, categoryId: "bills" });
+    expect(await getRecurring(db, out)).toMatchObject({ transferAccountId: null, categoryId: "bills" });
+  });
+
   it("deletes an item and unlinks its transactions", async () => {
     await addRecurring("R");
     const t = await saveTransaction(db, (await getRecurringDraft(db, "R"))!.input);

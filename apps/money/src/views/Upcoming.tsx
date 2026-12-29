@@ -128,7 +128,7 @@ export function Upcoming({ db, version, accounts, onChanged }: Props) {
                       {formatDate(b.dueDate)}
                     </span>
                     <span className="with-badges">
-                      <span className="ellipsis" title={b.payee ?? undefined}>{b.payee}</span>
+                      <span className="ellipsis" title={b.payee ?? undefined}>{b.payee ?? (b.category?.startsWith("[") ? t("Transfer") : null)}</span>
                       {b.overridden && <span className="badge changed-badge" title={t("Ova pojava je izmijenjena; serija je ista.")}>{t("izmijenjeno")}</span>}
                       {bill && (
                         <span className="badge bill-badge" title={bill.dueDate
@@ -178,7 +178,7 @@ export function Upcoming({ db, version, accounts, onChanged }: Props) {
             {autoPending.map((d) => (
               <div key={`${d.recurringId}-${d.instance}`} className="auto-row">
                 <span className="date">{formatDate(d.dueDate)}</span>
-                <span className="ellipsis">{d.input.payeeName}</span>
+                <span className="ellipsis">{d.input.payeeName ?? (d.input.transferAccountId ? t("Transfer") : null)}</span>
                 <span className="num"><Amount cents={d.input.amount} /></span>
               </div>
             ))}
