@@ -97,7 +97,7 @@ Gmail can be connected on any device, Outlook.com on a computer. With sync, the 
 
 Each device works on its own copy of the database, also offline, and only the changes travel through a folder in your own cloud. There is no server in between.
 
-- **OneDrive.** Sign in to the same personal Microsoft account on every device, computer or phone. The app uses the folder `Apps/Money Assistant` there, so there is nothing to choose, and the OneDrive program is not needed.
+- **OneDrive.** Sign in to the same personal Microsoft account on every device, computer or phone. The app uses the folder `Apps/Money Assistant` there, so there is nothing to choose, and the OneDrive program is not needed. It can reach only that folder, not the rest of your OneDrive.
 - **Google Drive.** Sign in to the same Google account on every device. The app makes a folder `Money Assistant` there. It can only see files it made itself, not the rest of your Drive, so don't add, move or rename files in that folder.
 - **Another folder.** Computers can instead use a folder on disk that another program syncs, for example Dropbox or a NAS (*Advanced* in the same place). A phone cannot use such a folder. The `Money Assistant` folder of the Google Drive program cannot be used this way: sign in instead.
 - All devices must use the same cloud and the same account. A device is signed in to one cloud at a time.
@@ -178,7 +178,7 @@ The app for Android and iPhone has the same screens in a phone layout; an iPad s
 ## Privacy
 
 - Your data is stored on your own device, in a SQLite file and a `bills/` folder next to it. It is not uploaded unless you turn on a feature that does so.
-- **Sync** (optional) copies the database and the saved bills to your OneDrive or Google Drive, or to another folder you choose. Without a password, anyone with access to that folder can read them.
+- **Sync** (optional) copies the database and the saved bills to your OneDrive or Google Drive, or to another folder you choose. The app can reach only its own folder in OneDrive (`Files.ReadWrite.AppFolder`) and only the files it made in Google Drive (`drive.file`). Without a password, anyone with access to that folder can read them.
 - **Gmail** (optional) uses the read-only scope `gmail.readonly` and reads only the labels you name. The sign-in token stays in the system's secure store; on Android, Google Play services keep it. Bill PDFs are saved in a `bills/` folder next to your database and, if sync is on, in your sync folder.
 - **Outlook.com** (optional) uses the read-only permission `Mail.Read` and looks only at mails with attachments in the folders you choose. The sign-in stays on the computer, encrypted with a key in the system's secure store. Bill PDFs are kept in the same way as those from Gmail. PDFs in mail that are not bills are deleted as soon as they are read.
 - **Photos of bills and receipts** are read on your device, with the barcode reader in the app and the system's OCR. On Android the OCR is Google's ML Kit, which reads the photo on the phone but sends Google technical data about its use. Bill photos you add, and smaller copies of receipt photos, are saved in the same `bills/` folder.

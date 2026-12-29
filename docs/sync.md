@@ -21,7 +21,7 @@ Both work the same way in the app. Choose the one you already use.
 |---|---|---|
 | Account | personal Microsoft account (not a work or school one) | Google account |
 | Folder | `Apps/Money Assistant` | `Money Assistant` |
-| Permission you give | Microsoft's permission covers all your files. The app uses only its own folder. | Only files that the app made. It cannot see the rest of your Drive. |
+| Permission you give | Only the app's own folder. It cannot see the rest of your OneDrive. | Only files that the app made. It cannot see the rest of your Drive. |
 | Program on the computer | not needed | not needed |
 | Android phone | works | works, needs Google Play services |
 | iPhone and iPad | works | works |
@@ -123,6 +123,14 @@ On a computer you can use a folder that another program syncs, for example Dropb
 
 If your computer already syncs `Apps/Money Assistant` through the OneDrive program, you can switch with *Connect directly to OneDrive*. The other devices don't have to change.
 
+## OneDrive after updating from version 0.9.0 or older
+
+Versions up to 0.9.0 asked Microsoft for access to all your files, although the app used only its own folder. Newer versions ask only for that folder, `Apps/Money Assistant`. Your data stays where it is.
+
+1. After the update the app says that the OneDrive sign-in has expired. Click **Sign in again** and allow the new, narrower permission. Do this on each device. Nothing is lost; the changes wait on the device.
+2. Devices that are not updated yet keep syncing as before, in the same folder.
+3. When all your devices are updated, take the old permission away, because Microsoft remembers it: remove the app in your [Microsoft account](https://account.live.com/consent/Manage), then click **Sign in again** on each device.
+
 ## If something does not work
 
 | What you see | What to do |
@@ -133,6 +141,7 @@ If your computer already syncs `Apps/Money Assistant` through the OneDrive progr
 | **Sync has stopped** and the app asks for a password | The password was set or changed on another device. Enter the new one. |
 | **The password was removed on another device** | If you did that, click *Remove here too*. If not, click *Keep password*. |
 | **Another device has a newer version of the app** | Update the app on this device. |
+| **Microsoft gave the app the folder … instead of Apps/Money Assistant** | The app stops, so that your data is not split between two folders. Nothing is lost. Please [report it](https://github.com/dankocrnkovic/MoneyAssistant/issues). Until it is solved, a computer can sync `Apps/Money Assistant` through the OneDrive program (*Advanced*). |
 | **This device has not synced for a long time** | Click *New database from…*. What you entered on this device has already been sent. |
 | **There is not enough space in Google Drive** | Free some space in your Google account. Mail and photos count too. |
 

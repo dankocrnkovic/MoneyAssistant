@@ -116,7 +116,10 @@ class MsalPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   companion object {
-    /** Files in the user's OneDrive; MSAL adds openid, profile and offline_access. */
-    val SCOPES = listOf("Files.ReadWrite")
+    /**
+     * Only the app's own folder in the user's OneDrive, as in src-tauri/src/microsoft.rs; MSAL adds
+     * openid, profile and offline_access.
+     */
+    val SCOPES = listOf("Files.ReadWrite.AppFolder")
   }
 }

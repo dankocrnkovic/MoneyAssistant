@@ -41,6 +41,9 @@ export const sync: Record<string, string> = {
   "Prijava nije uspjela.": "Sign-in failed.",
   "OneDrive nije dostupan: {error}": "OneDrive is not reachable: {error}",
   "Datoteka u OneDriveu ne postoji.": "The file does not exist in OneDrive.",
+  "Microsoft je aplikaciji dao mapu „{found}” umjesto „Apps/Money Assistant”.": "Microsoft gave the app the folder “{found}” instead of “Apps/Money Assistant”.",
+  "Sinkronizacija kroz OneDrive je zaustavljena da se podaci ne podijele u dvije mape.":
+    "Sync through OneDrive has stopped, so that the data is not split between two folders.",
   "Prijavljujem…": "Signing in…",
   "Dovrši prijavu u pregledniku…": "Finish signing in in the browser…",
   "Odustani od prijave": "Cancel the sign-in",

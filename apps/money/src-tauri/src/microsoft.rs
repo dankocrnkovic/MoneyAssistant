@@ -49,8 +49,10 @@ const fn microsoft(id: &'static str, client_id: &'static str, scope: &'static st
 
 // The ids of the app registrations in Microsoft Entra are not secret.
 
-/// The same id as in msal_config.json.
-static ONEDRIVE: Account = microsoft("onedrive", "2676b8df-1ad4-4a0d-9c64-ab9e84f34903", "Files.ReadWrite offline_access openid profile", [
+/// The same id as in msal_config.json, and the same permission as in MsalPlugin.kt: the app's own
+/// folder in OneDrive, not the user's other files. A sign-in from when the app asked for all files
+/// (up to 0.9.0) is turned down at the next renewal, and the user signs in again.
+static ONEDRIVE: Account = microsoft("onedrive", "2676b8df-1ad4-4a0d-9c64-ab9e84f34903", "Files.ReadWrite.AppFolder offline_access openid profile", [
     "OneDrive je povezan s aplikacijom Money Assistant. Možeš zatvoriti ovu karticu.",
     "Nisi prijavljen u OneDrive.",
     "Prijava u OneDrive je istekla. Ponovno se prijavi u Postavkama.",
@@ -127,6 +129,14 @@ mod tests {
             let config = std::fs::read_to_string(format!("{}/gen/android/app/src/{build}/res/raw/msal_config.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
             assert!(config.contains(ONEDRIVE.client_id), "{build}");
         }
+    }
+
+    #[test]
+    fn only_the_apps_own_folder_in_onedrive() {
+        let files: Vec<_> = ONEDRIVE.scope.split(' ').filter(|s| s.starts_with("Files")).collect();
+        assert_eq!(files, ["Files.ReadWrite.AppFolder"]);
+        let android = std::fs::read_to_string(format!("{}/gen/android/app/src/main/java/hr/money/app/MsalPlugin.kt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        assert!(android.contains(r#"val SCOPES = listOf("Files.ReadWrite.AppFolder")"#));
     }
 
     #[cfg(desktop)]
