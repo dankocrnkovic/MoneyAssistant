@@ -124,6 +124,8 @@ export const cloudSignOut = (cloud: Cloud) => invoke<void>(`${cloud}_sign_out`);
 
 /** What the folder in the cloud holds: nothing yet, this database, or another one. */
 export const cloudFolderState = (db: Db, cloud: Cloud) => folderState(db, cloudStore(cloud));
+/** Whether the folder in the cloud says it is protected with a password (shown before a database is taken from it). */
+export const cloudFolderProtected = async (cloud: Cloud): Promise<boolean> => (await folderProtection(cloudStore(cloud))) !== null;
 
 const SIGN_IN_ERRORS = [
   "Prijava u OneDrive je istekla. Ponovno se prijavi u Postavkama.", "Nisi prijavljen u OneDrive.",

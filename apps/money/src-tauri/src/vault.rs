@@ -499,11 +499,19 @@ pub async fn db_protect(
     Ok(protection)
 }
 
-/// Removes the password: the database becomes readable again.
+/// Removes the password: the database becomes readable again. Only with the password itself,
+/// also when the web view has asked for it: the key alone is on this device for anyone to use.
 #[tauri::command]
-pub async fn db_unprotect(app: AppHandle, instances: State<'_, DbInstances>, path: String) -> Result<(), String> {
+pub async fn db_unprotect(app: AppHandle, instances: State<'_, DbInstances>, path: String, password: String) -> Result<(), String> {
+    let password = Zeroizing::new(password);
+    let file = Path::new(&path);
+    if let FileKind::Encrypted(salt) = file_kind(file)?
+        && !opens(file, Some(&FileKey::from_password(&password, salt))).await
+    {
+        return Err(WRONG_PASSWORD.into());
+    }
     let mut pools = instances.0.write().await;
-    let from = current_key(&app, Path::new(&path))?;
+    let from = current_key(&app, file)?;
     if from.is_none() {
         return Ok(());
     }

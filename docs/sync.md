@@ -93,6 +93,8 @@ Without a password, anyone who gets into your OneDrive or Google Drive can read 
 - The app still opens without typing the password on your own devices. You enter it once on each of them.
 - **A lost password cannot be recovered.** Without it you cannot open the database on a new device or from a backup. Keep it in a safe place, for example in a password manager.
 - If sync is already on, first update the app on all devices, then set the password. Older files without a password may stay in the recycle bin of your cloud for a while, so empty it.
+- Removing the password always takes the password, also on a device that only follows a removal made on another one. A device with a password does not read unencrypted files that appear in the folder, unless a device that had the password confirmed removing it.
+- Update the app on all devices before you remove the password too. A device with version 0.9.0 or older leaves no such confirmation, and your other devices then stop and ask what to do.
 
 ## Move to the other cloud
 
@@ -139,7 +141,8 @@ Versions up to 0.9.0 asked Microsoft for access to all your files, although the 
 | **This account has no database yet**, on a phone | Turn on sync on the computer first, or sign in with the account you used there. |
 | **This account has a database from another device** | To use it, click *New database from…*. If that is not your data, you signed in with the wrong account. |
 | **Sync has stopped** and the app asks for a password | The password was set or changed on another device. Enter the new one. |
-| **The password was removed on another device** | If you did that, click *Remove here too*. If not, click *Keep password*. |
+| **The password was removed on another device** | If you did that, click *Remove here too*. If not, click *Keep password*. Both ask for the password. *Keep password* encrypts the folder again with a new key, so the other devices ask for the password once. |
+| **The sync folder is no longer marked as encrypted, and no device with the password has confirmed removing it** | Nothing was received or sent. If you removed the password on a device with version 0.9.0 or older, click *Remove here too* and enter the password. If you did not remove it, click *Keep password*: someone with access to your cloud changed the folder, so change the password of that cloud account too. |
 | **Another device has a newer version of the app** | Update the app on this device. |
 | **Microsoft gave the app the folder … instead of Apps/Money Assistant** | The app stops, so that your data is not split between two folders. Nothing is lost. Please [report it](https://github.com/dankocrnkovic/MoneyAssistant/issues). Until it is solved, a computer can sync `Apps/Money Assistant` through the OneDrive program (*Advanced*). |
 | **This device has not synced for a long time** | Click *New database from…*. What you entered on this device has already been sent. |

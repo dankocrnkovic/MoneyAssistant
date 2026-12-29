@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { NodeDb } from "../src/node.ts";
 import {
   addAttachment, adoptSnapshot, checkFolderGroup, connectReplica, expiredOrphans, folderProtection, getSyncMeta, keepPassword,
-  listAttachments, listDevices, listFileRefs, listSnapshots, migrate, removeDevice, runSync, type SyncProtection, type SyncStore,
+  listAttachments, listDevices, listFileRefs, listSnapshots, migrate, removeDevice, restoreProtection, runSync, type SyncProtection, type SyncStore,
 } from "../src/index.ts";
 
 /** Password protection of the sync folder. */
@@ -124,7 +124,30 @@ function expectSealed(p: SyncProtection) {
     }
   }
 }
-const expectReadable = () => expect(files().filter((f) => f.endsWith(".enc"))).toEqual([]);
+/** The only sealed file in a folder whose password was removed: the proof of that. */
+const proof = (p: SyncProtection) => `removed-${p.syncKey}.json.enc`;
+const expectReadable = () => expect(files().filter((f) => f.endsWith(".enc") && !f.startsWith("removed-"))).toEqual([]);
+
+/**
+ * What someone with access to the cloud, but without the password, can do: a readable package in
+ * the folder of `from`, as its next one, with a payment that nobody made.
+ */
+async function plant(from: Device, memo: string): Promise<string> {
+  const meta = await getSyncMeta(from.db);
+  const next = String(meta.exportedSeq + 1).padStart(12, "0");
+  const path = `replicas/${meta.replicaId}/${next}-${next}.jsonl`;
+  const id = `planted-${memo}`;
+  await store.writeText(path, [
+    { v: 6, replica: meta.replicaId, from: meta.exportedSeq + 1, to: meta.exportedSeq + 1, created: "" },
+    { t: "txn", k: [id], h: Date.now() + 3_600_000, r: meta.replicaId, d: 0,
+      row: { id, account_id: "A", date: "2026-12-02", amount: -999900, seq: 1, memo } },
+  ].map((l) => JSON.stringify(l)).join("\n"));
+  return path;
+}
+
+/** The same person says that the password was removed: group.json as in a readable folder. */
+const unprotect = async (d: Device) =>
+  writeFileSync(at("group.json"), JSON.stringify({ group: (await getSyncMeta(d.db)).groupId, created: "" }));
 
 describe("a protected sync folder", () => {
   it("is sealed from the start when the database has a password", async () => {
@@ -236,6 +259,7 @@ describe("a protected sync folder", () => {
     a.protection = null;
     await run(a);
     expectReadable();
+    expect(files()).toContain(proof(P1));
     const before = files();
     await expect(run(b)).rejects.toMatchObject({ code: "password-removed" });
     expect(files()).toEqual(before);
@@ -252,11 +276,125 @@ describe("a protected sync folder", () => {
     await pay(a, "a1");
     await run(a);
     await expect(run(b)).rejects.toMatchObject({ code: "password-removed" });
-    await keepPassword(b.db);
+    // The app first gives the database a new key from the same password. Stopped there, it asks again.
+    b.protection = P2;
+    await expect(run(b)).rejects.toMatchObject({ code: "password-removed" });
+    await keepPassword(b.db, store);
     // What A sent before (its retired file keys, say) is read before the folder is converted, and counts.
     expect((await run(b)).imported.packages).toBe(1);
-    expectSealed(P1);
+    expect(await memos(b)).toBe("a1");
+    expectSealed(P2);
     await expect(run(a)).rejects.toMatchObject({ code: "password-needed" });
+  });
+
+  it("does not believe a readable group.json without the proof that the password was removed", async () => {
+    const a = await first(P1);
+    const b = await join2("phone", P1);
+    await pay(b, "b1");
+    await run(b);
+    await run(a);
+    const sealed = files();
+    await unprotect(a);
+    const planted = await plant(b, "podmetnuto");
+    const before = files();
+
+    await expect(run(a)).rejects.toMatchObject({ code: "folder-unprotected" });
+    expect(files()).toEqual(before);
+    // A proof that was not made with the key, or made for another place, is none.
+    writeFileSync(at(proof(P1)), `sealed ${P2.syncKey} removed-${P1.syncKey}.json.enc\n${Buffer.from("{}").toString("hex")}`);
+    await expect(run(a)).rejects.toMatchObject({ code: "folder-unprotected" });
+    writeFileSync(at(proof(P1)), readFileSync(at(`group-${P1.syncKey}.json.enc`), "utf8"));
+    await expect(run(a)).rejects.toMatchObject({ code: "folder-unprotected" });
+    rmSync(at(proof(P1)));
+    // Neither choice of the user reads what was planted: keeping needs the proof...
+    await expect(keepPassword(a.db, store)).rejects.toMatchObject({ code: "folder-unprotected" });
+    await expect(run(a)).rejects.toMatchObject({ code: "folder-unprotected" });
+    expect(await memos(a)).toBe("b1");
+    // ...and without it the folder is only marked as protected again.
+    await restoreProtection(a.db, store, P1);
+    expect(await folderProtection(store)).toEqual(P1);
+    await pay(a, "a1");
+    await run(a);
+    await run(b);
+    expect(await memos(a)).toBe("a1 b1");
+    expect(await memos(b)).toBe("a1 b1");
+    // The planted file stays as it was: readable, and nobody's.
+    expect(files().filter((f) => !f.endsWith(".enc") && !f.endsWith(".db") && f !== "group.json")).toEqual([planted]);
+    for (const f of sealed) if (f.startsWith("replicas/")) expect(files()).toContain(f);
+  });
+
+  it("stops when a version without the proof removed the password, and can go either way", async () => {
+    for (const keep of [true, false]) {
+      dir = join(root, `cloud-${++counter}`);
+      const a = await first(P1);
+      const b = await join2("phone", P1);
+      a.protection = null;
+      await pay(a, "a1");
+      await run(a);
+      rmSync(at(proof(P1))); // versions up to 0.9.0 left none
+      await expect(run(b)).rejects.toMatchObject({ code: "folder-unprotected" });
+      if (keep) {
+        await restoreProtection(b.db, store, P1);
+        await run(b);
+        expect(await folderProtection(store)).toEqual(P1);
+        expect(await memos(b)).toBe("");
+        // A sealed snapshot for a device that has to start again.
+        expect((await listSnapshots(store, P1.syncKey)).length).toBe(1);
+        await expect(run(a)).rejects.toMatchObject({ code: "password-needed" });
+      } else {
+        // "Remove here too": the password is typed and removed on this device.
+        b.protection = null;
+        await run(b);
+        expect(await memos(b)).toBe("a1");
+        expectReadable();
+      }
+    }
+  });
+
+  it("does not take the proof of an earlier removal for a new one", async () => {
+    const a = await first(P1);
+    const b = await join2("phone", P1);
+    a.protection = null;
+    await run(a);
+    const old = { group: readFileSync(at("group.json"), "utf8"), proof: readFileSync(at(proof(P1)), "utf8") };
+    await expect(run(b)).rejects.toMatchObject({ code: "password-removed" });
+    await keepPassword(b.db, store);
+    b.protection = P2;
+    await run(b);
+    expectSealed(P2);
+    expect(files()).not.toContain(proof(P1));
+
+    // Someone who kept the old files puts them back, with a payment of their own.
+    writeFileSync(at("group.json"), old.group);
+    writeFileSync(at(proof(P1)), old.proof);
+    await plant(a, "podmetnuto");
+    await expect(run(b)).rejects.toMatchObject({ code: "folder-unprotected" });
+    await expect(keepPassword(b.db, store)).rejects.toMatchObject({ code: "folder-unprotected" });
+    expect(await memos(b)).toBe("");
+  });
+
+  it("does not seal readable files put into a protected folder when the password changes", async () => {
+    const a = await first(P1);
+    const b = await join2("phone", P1);
+    const mine = (await getSyncMeta(a.db)).replicaId;
+    const inMine = await plant(a, "u moju mapu");
+    const inTheirs = await plant(b, "u tuđu mapu");
+    a.protection = P2;
+    await pay(a, "a1");
+    await run(a);
+    // Still this replica: the planted package is not taken for a later state of its own.
+    expect((await getSyncMeta(a.db)).replicaId).toBe(mine);
+    expect(await memos(a)).toBe("a1");
+    await expect(run(b)).rejects.toMatchObject({ code: "password-needed" });
+    b.protection = P2;
+    await run(b);
+    expect(await memos(b)).toBe("a1");
+    // The planted files stay readable, and nothing sealed holds what was in them.
+    for (const f of [inMine, inTheirs]) expect(files()).toContain(f);
+    for (const f of files().filter((n) => n.endsWith(".enc"))) {
+      const text = readFileSync(at(f), "utf8");
+      expect(Buffer.from(text.slice(text.indexOf("\n") + 1), "hex").toString("utf8")).not.toContain("planted-");
+    }
   });
 
   it("refuses a protected folder of another database", async () => {

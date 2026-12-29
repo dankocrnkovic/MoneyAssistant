@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { checkFolderGroup, folderProtection, keepPassword, type Db } from "@money/db";
-import { protectDb, unprotectDb } from "./db.ts";
+import { checkFolderGroup, folderProtection, keepPassword, removalConfirmed, restoreProtection, SyncError, type Db } from "@money/db";
+import { protectDb, protectionOf, unprotectDb } from "./db.ts";
 import { convertBills } from "./files.ts";
 import { storeFor, syncFolder, syncNow, withoutSync } from "./sync.ts";
 
@@ -46,7 +46,7 @@ export async function setPassword(
 export async function removePassword(db: Db, dbPath: string, current: string): Promise<void> {
   if (!(await checkPassword(dbPath, current))) throw new Error(WRONG);
   await syncNow(db, dbPath);
-  await change(db, dbPath, () => unprotectDb(dbPath));
+  await change(db, dbPath, () => unprotectDb(dbPath, current));
 }
 
 /** Another device set or changed the password: this one takes it over. */
@@ -61,11 +61,43 @@ export async function takeFolderPassword(db: Db, dbPath: string, password: strin
   await change(db, dbPath, () => protectDb(dbPath, password, p.syncSalt, false));
 }
 
-/** Another device removed the password: here too. */
-export const acceptRemoval = (db: Db, dbPath: string): Promise<void> => change(db, dbPath, () => unprotectDb(dbPath));
+/**
+ * The folder is no longer protected (another device removed the password, or the folder only says
+ * so): the password is removed here too. It is typed, like for any removal: from then on this
+ * device writes readable files.
+ */
+export async function acceptRemoval(db: Db, dbPath: string, current: string): Promise<void> {
+  if (!(await checkPassword(dbPath, current))) throw new Error(WRONG);
+  await change(db, dbPath, () => unprotectDb(dbPath, current));
+}
 
-/** Another device removed the password, this one keeps it: the folder is encrypted again. */
-export async function keepHere(db: Db, dbPath: string): Promise<void> {
-  await keepPassword(db);
-  await syncNow(db, dbPath);
+/**
+ * Another device removed the password, this one keeps it: the folder is encrypted again, with a
+ * new key made from the same password. The proof of the removal belongs to the old key, so nobody
+ * can show it to this device again. The other devices ask for the password once.
+ */
+export async function keepHere(db: Db, dbPath: string, password: string): Promise<void> {
+  if (!(await checkPassword(dbPath, password))) throw new Error(WRONG);
+  const dir = syncFolder(dbPath);
+  await change(db, dbPath, async () => {
+    // Looked up before the key changes, and the folder is taken over only after: stopped in
+    // between, the device still shows the same question.
+    if (dir && !(await removalConfirmed(db, storeFor(dir)))) {
+      throw new SyncError("folder-unprotected", "Nema potvrde da je lozinka uklonjena na drugom uređaju.");
+    }
+    await protectDb(dbPath, password, null, false);
+    if (dir) await keepPassword(db, storeFor(dir));
+  });
+}
+
+/**
+ * The folder says it is readable, but no device that had the password confirmed removing it: the
+ * note that it is protected is put back, and nothing readable in it is read.
+ */
+export async function restoreFolder(db: Db, dbPath: string): Promise<void> {
+  const dir = syncFolder(dbPath);
+  const protection = protectionOf(dbPath);
+  if (dir && protection) await restoreProtection(db, storeFor(dir), protection);
+  const run = await syncNow(db, dbPath);
+  if (run?.error) throw new Error(run.error);
 }

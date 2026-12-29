@@ -23,6 +23,11 @@ import type { Db, SqlValue, Statement } from "./driver.ts";
  *   last saw the folder. While the folder is still like that, this copy's own password (or none)
  *   decides, and the folder is converted; when another device changed it, nothing is written
  *   until the user enters the password or confirms that it was removed.
+ * - group.json is readable, so anyone who can write to the folder can change it. A copy with a
+ *   password therefore believes that the password was removed only when the folder also holds a
+ *   note sealed with the old key (removalFile), which takes the password to write. Without it
+ *   the copy reads nothing readable, and the user can only put the protection back or remove the
+ *   password here too, by typing it.
  */
 
 interface SyncTable {
@@ -295,9 +300,11 @@ export class SyncError extends Error {
 }
 /**
  * password-needed: the folder is protected with a password this copy does not have (set or changed
- * on another device). password-removed: another device removed the password this copy still has.
+ * on another device). password-removed: another device removed the password this copy still has,
+ * and left the proof of it. folder-unprotected: the folder says it is readable, with no such proof
+ * (a version up to 0.9.0 removed the password, or someone changed group.json).
  */
-export type SyncErrorCode = "other-group" | "no-snapshot" | "password-needed" | "password-removed" | "drive-folder";
+export type SyncErrorCode = "other-group" | "no-snapshot" | "password-needed" | "password-removed" | "folder-unprotected" | "drive-folder";
 
 const otherGroup = () => new SyncError("other-group", "U ovoj mapi sinkronizira se druga baza.");
 
@@ -308,6 +315,12 @@ const read = (store: SyncStore, path: string, key: string) => store.readText(nam
 const write = (store: SyncStore, path: string, text: string, key: string) => store.writeText(named(path, key), text, key || undefined);
 /** Holds the real group of a protected folder. One per key, so a change of password never leaves none. */
 const groupFile = (key: string) => `group-${key}.json`;
+/**
+ * The proof that the password with `key` was removed by a device that had it: sealed with that
+ * key, like every file of the protected folder, and written before group.json says "readable".
+ */
+const removalFile = (key: string) => `removed-${key}.json`;
+const REMOVAL = /^removed-[0-9a-f]{32}\.json\.enc$/;
 
 const PACKAGE = /^(\d{12})-(\d{12})\.jsonl$/;
 const REPLICA = /^[0-9a-f]{32}$/;
@@ -427,10 +440,31 @@ async function writeGroup(store: SyncStore, group: string, protection: SyncProte
 const setFolderKey = (db: Db, key: string, salt: string | null) =>
   db.execute("UPDATE sync_meta SET folder_key = ?, folder_salt = ?", [key, salt]);
 
+/** The keys this copy last saw the folder protected with, from sync_meta.folder_key. */
+const keysOf = (folderKey: string) => [...new Set(folderKey.split(/[>,]/).filter(Boolean))];
+
+/** Whether a device that had one of `keys` left the proof that it removed this group's password. */
+async function removalProven(store: SyncStore, keys: readonly string[], group: string | null): Promise<boolean> {
+  for (const key of keys) {
+    let proof: { group?: string; removed?: string } | null = null;
+    try {
+      proof = await readJson<{ group?: string; removed?: string }>(store, removalFile(key), key);
+    } catch {
+      // A file that does not open with the key is no proof. A folder that cannot be reached is
+      // another matter: this read then fails too, and the run ends with that error.
+      await store.readText("group.json");
+    }
+    // `removed` tells it from the sealed group file, which names the group too.
+    if (proof && group && proof.group === group && typeof proof.removed === "string") return true;
+  }
+  return false;
+}
+
 /**
  * Rewrites one replica's files from the folder's previous forms (`from`) into the present one.
- * `plain`: also readable files left in a protected folder (only one's own, or while this device
- * converts a readable folder: anyone with access to the cloud could have put others there).
+ * `plain`: also readable files left in a protected folder. Only for a copy that itself remembers
+ * the folder as readable: in a folder that was protected, anyone with access to the cloud could
+ * have put readable files there, and sealing them would pass them on as this group's own.
  */
 async function convertReplica(store: SyncStore, replica: string, from: readonly string[], to: string, plain: boolean): Promise<void> {
   const unseal = async (path: string) => {
@@ -502,17 +536,25 @@ export async function connectReplica(
     const [past, converting] = meta.folderKey.split(">");
     const seen = past.split(",");
     if (now !== key && now !== converting && !seen.includes(now)) {
-      throw now
-        ? new SyncError("password-needed", "Mapa za sinkronizaciju zaštićena je lozinkom postavljenom na drugom uređaju.")
-        : new SyncError("password-removed", "Na drugom uređaju uklonjena je lozinka.");
+      if (now) throw new SyncError("password-needed", "Mapa za sinkronizaciju zaštićena je lozinkom postavljenom na drugom uređaju.");
+      // The folder says it is readable. That is believed only with the proof from a device that had the key.
+      throw (await removalProven(store, keysOf(meta.folderKey), meta.groupId))
+        ? new SyncError("password-removed", "Na drugom uređaju uklonjena je lozinka.")
+        : new SyncError("folder-unprotected", "Mapa za sinkronizaciju više nije označena kao zaštićena, a nema potvrde da je lozinka uklonjena.");
     }
     if ((await realGroup(store, group)) !== meta.groupId) throw otherGroup();
+    // Readable files count only for a copy that remembers the folder as readable.
+    const readable = seen.includes("");
     if (now !== key) {
       // The password changed here. What the others sent before is still in the old form; this
       // copy's own changes go out only in the new one.
       imported = await importChanges(db, store, now);
       if (!seen.includes(now)) seen.push(now);
       await setFolderKey(db, `${seen.join()}>${key}`, salt);
+      // Removed: the other devices believe group.json only with this, which takes the key to write.
+      if (now && !key) {
+        await write(store, removalFile(now), JSON.stringify({ group: meta.groupId, replica: meta.replicaId, removed: nowIso() }), now);
+      }
       await writeGroup(store, meta.groupId, protection);
       snapshot = true;
     } else if (converting === key) {
@@ -520,12 +562,12 @@ export async function connectReplica(
     }
     if (snapshot) {
       for (const r of await store.list("replicas")) {
-        if (REPLICA.test(r)) await convertReplica(store, r, seen, key, r === meta.replicaId || seen.includes(""));
+        if (REPLICA.test(r)) await convertReplica(store, r, seen, key, readable);
       }
     } else if (meta.folderKey !== key) {
       // The password came from another device: that one converted the folder, but may not have
       // seen this copy's last files.
-      await convertReplica(store, meta.replicaId, seen, key, true);
+      await convertReplica(store, meta.replicaId, seen, key, readable);
       await setFolderKey(db, key, salt);
     }
   }
@@ -562,12 +604,50 @@ async function finishConversion(db: Db, store: SyncStore, protection: SyncProtec
   }
   for (const name of await store.list("")) {
     if (/^group-[0-9a-f]{32}\.json\.enc$/.test(name) && name !== named(groupFile(key), key)) await store.remove(name);
+    // A folder protected again has no use for the proof that an earlier password was removed.
+    if (key && REMOVAL.test(name)) await store.remove(name);
   }
   await setFolderKey(db, key, protection?.syncSalt ?? null);
 }
 
-/** The user confirmed keeping the password another device removed: the folder is protected again. */
-export const keepPassword = (db: Db): Promise<void> => setFolderKey(db, "", null);
+const notProven = () => new SyncError("folder-unprotected", "Nema potvrde da je lozinka uklonjena na drugom uređaju.");
+
+/**
+ * The user keeps the password that another device removed: this copy takes the folder as the
+ * readable one it now is, so the next run reads what the others wrote and protects it again.
+ * Only with the proof of the removal. The app then gives the folder a new key (the password is
+ * typed again), so that the same proof cannot be shown to this copy a second time.
+ */
+export async function keepPassword(db: Db, store: SyncStore): Promise<void> {
+  if (!(await removalConfirmed(db, store))) throw notProven();
+  await setFolderKey(db, "", null);
+}
+
+/** Whether the folder holds the proof that a device with this copy's key removed the password. */
+export async function removalConfirmed(db: Db, store: SyncStore): Promise<boolean> {
+  const meta = await getSyncMeta(db);
+  return removalProven(store, keysOf(meta.folderKey), meta.groupId);
+}
+
+/**
+ * The folder says it is readable without the proof that the password was removed: puts back the
+ * note that it is protected with this copy's key. Nothing readable is read or sealed; the sealed
+ * files are as they were.
+ */
+export async function restoreProtection(db: Db, store: SyncStore, protection: SyncProtection): Promise<void> {
+  const meta = await getSyncMeta(db);
+  if (!meta.groupId) throw otherGroup();
+  const group = await readGroup(store);
+  if (group?.group === SEALED_GROUP) return; // protected (again): the next run shows with what
+  if (meta.folderKey !== protection.syncKey) throw new Error("Prvo dovrši promjenu lozinke na ovom uređaju.");
+  if (group && group.group !== meta.groupId) throw otherGroup();
+  // With the proof this is a real removal, and the user chooses between keeping and removing.
+  if (await removalProven(store, keysOf(meta.folderKey), meta.groupId)) throw new SyncError("password-removed", "Na drugom uređaju uklonjena je lozinka.");
+  await writeGroup(store, meta.groupId, protection);
+  // A version up to 0.9.0 that removed the password also removed the sealed snapshots: the next
+  // run writes one, for a device that has to start again from it.
+  await db.execute("UPDATE sync_meta SET snapshot_at = NULL");
+}
 
 /** The other devices in the folder, last seen first, without those taken off the list. */
 export async function listDevices(store: SyncStore, own: string, key = ""): Promise<ReplicaInfo[]> {

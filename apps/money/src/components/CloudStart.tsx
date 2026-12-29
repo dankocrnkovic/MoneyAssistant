@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getSyncMeta, type Db } from "@money/db";
 import { t, tError } from "../i18n/index.ts";
 import { onMobile } from "../db.ts";
-import { cancelCloudSignIn, cloudAccount, cloudFolderState, cloudSignIn, cloudSignOut, CLOUDS, renewCloudSignIn, type Cloud } from "../sync.ts";
+import { cancelCloudSignIn, cloudAccount, cloudFolderProtected, cloudFolderState, cloudSignIn, cloudSignOut, CLOUDS, renewCloudSignIn, type Cloud } from "../sync.ts";
 
 /** While the browser shows the provider's page; Android has its own page over the app. */
 export function SigningIn({ cloud }: { cloud: Cloud }) {
@@ -33,6 +33,8 @@ export function CloudStart({ cloud, db, other, onAccount, joining, onUse, onJoin
   const [account, setAccount] = useState<string | null | undefined>(undefined);
   /** What the folder holds (null while it is being looked up, or it failed). */
   const [folder, setFolder] = useState<"empty" | "same" | "other" | null>(null);
+  /** Whether that folder is protected with a password (null while unknown). */
+  const [sealed, setSealed] = useState<boolean | null>(null);
   /** This database already synced somewhere. */
   const [syncedBefore, setSyncedBefore] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -48,6 +50,8 @@ export function CloudStart({ cloud, db, other, onAccount, joining, onUse, onJoin
 
   const lookUp = useCallback(() => {
     setError(null);
+    setSealed(null);
+    void cloudFolderProtected(cloud).then(setSealed, () => setSealed(null));
     return cloudFolderState(db, cloud).then(setFolder, (e) => setError(tError(e)));
   }, [db, cloud]);
   useEffect(() => {
@@ -88,6 +92,13 @@ export function CloudStart({ cloud, db, other, onAccount, joining, onUse, onJoin
         {account && <div>{account}</div>}
         {error && <div className="amt neg">{error}</div>}
         {found && <div>{found}</div>}
+        {/* Before a database is taken from the folder: a protected one that shows as readable was changed by someone. */}
+        {account && !error && folder === "other" && sealed !== null && (
+          <div className="muted">
+            {sealed ? t("Baza na računu zaštićena je lozinkom; tražit će se pri preuzimanju.")
+              : t("Baza na računu nije zaštićena lozinkom. Ako si je zaštitio lozinkom, nemoj je preuzimati: netko je mijenjao mapu.")}
+          </div>
+        )}
         {signingIn ? <SigningIn cloud={cloud} /> : (
           <div className="form-inline">
             {account === undefined && <span className="muted">…</span>}

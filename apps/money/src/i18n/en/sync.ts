@@ -71,6 +71,9 @@ export const sync: Record<string, string> = {
     "{cloud} is available too, but only one cloud is used at a time. To move, first sync all devices. Then, on a computer, sign out, sign in to {cloud} and turn on sync. After that, on your phone and other devices, sign out, sign in to {cloud} and download a new database.",
   "Provjeravam što je na računu…": "Checking what the account has…",
   "Ova je baza već na ovom računu.": "This database is already in this account.",
+  "Baza na računu zaštićena je lozinkom; tražit će se pri preuzimanju.": "The database on the account is protected by a password; you will be asked for it when you download it.",
+  "Baza na računu nije zaštićena lozinkom. Ako si je zaštitio lozinkom, nemoj je preuzimati: netko je mijenjao mapu.":
+    "The database on the account is not protected by a password. If you protected it with one, do not download it: someone has changed the folder.",
   "Na ovom je računu baza s drugog uređaja. Preuzmi je kao novu bazu; ova ostaje kakva jest.":
     "This account has a database from another device. Download it as a new database; this one stays as it is.",
   "Na ovom računu još nema baze. Uključi sinkronizaciju prvo na računalu, istim računom.":

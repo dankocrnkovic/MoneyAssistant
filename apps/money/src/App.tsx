@@ -209,8 +209,9 @@ export default function App() {
   }, [db, dbPath, onChanged, syncKey]);
 
   // Sync that waits for a password would otherwise stop without a word.
-  const [passwordAsked, setPasswordAsked] = useState(false);
-  useEffect(() => onSyncStatus((r) => setPasswordAsked(r?.code === "password-needed" || r?.code === "password-removed")), []);
+  const [passwordAsked, setPasswordAsked] = useState<"password-needed" | "password-removed" | "folder-unprotected" | null>(null);
+  useEffect(() => onSyncStatus((r) =>
+    setPasswordAsked(r?.code === "password-needed" || r?.code === "password-removed" || r?.code === "folder-unprotected" ? r.code : null)), []);
   const [passwordToastClosed, setPasswordToastClosed] = useState(false);
 
   const switchDb = useCallback((path: string) => {
@@ -312,7 +313,9 @@ export default function App() {
             <b>{t("Sinkronizacija je zaustavljena")}</b>
             <button className="link" onClick={() => setPasswordToastClosed(true)}>{t("Zatvori")}</button>
           </div>
-          <span className="muted">{t("Lozinka je promijenjena na drugom uređaju.")}</span>
+          <span className="muted">
+            {passwordAsked === "folder-unprotected" ? t("Mapa više nije označena kao šifrirana, a lozinka nije potvrđeno uklonjena.") : t("Lozinka je promijenjena na drugom uređaju.")}
+          </span>
           <button className="link" onClick={() => setView({ kind: "settings" })}>{t("Nastavi u Postavkama")}</button>
         </div>
       )}

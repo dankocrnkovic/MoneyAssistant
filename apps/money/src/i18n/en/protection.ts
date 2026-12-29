@@ -85,6 +85,16 @@ export const protection: Record<string, string> = {
     "The password was removed on another device and the folder is no longer encrypted. If that was not your doing, keep the password.",
   "Zadrži lozinku": "Keep password",
   "Ukloni i ovdje": "Remove here too",
+  "Mapa za sinkronizaciju više nije označena kao šifrirana, a nijedan uređaj s lozinkom nije potvrdio da ju je uklonio. To se događa kad je lozinka uklonjena na uređaju s verzijom aplikacije do 0.9.0, ili kad je netko mijenjao mapu. Ništa nije ni primljeno ni poslano.":
+    "The sync folder is no longer marked as encrypted, and no device with the password has confirmed removing it. This happens when the password was removed on a device with version 0.9.0 or older, or when someone changed the folder. Nothing was received or sent.",
+  "Ako lozinku nisi uklonio ti, zadrži je: mapa se opet označava kao šifrirana, a čitljive datoteke u njoj se ne čitaju.":
+    "If you did not remove the password, keep it: the folder is marked as encrypted again, and readable files in it are not read.",
+  "Baza, nove kopije i spremljeni računi na ovom uređaju opet će biti čitljivi, a u mapu za sinkronizaciju ići će nešifrirani. Za potvrdu upiši lozinku.":
+    "The database, new backups and saved bills on this device will be readable again, and they will go to the sync folder unencrypted. Enter the password to confirm.",
+  "Zadržavanje lozinke": "Keep password",
+  "Mapa će opet biti šifrirana, novim ključem iz iste lozinke. Ostali uređaji jednom će tražiti lozinku. Za potvrdu je upiši.":
+    "The folder will be encrypted again, with a new key made from the same password. The other devices will ask for the password once. Enter it to confirm.",
+  "Mapa više nije označena kao šifrirana, a lozinka nije potvrđeno uklonjena.": "The folder is no longer marked as encrypted, and the removal of the password is not confirmed.",
   "Tim putem idu i spremljeni računi (PDF-ovi i fotografije), pa se otvaraju na svim uređajima.":
     "Saved bills (PDFs and photos) travel the same way, so they open on all devices.",
   "Potvrdi": "Confirm",
@@ -105,6 +115,10 @@ export const protection: Record<string, string> = {
   "Snimka baze ne odgovara zaštiti mape za sinkronizaciju.": "The snapshot of the database does not match the protection of the sync folder.",
   "Mapa za sinkronizaciju zaštićena je lozinkom postavljenom na drugom uređaju.": "The sync folder is protected by a password set on another device.",
   "Na drugom uređaju uklonjena je lozinka.": "The password was removed on another device.",
+  "Mapa za sinkronizaciju više nije označena kao zaštićena, a nema potvrde da je lozinka uklonjena.":
+    "The sync folder is no longer marked as protected, and there is no proof that the password was removed.",
+  "Nema potvrde da je lozinka uklonjena na drugom uređaju.": "There is no proof that the password was removed on another device.",
+  "Prvo dovrši promjenu lozinke na ovom uređaju.": "First finish the change of password on this device.",
   "Baza je zaštićena lozinkom.": "The database is protected by a password.",
   "Baza je zaključana.": "The database is locked.",
   "Baza nije otvorena.": "The database is not open.",

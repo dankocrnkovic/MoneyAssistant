@@ -58,8 +58,9 @@ export async function protectDb(path: string, password: string, syncSalt: string
   protections.set(path, await invoke<SyncProtection>("db_protect", { path, password, syncSalt, resealFiles }));
 }
 
-export async function unprotectDb(path: string): Promise<void> {
-  await invoke<void>("db_unprotect", { path });
+/** Removes the password; the native side checks it once more. */
+export async function unprotectDb(path: string, password: string): Promise<void> {
+  await invoke<void>("db_unprotect", { path, password });
   protections.set(path, null);
 }
 

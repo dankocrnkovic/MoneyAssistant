@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { clearSyncConflicts, getSyncStatus, listDevices, removeDevice, type Db, type ReplicaInfo, type SyncStatus } from "@money/db";
 import { t, tc, tError, textLocale } from "../i18n/index.ts";
 import { onMobile, pickFolder, pickNewDbFile, protectionOf } from "../db.ts";
-import { acceptRemoval, keepHere, takeFolderPassword } from "../protection.ts";
+import { acceptRemoval, keepHere, restoreFolder, takeFolderPassword } from "../protection.ts";
 import { AskPassword } from "./PasswordDialogs.tsx";
 import { CloudStart, SigningIn } from "./CloudStart.tsx";
 import { ConfirmDialog, rich } from "./Modal.tsx";
@@ -45,6 +45,8 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
   /** Waiting for a password: of the folder this database syncs with, or to join (then what to do with it). */
   const [asking, setAsking] = useState<{ join: ((password: string) => Promise<string | null>) | null } | null>(null);
   const [changing, setChanging] = useState(false);
+  /** The folder is no longer protected, and the user chose what happens here: waiting for the password. */
+  const [afterRemoval, setAfterRemoval] = useState<"keep" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   /** Waiting for the provider's page (on a computer in the browser, where it can be closed). */
@@ -140,12 +142,12 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
     }
   };
 
-  /** Another device removed the password: here too, or the folder is protected again. */
-  const afterRemoval = async (accept: boolean) => {
+  /** The folder says it is readable, with no proof that the password was removed: it is protected again. */
+  const restore = async () => {
     setError(null);
     setChanging(true);
     try {
-      await (accept ? acceptRemoval(db, dbPath) : keepHere(db, dbPath));
+      await restoreFolder(db, dbPath);
     } catch (e) {
       setError(tError(e));
     } finally {
@@ -198,7 +200,7 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
             <span className="settings-label">{t("Stanje")}</span>
             <span>
               {busy ? t("Sinkroniziram…")
-                : run?.code === "password-needed" || run?.code === "password-removed" ? <span className="amt neg">{t("Zaustavljeno")}</span>
+                : run?.code === "password-needed" || run?.code === "password-removed" || run?.code === "folder-unprotected" ? <span className="amt neg">{t("Zaustavljeno")}</span>
                 : run?.error ? <span className="amt neg">{tError(run.error)}</span>
                 : run ? t("Sinkronizirano {time}", { time: timeFmt.format(new Date(run.at)) })
                 : t("Još nije sinkronizirano")}
@@ -248,8 +250,18 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
             <div className="sync-password">
               <p>{t("Na drugom uređaju uklonjena je lozinka i mapa više nije šifrirana. Ako to nije tvoja promjena, zadrži lozinku.")}</p>
               <div className="form-inline">
-                <button className="btn primary" disabled={changing} onClick={() => void afterRemoval(false)}>{t("Zadrži lozinku")}</button>
-                <button className="btn" disabled={changing} onClick={() => void afterRemoval(true)}>{t("Ukloni i ovdje")}</button>
+                <button className="btn primary" onClick={() => setAfterRemoval("keep")}>{t("Zadrži lozinku")}</button>
+                <button className="btn" onClick={() => setAfterRemoval("remove")}>{t("Ukloni i ovdje")}</button>
+              </div>
+            </div>
+          )}
+          {!busy && run?.code === "folder-unprotected" && (
+            <div className="sync-password">
+              <p>{t("Mapa za sinkronizaciju više nije označena kao šifrirana, a nijedan uređaj s lozinkom nije potvrdio da ju je uklonio. To se događa kad je lozinka uklonjena na uređaju s verzijom aplikacije do 0.9.0, ili kad je netko mijenjao mapu. Ništa nije ni primljeno ni poslano.")}</p>
+              <p>{t("Ako lozinku nisi uklonio ti, zadrži je: mapa se opet označava kao šifrirana, a čitljive datoteke u njoj se ne čitaju.")}</p>
+              <div className="form-inline">
+                <button className="btn primary" disabled={changing} onClick={() => void restore()}>{t("Zadrži lozinku")}</button>
+                <button className="btn" disabled={changing} onClick={() => setAfterRemoval("remove")}>{t("Ukloni i ovdje")}</button>
               </div>
             </div>
           )}
@@ -340,6 +352,22 @@ export function SyncSettings({ db, dbPath, onSwitchDb, onChanged }: Props) {
             </p>
             {cloud && <p>{t("Time mu se ne oduzima pristup. Ako je uređaj izgubljen, ukloni aplikaciju u svom Microsoft ili Google računu.")}</p>}
           </>} />
+      )}
+      {afterRemoval === "remove" && (
+        <AskPassword title={t("Uklanjanje lozinke")} onClose={() => setAfterRemoval(null)} confirmLabel={t("Ukloni lozinku")} busyLabel={t("Uklanjam zaštitu…")}
+          message={t("Baza, nove kopije i spremljeni računi na ovom uređaju opet će biti čitljivi, a u mapu za sinkronizaciju ići će nešifrirani. Za potvrdu upiši lozinku.")}
+          onSubmit={async (p) => {
+            await acceptRemoval(db, dbPath, p);
+            setAfterRemoval(null);
+          }} />
+      )}
+      {afterRemoval === "keep" && (
+        <AskPassword title={t("Zadržavanje lozinke")} onClose={() => setAfterRemoval(null)} confirmLabel={t("Zadrži lozinku")} busyLabel={t("Šifriram…")}
+          message={t("Mapa će opet biti šifrirana, novim ključem iz iste lozinke. Ostali uređaji jednom će tražiti lozinku. Za potvrdu je upiši.")}
+          onSubmit={async (p) => {
+            await keepHere(db, dbPath, p);
+            setAfterRemoval(null);
+          }} />
       )}
       {asking && (
         <AskPassword title={t("Lozinka baze")} onClose={() => setAsking(null)} confirmLabel={asking.join ? t("Preuzmi bazu") : t("Potvrdi")}
