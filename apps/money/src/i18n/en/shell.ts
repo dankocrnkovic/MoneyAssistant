@@ -73,6 +73,7 @@ export const shell: Record<string, string> = {
   "Otvori uvezenu bazu": "Open the imported database",
   "Pokušaj ponovno…": "Try again…",
   "Uvoz iz Microsoft Money (.mny)": "Import from Microsoft Money (.mny)",
+  "Datoteka sadrži tablicu neispravnog naziva: {name}": "The file has a table with an invalid name: {name}",
   "U pregledniku (razvojni način) baza se zadaje pri pokretanju razvojnog poslužitelja.":
     "In the browser (development mode) the database is set when the development server starts.",
   "Nedavno otvarane": "Recently opened",

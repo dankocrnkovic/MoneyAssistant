@@ -31,6 +31,25 @@ fn sqlite_type(jet: &str) -> &'static str {
     }
 }
 
+/// A table or column name from the Money file as an SQL name. Whatever the file calls it, it
+/// stays one name: the file comes from outside and is not trusted.
+fn ident(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+/// The exporter's file of one table, `<name>.jsonl` in its output folder. A name that would lead
+/// out of that folder is refused.
+fn table_file(json_dir: &Path, table: &str) -> Result<PathBuf, String> {
+    let plain = !table.is_empty()
+        && table != "."
+        && table != ".."
+        && !table.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':'));
+    if !plain {
+        return Err(format!("Datoteka sadrži tablicu neispravnog naziva: {table:?}"));
+    }
+    Ok(json_dir.join(format!("{table}.jsonl")))
+}
+
 struct JavaSetup {
     java: PathBuf,
     classpath: String,
@@ -174,12 +193,38 @@ async fn export_to_raw(setup: JavaSetup, mny_path: String, password: Option<Stri
     }
 
     // 2. JSONL → SQLite (raw tables, column list, views).
+    let db_path = work.join("money_raw.sqlite");
+    let loaded = async {
+        let pool = open_pool(&db_path).await?;
+        match fill_raw(&pool, &json_dir).await {
+            Ok(()) => Ok(pool),
+            Err(e) => {
+                pool.close().await;
+                Err(e)
+            }
+        }
+    }
+    .await;
+    match loaded {
+        Ok(pool) => {
+            let _ = std::fs::remove_dir_all(&json_dir);
+            Ok((db_path, pool))
+        }
+        Err(e) => {
+            // The exported tables are readable: none of them stays behind when this fails.
+            let _ = std::fs::remove_dir_all(&work);
+            Err(e)
+        }
+    }
+}
+
+/// Loads the exporter's output in `json_dir` into the raw database: the tables, the list of
+/// their columns and the views.
+async fn fill_raw(pool: &SqlitePool, json_dir: &Path) -> Result<(), String> {
     let schema: Map<String, JsonValue> = serde_json::from_str(
         &std::fs::read_to_string(json_dir.join("schema.json")).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
-    let db_path = work.join("money_raw.sqlite");
-    let pool = open_pool(&db_path).await?;
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     let mut columns_rows: Vec<(String, String, String, i64)> = Vec::new();
     for (table, cols) in &schema {
@@ -187,10 +232,11 @@ async fn export_to_raw(setup: JavaSetup, mny_path: String, password: Option<Stri
         let names: Vec<String> = cols.iter().map(|c| c["name"].as_str().unwrap_or_default().to_string()).collect();
         let ddl = cols
             .iter()
-            .map(|c| format!("\"{}\" {}", c["name"].as_str().unwrap_or_default(), sqlite_type(c["type"].as_str().unwrap_or_default())))
+            .map(|c| format!("{} {}", ident(c["name"].as_str().unwrap_or_default()), sqlite_type(c["type"].as_str().unwrap_or_default())))
             .collect::<Vec<_>>()
             .join(", ");
-        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TABLE \"{table}\" ({ddl})")))
+        let file = table_file(json_dir, table)?;
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TABLE {} ({ddl})", ident(table))))
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;
@@ -203,10 +249,11 @@ async fn export_to_raw(setup: JavaSetup, mny_path: String, password: Option<Stri
             ));
         }
         let insert = format!(
-            "INSERT INTO \"{table}\" VALUES ({})",
+            "INSERT INTO {} VALUES ({})",
+            ident(table),
             names.iter().map(|_| "?").collect::<Vec<_>>().join(", ")
         );
-        let file = std::fs::File::open(json_dir.join(format!("{table}.jsonl"))).map_err(|e| e.to_string())?;
+        let file = std::fs::File::open(file).map_err(|e| e.to_string())?;
         for line in BufReader::new(file).lines() {
             let line = line.map_err(|e| e.to_string())?;
             if line.trim().is_empty() {
@@ -240,9 +287,7 @@ async fn export_to_raw(setup: JavaSetup, mny_path: String, password: Option<Stri
                 .map_err(|e| format!("views.sql: {e}"))?;
         }
     }
-    tx.commit().await.map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_dir_all(&json_dir);
-    Ok((db_path, pool))
+    tx.commit().await.map_err(|e| e.to_string())
 }
 
 /// Reads from a raw file made by `mny_export`. Values keep their SQLite type; BLOBs come back as null.
@@ -302,6 +347,27 @@ mod tests {
         assert_eq!(plain_path(Path::new(r"\\?\C:\Users\x\Money")), PathBuf::from(r"C:\Users\x\Money"));
         assert_eq!(plain_path(Path::new(r"\\?\UNC\server\share\m")), PathBuf::from(r"\\server\share\m"));
         assert_eq!(plain_path(Path::new(r"C:\plain")), PathBuf::from(r"C:\plain"));
+    }
+
+    #[test]
+    fn names_from_the_file_stay_names() {
+        let dir = Path::new("out");
+        assert_eq!(table_file(dir, "TRN").unwrap(), dir.join("TRN.jsonl"));
+        assert_eq!(table_file(dir, "Tax Rate Custom Pool").unwrap(), dir.join("Tax Rate Custom Pool.jsonl"));
+        for name in ["", ".", "..", "../x", "..\\x", "a/b", "a\\b", "C:x", "a\nb"] {
+            assert!(table_file(dir, name).is_err(), "{name:?}");
+        }
+
+        // A name that tries to end the statement and start another one makes one odd table.
+        let table = "T\" (a); CREATE TABLE other (a); --";
+        let column = "c\" INTEGER); CREATE TABLE other (a); --";
+        let names: Vec<String> = tauri::async_runtime::block_on(async {
+            let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TABLE {} ({} INTEGER)", ident(table), ident(column)))).execute(&pool).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO {} VALUES (?)", ident(table)))).bind(1).execute(&pool).await.unwrap();
+            sqlx::query_scalar("SELECT name FROM sqlite_master UNION ALL SELECT name FROM pragma_table_info(?)").bind(table).fetch_all(&pool).await.unwrap()
+        });
+        assert_eq!(names, [table, column]);
     }
 
     #[test]

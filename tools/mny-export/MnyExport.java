@@ -40,6 +40,8 @@ public class MnyExport {
             boolean firstTable = true;
             Set<String> names = new TreeSet<>(db.getTableNames());
             for (String name : names) {
+                // The name becomes a file name: one that would lead out of the output folder is refused.
+                if (!plainName(name)) throw new IOException("Unsupported table name: " + name);
                 Table t = db.getTable(name);
                 if (!firstTable) schema.append(",\n");
                 firstTable = false;
@@ -67,6 +69,11 @@ public class MnyExport {
             schema.append("\n}\n");
             Files.writeString(out.resolve("schema.json"), schema.toString(), StandardCharsets.UTF_8);
         }
+    }
+
+    static boolean plainName(String name) {
+        return !name.isEmpty() && !name.equals(".") && !name.equals("..")
+            && name.chars().noneMatch(c -> c < 0x20 || c == '/' || c == '\\' || c == ':');
     }
 
     static String rowJson(Table t, Row r) {
