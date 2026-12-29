@@ -230,6 +230,11 @@ input { font: inherit; }
   margin-left: 6px; font-size: 10.5px; padding: 1px 5px; border-radius: 4px;
   background: var(--accent-soft); color: var(--accent);
 }
+/* A name with badges after it: only the name is cut short, down to about 90px; where even that
+   does not fit, the badges go to a line below. */
+.with-badges { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.with-badges > .ellipsis { flex: 1 1 90px; min-width: 0; max-width: max-content; }
+.with-badges > .badge.badge { flex: none; margin-left: 0; white-space: nowrap; }
 
 /* ---------- budget ---------- */
 .month-picker { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--muted); }
@@ -482,7 +487,6 @@ html.private .sensitive-chart :is(.y-label, .tt-row) { filter: blur(0.42em); use
 .payee-cols.line { min-height: 38px; border-bottom: 1px solid var(--border); }
 .payee-cols.line:hover { background: var(--row-hover); }
 .payee-cols.line:hover .row-actions { opacity: 1; }
-.payee-cols .badge { margin-left: 8px; }
 .th { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; text-align: left; }
 .th.num { text-align: right; }
 .th:hover { color: var(--text); }
@@ -645,7 +649,7 @@ button.home-list-row:hover { background: var(--row-hover); }
 
 /* ---------- portfolio ---------- */
 /* Columns shrink with the card; a narrow card (small window, menu open) drops the Share column. */
-.card:has(:is(.pf-cols, .bill-cols, .cf-cols, .cfm-cols, .an-cols, .payee-cols)) { container-type: inline-size; }
+.card:has(:is(.pf-cols, .bill-cols, .bills-cols, .cf-cols, .cfm-cols, .an-cols, .payee-cols)) { container-type: inline-size; }
 .pf-cols {
   display: grid;
   grid-template-columns:
@@ -665,8 +669,9 @@ button.home-list-row:hover { background: var(--row-hover); }
 .pf-cols.line { min-height: 42px; border-bottom: 1px solid var(--border); cursor: pointer; }
 .pf-cols.grid-head, .pf-cols.line { margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; }
 .pf-cols.line:hover, .pf-cols.line.expanded { background: var(--row-hover); }
-.pf-cols .badge { margin-left: 8px; }
 .pf-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 550; }
+.pf-name > .with-badges { flex: 1; }
+.pf-name .pf-institution { flex-basis: 60px; }
 .pf-caret { color: var(--muted); width: 10px; font-size: 11px; }
 .pf-history { margin: 0 -8px; padding: 4px 8px 8px 30px; background: var(--row-odd); border-bottom: 1px solid var(--border); }
 .pf-hist-cols {
@@ -922,7 +927,7 @@ button.home-list-row:hover { background: var(--row-hover); }
    Columns get narrower and long texts take two lines; then the least needed column goes, and what
    still does not fit scrolls sideways inside its card. Phones have their own layout below. */
 @media (min-width: 701px) {
-  .card:has(> .table > .grid-head:is(.pf-cols, .bill-cols, .cf-cols, .cfm-cols, .an-cols, .payee-cols)),
+  .card:has(> .table > .grid-head:is(.pf-cols, .bill-cols, .bills-cols, .cf-cols, .cfm-cols, .an-cols, .payee-cols)),
   .card:has(> .grid-head:is(.pf-cols, .bill-cols, .cf-cols, .cfm-cols, .an-cols, .payee-cols)) { overflow-x: auto; flex: none; }
 
   @container (max-width: 780px) {
@@ -940,7 +945,7 @@ button.home-list-row:hover { background: var(--row-hover); }
       gap: 8px;
     }
     .pf-cols.line { padding-top: 7px; padding-bottom: 7px; }
-    .pf-cols .pf-name > .ellipsis { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
+    .pf-cols .pf-name .ellipsis:not(.pf-institution) { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
     .pf-cols.line > :nth-child(6) .small-note { display: block; line-height: 1.25; }
     .pf-hist-cols { grid-template-columns: 78px 64px 130px 90px minmax(0, 1.2fr) minmax(0, 1fr) 84px; gap: 8px; }
 
@@ -949,6 +954,9 @@ button.home-list-row:hover { background: var(--row-hover); }
     .cf-cols { grid-template-columns: 80px minmax(116px, 1.3fr) minmax(90px, 1.2fr) 88px 90px 104px; }
     .bill-cols > :nth-child(5), .cf-cols > :nth-child(4) { display: none; }
     .cfm-cols { grid-template-columns: minmax(120px, 1fr) repeat(4, 100px); }
+    /* Bills: without the date received */
+    .table .bills-cols { grid-template-columns: minmax(130px, 1.4fr) minmax(70px, 1fr) 78px 78px 104px 112px; gap: 8px; }
+    .bills-cols > :nth-child(1) { display: none; }
   }
   @container (max-width: 680px) {
     .payee-cols { grid-template-columns: minmax(150px, 1fr) 90px 84px 96px 120px; gap: 10px; }
@@ -1222,6 +1230,12 @@ button.home-list-row:hover { background: var(--row-hover); }
   .cfm-cols { min-width: 0; grid-template-columns: minmax(0, 1fr) repeat(3, auto); font-size: 13px; }
   .cfm-cols > :nth-child(4) { display: none; }
   .cfm-cols .small-note { display: block; }
+  /* One grid for the whole table, so the headers stay above amounts of any length. */
+  @supports (grid-template-columns: subgrid) {
+    .table:has(> .cfm-cols) { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); column-gap: 10px; }
+    .table > .cfm-cols { grid-column: 1 / -1; grid-template-columns: subgrid; }
+  }
+  .cfm-cols.grid-head > .num { white-space: normal; max-width: 76px; justify-self: end; }
 
   /* Analytics: the transactions of a selection */
   .tx-cols.line { grid-template-areas: "payee payee amount" "date cat cat" "memo memo acct"; }

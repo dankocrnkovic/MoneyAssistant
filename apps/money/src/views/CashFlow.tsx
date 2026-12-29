@@ -290,8 +290,8 @@ function ItemRow({ it, threshold, actions }: {
   return (
     <div className={"cf-cols line" + (it.overdue ? " overdue" : "") + (it.source === "estimate" ? " estimate" : "")} title={title}>
       <span className="date">{formatDate(it.date)}</span>
-      <span className="ellipsis">
-        {label}
+      <span className="with-badges">
+        <span className="ellipsis" title={title ? undefined : label}>{label}</span>
         {it.overdue && <span className="badge warn-badge" title={t("Rok {date}", { date: formatDate(it.dueDate) })}>{t("zakašnjelo")}</span>}
         {it.source === "entered" && <span className="badge" title={t("Već unesena transakcija s budućim datumom")}>{t("uneseno")}</span>}
       </span>

@@ -5,10 +5,9 @@
 .bills-empty { padding: 8px 2px; }
 .bills-cols {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1.4fr) minmax(0, 1fr) 92px 100px 120px auto;
+  grid-template-columns: 92px minmax(130px, 1.4fr) minmax(90px, 1fr) 92px 100px 120px 112px;
   gap: 12px; align-items: center;
 }
-.bills-cols .badge { margin-left: 6px; }
 .bills-cols .row-actions { justify-content: flex-end; }
 .bill-due { color: var(--accent); font-weight: 600; }
 .bills-cols .date.overdue { color: var(--neg); }
@@ -35,7 +34,7 @@
 .bill-barcode-big { display: block; width: 100%; background: #fff; border: 0; border-radius: 8px; padding: 4% 5%; cursor: zoom-out; }
 .bill-barcode-big svg { width: 100%; height: auto; display: block; }
 /* "račun" next to an instance in Upcoming that has a bill from mail. */
-.badge.bill-badge { background: transparent; border: 1px solid var(--pos); color: var(--pos); margin-left: 8px; }
+.badge.bill-badge { background: transparent; border: 1px solid var(--pos); color: var(--pos); }
 /* Drag and drop of PDF bills onto the screen. */
 .bills-view { position: relative; }
 .bills-drop {

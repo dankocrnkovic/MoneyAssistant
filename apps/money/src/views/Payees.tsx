@@ -120,8 +120,8 @@ export function Payees({ db, version, onChanged, onAnalyze }: Props) {
           {rows.map((p) => (
             <div key={p.id} className={"payee-cols line" + (p.hidden ? " hidden-cat" : "")}>
               {inline?.mode === "rename" && inline.id === p.id ? inlineInput : (
-                <span className="ellipsis cat-name" onDoubleClick={() => setInline({ mode: "rename", id: p.id, text: p.name })}>
-                  {p.name}
+                <span className="with-badges cat-name" onDoubleClick={() => setInline({ mode: "rename", id: p.id, text: p.name })}>
+                  <span className="ellipsis" title={p.name}>{p.name}</span>
                   {p.hidden && <span className="badge">{t("skriven")}</span>}
                   {p.recurring > 0 && <span className="badge" title={t("Koristi se u ponavljajućim stavkama")}>{t("ponavljajuće")}</span>}
                 </span>

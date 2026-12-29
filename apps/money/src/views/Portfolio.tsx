@@ -320,10 +320,10 @@ function HoldingRows({ db, version, h, expanded, onToggle, onTrade, onEdit, onCh
       <div className={"pf-cols line" + (expanded ? " expanded" : "")} onClick={onToggle}>
         <span className="pf-name">
           <span className="pf-caret" aria-hidden="true">{expanded ? "▾" : "▸"}</span>
-          <span className="ellipsis">
-            {h.name}
+          <span className="with-badges">
+            <span className="ellipsis" title={h.name}>{h.name}</span>
             {h.symbol && <span className="badge">{h.symbol}</span>}
-            {h.institution && <span className="muted small-note"> · {h.institution}</span>}
+            {h.institution && <span className="ellipsis pf-institution muted small-note">· {h.institution}</span>}
           </span>
         </span>
         {cells}

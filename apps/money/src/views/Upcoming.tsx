@@ -127,8 +127,8 @@ export function Upcoming({ db, version, accounts, onChanged }: Props) {
                       ? t("Prema rasporedu: {date}", { date: formatDate(b.scheduledDate) }) : undefined}>
                       {formatDate(b.dueDate)}
                     </span>
-                    <span className="ellipsis">
-                      {b.payee}
+                    <span className="with-badges">
+                      <span className="ellipsis" title={b.payee ?? undefined}>{b.payee}</span>
                       {b.overridden && <span className="badge changed-badge" title={t("Ova pojava je izmijenjena; serija je ista.")}>{t("izmijenjeno")}</span>}
                       {bill && (
                         <span className="badge bill-badge" title={bill.dueDate

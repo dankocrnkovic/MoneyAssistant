@@ -297,8 +297,8 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
                 return (
                   <div key={b.id} className="bills-cols line">
                     <span className="date">{formatDate(b.receivedAt.slice(0, 10))}</span>
-                    <span className="ellipsis" title={[b.sender, b.subject].filter(Boolean).join(" · ")}>
-                      {b.payeeName ?? b.sender ?? b.subject}
+                    <span className="with-badges" title={[b.sender, b.subject].filter(Boolean).join(" · ")}>
+                      <span className="ellipsis">{b.payeeName ?? b.sender ?? b.subject}</span>
                       {b.extractedBy === "text" && (
                         <span className="badge" title={t("Bez barkoda; podaci su pročitani iz teksta računa.")}>{t("tekst")}</span>
                       )}
