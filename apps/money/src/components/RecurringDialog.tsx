@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { addMonths, formatDate, formatMoney, parseHrDate, todayIso, type Frequency } from "@money/core";
 import {
   saveRecurring,
@@ -34,15 +34,21 @@ interface Props {
   accounts: AccountSummary[];
   payees: PayeeOption[];
   categories: CategoryOption[];
-  /** Item to edit, or null for a new one. */
+  /** Item to edit, or a new one: null, or without an id when it is filled in already. */
   initial: RecurringInput | null;
-  onSaved: () => void;
+  /** Shown above the form. */
+  header?: ReactNode;
+  /** "Spremi" by default. */
+  submitLabel?: string;
+  /** Waited for, so a second click cannot save the item twice. */
+  onSaved: (id: string) => void | Promise<void>;
   onDelete?: () => void;
   onClose: () => void;
 }
 
 /** Create or edit a recurring item: the transaction it enters and its schedule. */
-export function RecurringDialog({ db, accounts, payees, categories, initial, onSaved, onDelete, onClose }: Props) {
+export function RecurringDialog({ db, accounts, payees, categories, initial, header, submitLabel, onSaved, onDelete, onClose }: Props) {
+  const isNew = !initial?.id;
   const open = accounts.filter((a) => !a.closed || a.id === initial?.accountId || a.id === initial?.transferAccountId);
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "?";
   const catPath = useMemo(() => new Map(categories.map((c) => [c.id, c.path])), [categories]);
@@ -60,7 +66,7 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, onS
   const [splits, setSplits] = useState<SplitInput[]>(initial?.splits ?? []);
   const [splitOpen, setSplitOpen] = useState(false);
   const [deposit, setDeposit] = useState((initial?.amount ?? -1) > 0);
-  const [amountText, setAmountText] = useState(initial ? formatMoney(Math.abs(initial.amount)) : "");
+  const [amountText, setAmountText] = useState(initial?.amount ? formatMoney(Math.abs(initial.amount)) : "");
   const [memo, setMemo] = useState(initial?.memo ?? "");
   const [frequency, setFrequency] = useState<Frequency>(initial?.frequency ?? "monthly");
   const [interval, setInterval] = useState(String(initial?.interval ?? 1));
@@ -112,8 +118,7 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, onS
     };
     setSaving(true);
     try {
-      await saveRecurring(db, input);
-      onSaved();
+      await onSaved(await saveRecurring(db, input));
     } catch (e) {
       setError(tError(e));
     } finally {
@@ -123,7 +128,8 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, onS
 
   const unit = frequency === "once" ? null : units()[frequency];
   return (
-    <Modal title={initial ? t("Uređivanje ponavljajuće stavke") : t("Nova ponavljajuća stavka")} onClose={onClose} width={640}>
+    <Modal title={isNew ? t("Nova ponavljajuća stavka") : t("Uređivanje ponavljajuće stavke")} onClose={onClose} width={640}>
+      {header}
       <div className="form-grid" onKeyDown={(e) => {
         if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement) && !e.defaultPrevented) {
           e.preventDefault();
@@ -206,7 +212,7 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, onS
         <label htmlFor="rec-next">{frequency === "once" ? t("Datum") : t("Sljedeći rok")}</label>
         <div className="form-inline">
           <DateInput id="rec-next" value={nextText} onChange={setNextText} />
-          {initial && <span className="muted small-note">{t("Izmjena vrijedi od ove pojave nadalje; unesene transakcije se ne mijenjaju.")}</span>}
+          {!isNew && <span className="muted small-note">{t("Izmjena vrijedi od ove pojave nadalje; unesene transakcije se ne mijenjaju.")}</span>}
         </div>
 
         {frequency !== "once" && (
@@ -253,7 +259,7 @@ export function RecurringDialog({ db, accounts, payees, categories, initial, onS
         {onDelete && <button className="btn danger-outline" onClick={onDelete}>{t("Obriši stavku")}</button>}
         <span className="spacer" />
         <button className="btn" onClick={onClose}>{t("Odustani")}</button>
-        <button className="btn primary" onClick={() => void save()} disabled={saving}>{t("Spremi")}</button>
+        <button className="btn primary" onClick={() => void save()} disabled={saving}>{submitLabel ?? t("Spremi")}</button>
       </div>
 
       {splitOpen && (

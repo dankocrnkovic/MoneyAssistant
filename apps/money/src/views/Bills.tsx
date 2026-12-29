@@ -333,7 +333,7 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
       </div>
 
       {linking && (
-        <LinkBillDialog db={db} bill={linking} onClose={() => setLinking(null)}
+        <LinkBillDialog db={db} bill={linking} accounts={accounts} onClose={() => setLinking(null)}
           onLinked={() => { setLinking(null); refresh(); }} />
       )}
       {entering && (

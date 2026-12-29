@@ -1,11 +1,12 @@
 import {
-  addDays, adjustSplits, formatHub3Reference, matchBill, nextDue, payeeNamesMatch, referencePrefix, senderKey, suggestRecurring,
+  addDays, adjustSplits, formatHub3Reference, matchBill, nextDue, payeeNameFromMerchant, payeeNamesMatch, referencePrefix, senderKey, suggestRecurring,
   type BillRuleKey, type Cents, type Frequency, type IsoDate, type BillSplit,
 } from "@money/core";
 import { SEEN_PREFIX } from "./billMerge.ts";
 import type { Db, Statement } from "./driver.ts";
 import { listUpcoming, type UpcomingBill } from "./queries.ts";
-import { getRecurringDraft, type RecurringDraft } from "./recurring.ts";
+import { suggestReceiptExpense } from "./receipts.ts";
+import { getRecurringDraft, type RecurringDraft, type RecurringInput } from "./recurring.ts";
 import { newId } from "./write.ts";
 
 /**
@@ -563,6 +564,41 @@ export async function getBillDraft(db: Db, billId: string): Promise<BillDraft> {
  */
 export async function knownBillAccounts(db: Db, recurringId: string): Promise<string[]> {
   return [...new Set((await listBillRules(db, recurringId)).map((r) => r.iban).filter((i): i is string => !!i))];
+}
+
+/**
+ * A new recurring item for a bill that has none yet, to confirm in its form: monthly from the
+ * bill's due date, with the payee, category and account that this database's history suggests (as
+ * for a receipt). The bill's own description names one month, so it is not taken as the memo.
+ */
+export async function draftRecurringForBill(
+  db: Db, billId: string, opts: { accountId: string; today: IsoDate },
+): Promise<RecurringInput> {
+  const bill = await getInboxBill(db, billId);
+  if (!bill) throw new Error("Račun više ne postoji.");
+  const issuer = (bill.payeeName ?? bill.sender?.replace(/<[^>]*>/, "").replace(/"/g, ""))?.trim() || null;
+  const { input: s, payee } = await suggestReceiptExpense(db, {
+    merchant: issuer, headerLines: issuer ? [issuer] : [], oib: null, date: null, time: null, total: bill.amount,
+    payment: null, receiptNumber: null, jir: null, conflicts: [],
+  }, opts);
+  // A catch-all payee for a kind of shop is right for a receipt, not for who sends the bills.
+  const known = payee.kind === "existing" && payee.via !== "kind";
+  return {
+    accountId: s.accountId,
+    payeeId: known ? s.payeeId : null,
+    payeeName: known ? s.payeeName : payeeNameFromMerchant(issuer),
+    categoryId: s.categoryId,
+    transferAccountId: null,
+    amount: s.amount,
+    memo: null,
+    splits: s.splits,
+    frequency: "monthly",
+    interval: 1,
+    nextDate: bill.dueDate ?? bill.receivedAt.slice(0, 10),
+    endDate: null,
+    remaining: null,
+    autoEnterDays: null,
+  };
 }
 
 /**

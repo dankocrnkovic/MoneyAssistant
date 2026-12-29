@@ -43,3 +43,11 @@
   display: flex; align-items: center; justify-content: center;
 }
 .bills-drop > div { font-size: 18px; font-weight: 600; color: var(--accent); }
+@media (max-width: 700px) {
+  /* Linking a bill: the item's name and amount on top, its due date and category below. */
+  .bill-link-item { grid-template: "payee amount" "due cat" / minmax(0, 1fr) auto; gap: 2px 10px; }
+  .bill-link-item > :nth-child(1) { grid-area: payee; }
+  .bill-link-item > :nth-child(2) { grid-area: cat; font-size: 12.5px; max-width: 48vw; }
+  .bill-link-item > :nth-child(3) { grid-area: due; font-size: 12.5px; }
+  .bill-link-item > :nth-child(4) { grid-area: amount; }
+}

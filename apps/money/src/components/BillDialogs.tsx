@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatHub3Reference, formatMoney } from "@money/core";
+import { formatHub3Reference, formatMoney, todayIso } from "@money/core";
 import {
-  getBillDraft, knownBillAccounts, linkBill, listPayees, suggestRecurringForBill,
-  type AccountSummary, type BillDraft, type Db, type InboxBill, type UpcomingBill,
+  draftRecurringForBill, getBillDraft, knownBillAccounts, linkBill, listPayees, suggestRecurringForBill,
+  type AccountSummary, type BillDraft, type Db, type InboxBill, type RecurringInput, type UpcomingBill,
 } from "@money/db";
 import { t, tError } from "../i18n/index.ts";
 import { Amount, formatDate } from "../format.tsx";
 import { useCategoryOptions } from "../categoryList.ts";
 import { useAsync } from "../useAsync.ts";
 import { inTauri, storedDbPath } from "../db.ts";
+import { spendingAccountId } from "../spendingAccount.ts";
 import { Modal } from "./Modal.tsx";
+import { RecurringDialog } from "./RecurringDialog.tsx";
 import { TransactionEditor } from "./TransactionEditor.tsx";
 import { viewFile } from "./FileViewer.tsx";
 import { hub3BarcodeSvg } from "../bills/barcode.ts";
@@ -34,11 +36,17 @@ function BillHeader({ bill }: { bill: InboxBill }) {
 /**
  * Links a bill to a recurring item. Items whose rules partly match come first, then by payee name
  * and amount. The link teaches the item's rule, so later bills of the issuer link themselves.
+ * An item that does not exist yet is made from here: its form filled in from the bill, linked on save.
  */
-export function LinkBillDialog({ db, bill, onClose, onLinked }: {
-  db: Db; bill: InboxBill; onClose: () => void; onLinked: () => void;
+export function LinkBillDialog({ db, bill, accounts: allAccounts, onClose, onLinked }: {
+  db: Db; bill: InboxBill; accounts: AccountSummary[]; onClose: () => void; onLinked: () => void;
 }) {
-  const { data: items, error: loadError } = useAsync(() => suggestRecurringForBill(db, bill.id), [db, bill.id]);
+  const [reload, setReload] = useState(0);
+  const { data: items, error: loadError } = useAsync(() => suggestRecurringForBill(db, bill.id), [db, bill.id, reload]);
+  const { data: payees } = useAsync(() => listPayees(db), [db]);
+  const categories = useCategoryOptions(db);
+  /** The new item as filled in from the bill, while its form is open. */
+  const [creating, setCreating] = useState<RecurringInput | null>(null);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +72,46 @@ export function LinkBillDialog({ db, bill, onClose, onLinked }: {
       setError(tError(e));
     }
   };
+  const create = async () => {
+    setError(null);
+    try {
+      setCreating(await draftRecurringForBill(db, bill.id, { accountId: spendingAccountId(allAccounts), today: todayIso() }));
+    } catch (e) {
+      setError(tError(e));
+    }
+  };
+  const created = async (id: string) => {
+    try {
+      await linkBill(db, bill.id, id);
+      onLinked();
+    } catch (e) {
+      // The item is saved: back to the list with it chosen, so that it is not made twice.
+      setCreating(null);
+      setQuery("");
+      setChosen(id);
+      setReload((n) => n + 1);
+      setError(tError(e));
+    }
+  };
+
+  if (creating && payees && categories) {
+    return (
+      <RecurringDialog
+        db={db}
+        accounts={allAccounts}
+        payees={payees}
+        categories={categories}
+        initial={creating}
+        header={<>
+          <BillHeader bill={bill} />
+          <p className="muted modal-hint">{t("Podaci su s računa. Dopuni što treba; kad spremiš stavku, račun se odmah povezuje s njom.")}</p>
+        </>}
+        submitLabel={t("Spremi i poveži")}
+        onClose={() => setCreating(null)}
+        onSaved={created}
+      />
+    );
+  }
 
   return (
     <Modal title={t("Poveži račun sa stavkom")} onClose={onClose} width={620}>
@@ -95,6 +143,9 @@ export function LinkBillDialog({ db, bill, onClose, onLinked }: {
         </p>
       )}
       <div className="modal-actions">
+        <button className="btn" disabled={!payees || !categories} title={t("Stavka još ne postoji: napravi je iz podataka s računa")}
+          onClick={() => void create()}>{t("+ Nova stavka…")}</button>
+        <span className="spacer" />
         <button className="btn" onClick={onClose}>{t("Odustani")}</button>
         <button className="btn primary" disabled={!chosen} onClick={() => void link()}>{t("Poveži")}</button>
       </div>

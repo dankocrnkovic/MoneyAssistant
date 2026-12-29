@@ -4,7 +4,7 @@ import {
   addInboxBill, deleteRecurring, deleteTransaction, getBillDraft, getInboxBill, ignoreBill, linkBill, listBillRules,
   listInboxBills, listLinkedBills, knownMessageIds, migrate, MIGRATIONS, nextFreeInstance, saveInstanceOverride,
   saveTransaction, setBillVariableLine, reconcileBills, restoreBill, countBillsToHandle, getReadyBill, billsByTransaction,
-  markBillsSeen, startBillsSeen, skipRecurring, suggestRecurringForBill, getRecurringDraft, unlinkBill, knownBillAccounts, type NewInboxBill,
+  markBillsSeen, startBillsSeen, skipRecurring, suggestRecurringForBill, getRecurringDraft, unlinkBill, knownBillAccounts, draftRecurringForBill, saveRecurring, type NewInboxBill,
 } from "../src/index.ts";
 
 let db: NodeDb;
@@ -367,5 +367,41 @@ describe("housekeeping", () => {
     await addRecurring("VODA", { payee_id: "P2", amount: -2000 });
     const a = await addInboxBill(db, bill({ payeeName: "ZAGREBAČKI HOLDING d.o.o.", iban: HOLDING_IBAN, sender: "r@holding.hr" }));
     expect((await suggestRecurringForBill(db, a!.id)).map((i) => i.id)).toEqual(["VODA", "HEP"]);
+  });
+});
+
+describe("a new recurring item from a bill", () => {
+  const opts = { accountId: "A", today: "2026-12-29" };
+
+  it("is filled in with the issuer, amount and due date, and takes the bill and the later ones", async () => {
+    const a = await addInboxBill(db, bill({ payeeName: "PLIN-Opskrba d.o.o.", iban: HOLDING_IBAN, sender: "r@plin.hr", amount: 4791,
+      dueDate: "2026-11-05", reference: "555-1" }));
+    const draft = await draftRecurringForBill(db, a!.id, opts);
+    expect(draft).toMatchObject({ accountId: "A", payeeId: null, payeeName: "PLIN-Opskrba", categoryId: null, amount: -4791,
+      memo: null, splits: [], frequency: "monthly", interval: 1, nextDate: "2026-11-05", endDate: null, remaining: null, autoEnterDays: null });
+    expect(draft.id).toBeUndefined();
+
+    const id = await saveRecurring(db, { ...draft, categoryId: "bills" });
+    await linkBill(db, a!.id, id);
+    expect(await getInboxBill(db, a!.id)).toMatchObject({ status: "linked", recurringId: id, instance: 0 });
+    const next = await addInboxBill(db, bill({ payeeName: "PLIN-Opskrba d.o.o.", iban: HOLDING_IBAN, sender: "r@plin.hr", amount: 5000,
+      dueDate: "2026-12-05", reference: "555-2" }));
+    expect(next).toMatchObject({ status: "linked", recurringId: id, instance: 1 });
+  });
+
+  it("takes the payee that is there already, with its account and usual category", async () => {
+    await db.execute("INSERT INTO account (id, name, type, currency, opening_balance) VALUES ('B','Drugi','bank','EUR',0)");
+    await saveTransaction(db, { accountId: "B", date: "2026-10-05", amount: -2000, payeeId: "P2", payeeName: null, categoryId: "water",
+      transferAccountId: null, memo: null, number: null, splits: [] });
+    const a = await addInboxBill(db, bill({ payeeName: "ZAGREBAČKI HOLDING d.o.o.", iban: HOLDING_IBAN, sender: "r@holding.hr" }));
+    expect(await draftRecurringForBill(db, a!.id, opts)).toMatchObject(
+      { accountId: "B", payeeId: "P2", payeeName: "Zagrebački holding", categoryId: "water", amount: -5120, nextDate: "2026-12-10" });
+  });
+
+  it("leaves empty what the bill does not say", async () => {
+    const a = await addInboxBill(db, bill({ payeeName: null, iban: null, sender: '"Vodovod Primjer" <racuni@primjer.hr>', amount: null }));
+    expect(await draftRecurringForBill(db, a!.id, opts)).toMatchObject({ payeeName: "Vodovod Primjer", amount: 0 });
+    const b = await addInboxBill(db, bill({ payeeName: null, iban: null, sender: "racuni@primjer.hr", amount: null }));
+    expect((await draftRecurringForBill(db, b!.id, opts)).amount).toBe(0);
   });
 });

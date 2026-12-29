@@ -142,6 +142,11 @@ export const bills: Record<string, string> = {
   "Traži stavku…": "Search items…",
   "Nema takve stavke.": "No such item.",
   "Poveži": "Link",
+  "+ Nova stavka…": "+ New item…",
+  "Stavka još ne postoji: napravi je iz podataka s računa": "The item does not exist yet: make it from the bill's details",
+  "Podaci su s računa. Dopuni što treba; kad spremiš stavku, račun se odmah povezuje s njom.":
+    "The details are from the bill. Fill in the rest; when you save the item, the bill is linked to it right away.",
+  "Spremi i poveži": "Save and link",
   "IBAN": "IBAN",
   "Model i poziv na broj": "Model and reference",
   "Opis plaćanja": "Payment description",

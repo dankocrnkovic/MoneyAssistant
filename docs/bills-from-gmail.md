@@ -61,6 +61,8 @@ A new bill says *waiting to be linked*. A recurring item is something you pay re
 2. Choose the item. The most likely ones are at the top.
 3. Click **Link**.
 
+If you have no such item yet, click **+ New item…** in the same window. The form opens with the issuer, the amount and the due date from the bill. Check the category and how often it repeats, then click **Save and link**.
+
 You do this once for each sender. The app remembers it and links the next bills by itself.
 
 A bill that asks for payment to **another account** than the earlier bills of that item is never linked by itself, even when the sender and the payment reference look right, because anyone can copy those. It waits to be linked, and when you link it the app shows both accounts. Check the new account with the issuer before you pay; once you link the bill, later bills to that account link themselves.
