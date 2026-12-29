@@ -1,10 +1,11 @@
 /**
  * Dev-only Vite plugin: exposes a local SQLite file over HTTP so the UI can run in a normal
  * browser (without the Tauri shell) during development. Served on the Vite dev server only,
- * which listens on localhost. Never part of a build.
+ * and only to the app's own page on this computer (guard.ts). Never part of a build.
  */
 import { DatabaseSync } from "node:sqlite";
 import type { Plugin } from "vite";
+import { allowed } from "./guard.ts";
 
 export function devDbServer(dbPath: string): Plugin {
   let db: DatabaseSync | null = null;
@@ -20,6 +21,7 @@ export function devDbServer(dbPath: string): Plugin {
     apply: "serve",
     configureServer(server) {
       server.middlewares.use("/__dev_db", (req, res) => {
+        if (!allowed(req, res)) return;
         let body = "";
         req.on("data", (c) => (body += c));
         req.on("end", () => {

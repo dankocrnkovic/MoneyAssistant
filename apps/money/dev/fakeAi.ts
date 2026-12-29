@@ -6,6 +6,7 @@
  * "slow" answers after 20 s, any other works. Never part of a build.
  */
 import type { Plugin } from "vite";
+import { allowed } from "./guard.ts";
 
 const KINDS = ["offline", "timeout", "quota", "rate", "region", "model", "server", "refused", "incomplete", "request", "key"];
 const NAMES: Record<string, string> = { openai: "OpenAI", anthropic: "Anthropic" };
@@ -73,6 +74,7 @@ export function fakeAi(): Plugin {
     apply: "serve",
     configureServer(server) {
       server.middlewares.use("/__dev_ai", async (req, res) => {
+        if (!allowed(req, res)) return;
         const chunks: Buffer[] = [];
         for await (const c of req) chunks.push(c as Buffer);
         const c = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Call;

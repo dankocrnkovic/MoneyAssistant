@@ -29,7 +29,7 @@ export class AiFailure extends Error {
 async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   try {
     if (inTauri) return await invoke<T>(command, args);
-    const res = await fetch("/__dev_ai", { method: "POST", body: JSON.stringify({ command, ...args }) });
+    const res = await fetch("/__dev_ai", { method: "POST", headers: { "X-Money-Dev": "1" }, body: JSON.stringify({ command, ...args }) });
     const body: unknown = await res.json();
     if (!res.ok) throw body;
     return body as T;

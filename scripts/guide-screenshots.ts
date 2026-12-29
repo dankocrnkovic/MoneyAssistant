@@ -51,7 +51,7 @@ function standIn(scene: Scene, account: string, db: string) {
     return [...new Set([...files.keys()].filter((f) => f.startsWith(at)).map((f) => f.slice(at.length).split("/")[0]))];
   };
   const dev = async (op: string, sql: string, params: unknown) => {
-    const res = await fetch("/__dev_db", { method: "POST", body: JSON.stringify({ op, sql, params }) });
+    const res = await fetch("/__dev_db", { method: "POST", headers: { "X-Money-Dev": "1" }, body: JSON.stringify({ op, sql, params }) });
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   };

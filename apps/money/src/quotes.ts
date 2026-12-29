@@ -18,7 +18,7 @@ import { inTauri } from "./db.ts";
  */
 async function getText(url: string): Promise<string> {
   if (inTauri) return invoke<string>("http_get", { url });
-  const r = await fetch(`/__dev_fetch?url=${encodeURIComponent(url)}`);
+  const r = await fetch(`/__dev_fetch?url=${encodeURIComponent(url)}`, { headers: { "X-Money-Dev": "1" } });
   const text = await r.text();
   if (!r.ok) throw new Error(r.status === 404 ? "Simbol nije pronađen." : `HTTP ${r.status}: ${text.slice(0, 120)}`);
   return text;

@@ -86,7 +86,8 @@ async function loadTauriDb(path: string): Promise<Db> {
 /** Db backed by the Vite dev server (browser-only development, see dev/dbServer.ts). */
 function openDevHttpDb(): Db {
   const call = async (op: "select" | "execute" | "batch", sql: string, params: readonly unknown[]) => {
-    const res = await fetch("/__dev_db", { method: "POST", body: JSON.stringify({ op, sql, params }) });
+    // The header tells the dev server that its own page asks (dev/guard.ts).
+    const res = await fetch("/__dev_db", { method: "POST", headers: { "X-Money-Dev": "1" }, body: JSON.stringify({ op, sql, params }) });
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   };

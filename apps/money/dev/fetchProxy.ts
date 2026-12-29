@@ -4,6 +4,7 @@
  * the Tauri command in src-tauri/src/quotes.rs. Never part of a build.
  */
 import type { Plugin } from "vite";
+import { allowed } from "./guard.ts";
 
 const ALLOWED_HOSTS = ["query1.finance.yahoo.com", "query2.finance.yahoo.com", "www.ecb.europa.eu"];
 
@@ -13,6 +14,7 @@ export function devFetchProxy(): Plugin {
     apply: "serve",
     configureServer(server) {
       server.middlewares.use("/__dev_fetch", async (req, res) => {
+        if (!allowed(req, res)) return;
         try {
           const url = new URL(new URL(req.url ?? "", "http://localhost").searchParams.get("url") ?? "");
           if (url.protocol !== "https:" || !ALLOWED_HOSTS.includes(url.hostname)) {
