@@ -58,7 +58,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Version
         id: version
@@ -80,13 +80,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.30.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -97,7 +97,7 @@ jobs:
         with:
           workspaces: apps/money/src-tauri
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: corretto
           java-version: 21
@@ -147,7 +147,7 @@ jobs:
           } | ConvertTo-Json | Set-Content "$out/windows-x86_64.platform.json" -Encoding utf8NoBOM
           Get-ChildItem $out | Format-Table Name, Length
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: release/
@@ -160,13 +160,13 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.30.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -181,7 +181,7 @@ jobs:
 
       # Two JDKs of the same version: one for Apple silicon, whose modules go into the app, and one
       # that runs here (the last one set up is JAVA_HOME).
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         id: jdk-arm
         with:
           distribution: corretto
@@ -189,7 +189,7 @@ jobs:
           architecture: aarch64
           check-latest: true
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: corretto
           java-version: 21
@@ -252,7 +252,7 @@ jobs:
             fs.writeFileSync("release/darwin-aarch64.platform.json", JSON.stringify(entry, null, 2));'
           ls -la release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-macos
           path: release/
@@ -265,7 +265,7 @@ jobs:
     env:
       NDK_VERSION: 29.0.14206865
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Keystore
         env:
@@ -285,16 +285,16 @@ jobs:
             echo "password=$ANDROID_KEY_PASSWORD"
           } > apps/money/src-tauri/gen/android/keystore.properties
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.30.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: corretto
           java-version: 17
@@ -348,7 +348,7 @@ jobs:
           rm "release/$name.sig"
           ls -la release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-android
           path: release/
@@ -365,13 +365,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.30.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -411,7 +411,7 @@ jobs:
           cp "$ipa" "release/MoneyAssistant_${VERSION}_ios-unsigned.ipa"
           ls -la release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-ios
           path: release/
@@ -424,7 +424,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # All commits and tags, for the release notes.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -450,7 +450,7 @@ jobs:
           } > "$RUNNER_TEMP/release.md"
           cat "$RUNNER_TEMP/release.md"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: release
@@ -512,7 +512,7 @@ jobs:
 
       - name: Trial run (no release)
         if: ${{ !(github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.draft)) }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-trial
           path: release/
