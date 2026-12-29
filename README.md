@@ -65,11 +65,13 @@ All keys are listed under [Keyboard in the register](#keyboard-in-the-register).
 
 On a phone, *Take a photo* opens the camera. You check the form and save. A smaller copy of the photo is kept with the expense and opens from the register; you can remove it at any time. By default the photo is not sent to any service for reading.
 
-**With AI, if you want it.** *Settings → AI receipt reading* sends the photo to OpenAI (model `gpt-6-luna`) with your own API key. It reads every item, picks a category for each and splits the expense when there is more than one. It also suggests a short note of what was bought. The QR code still decides the amount and the date, the split always adds up to the total, and you still confirm the form. Without a connection, credit or a valid key, the receipt is read on your device as usual and the form says why.
+**With AI, if you want it.** *Settings → AI receipt reading* sends the photo to OpenAI or Anthropic (Claude), whichever you choose, with your own API key. It reads every item, picks a category for each and splits the expense when there is more than one. It also suggests a short note of what was bought. The QR code still decides the amount and the date, the split always adds up to the total, and you still confirm the form. Without a connection, credit or a valid key, the receipt is read on your device as usual and the form says why.
 
-1. Create a key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys). The account needs prepaid API credit; a ChatGPT subscription does not include it. A receipt costs about 0.001 USD (an estimate).
-2. In *Settings → AI receipt reading*, paste the key and click *Save key*. It goes to the system's secure store and is checked with a short test question. If you use sync and a password, your other devices get the key too, encrypted; otherwise it stays on this one.
+1. Create a key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys) or [platform.claude.com/keys/api-keys](https://platform.claude.com/keys/api-keys) (for one workspace). The account needs API credit. A ChatGPT or Claude Pro subscription does not include it; Claude Max, Ultra and Team come with monthly API credit that you have to claim first.
+2. In *Settings → AI receipt reading*, choose the provider, paste the key and click *Save key*. It goes to the system's secure store and is checked with a short test question. If you use sync and a password, your other devices get the key too, encrypted; otherwise it stays on this one.
 3. Tick *Send receipt photos to AI* and confirm what is sent: the photo, your category names and the names of up to 300 payees. You do this on each device separately.
+
+You can leave the model and the thinking effort on *Recommended*: a receipt then costs about 0.001 to 0.002 USD (an estimate). Or choose another model from the provider's current list; next to it is about what a receipt costs with it. The choice applies on all your synced devices. If an answer takes too long, *Go on without AI* uses the reading on your device.
 
 ### Upcoming
 
@@ -181,7 +183,7 @@ The app for Android and iPhone has the same screens in a phone layout; an iPad s
 - **Outlook.com** (optional) uses the read-only permission `Mail.Read` and looks only at mails with attachments in the folders you choose. The sign-in stays on the computer, encrypted with a key in the system's secure store. Bill PDFs are kept in the same way as those from Gmail. PDFs in mail that are not bills are deleted as soon as they are read.
 - **Photos of bills and receipts** are read on your device, with the barcode reader in the app and the system's OCR. On Android the OCR is Google's ML Kit, which reads the photo on the phone but sends Google technical data about its use. Bill photos you add, and smaller copies of receipt photos, are saved in the same `bills/` folder.
 - **Password** (optional): encrypts all of this, and the keys stay in the system's secure store. A lost password cannot be recovered.
-- **AI receipt reading** (optional, off by default) sends receipt photos with the names of your categories and payees to OpenAI, with your own API key, which is kept in the system's secure store. It syncs to your other devices only if a password protects the sync folder.
+- **AI receipt reading** (optional, off by default) sends receipt photos with the names of your categories and payees to OpenAI or Anthropic, with your own API key, which is kept in the system's secure store. It syncs to your other devices only if a password protects the sync folder.
 - **Portfolio prices** go to Yahoo Finance and send only ticker symbols. ECB exchange rates send nothing.
 - **Update checks** read the latest release from GitHub and send nothing about you; they can be turned off in Settings.
 

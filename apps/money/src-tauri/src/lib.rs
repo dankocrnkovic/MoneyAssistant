@@ -122,6 +122,7 @@ pub fn run() {
             ai::ai_key_delete,
             ai::ai_key_sync,
             ai::ai_key_check,
+            ai::ai_models,
             ai::ai_ask,
             sync::sync_list,
             sync::sync_read_text,

@@ -3,7 +3,24 @@ export const ai: Record<string, string> = {
   // Settings
   "AI obrada računa": "AI receipt reading",
   "Pružatelj": "Provider",
-  "Model: {model}": "Model: {model}",
+  "Model": "Model",
+  "Preporučeno ({name})": "Recommended ({name})",
+  "oko {cost} USD": "about {cost} USD",
+  "dostupan do {date}": "available until {date}",
+  "nije na popisu pružatelja": "not on the provider's list",
+  "Osvježi popis": "Refresh the list",
+  "Popis modela je osvježen.": "The list of models is up to date.",
+  "Razina razmišljanja": "Thinking effort",
+  "Bez": "None",
+  "Niska": "Low",
+  "Srednja": "Medium",
+  "Visoka": "High",
+  "Cijenu ovog modela provjeri kod pružatelja.": "Check this model's price with the provider.",
+  "Oko {cost} USD po računu, procjena prema cijenama od {date}": "About {cost} USD per receipt, an estimate from the prices of {date}",
+  "To je oko {n} puta više od preporučenog.": "That is about {n} times the recommended one.",
+  "Odgovor se čeka dulje, a u obrascu možeš nastaviti i bez AI.": "The answer takes longer; in the form you can go on without AI.",
+  "Model i razina razmišljanja spremaju se u bazu, pa vrijede na svim tvojim sinkroniziranim uređajima.":
+    "The model and the thinking effort are saved in the database, so they apply on all your synced devices.",
   "API ključ": "API key",
   "Spremi ključ": "Save key",
   "Spremljen u sigurnom spremištu sustava": "Saved in the system's secure store",
@@ -18,8 +35,12 @@ export const ai: Record<string, string> = {
   "Šalji fotografije računa na AI obradu": "Send receipt photos to AI",
   "Neobavezno. Kad je uključeno, AI čita stavke s fotografije računa, bira kategorije i po potrebi dijeli trošak. Kad je isključeno, račun se čita samo na ovom uređaju.":
     "Optional. When on, AI reads the items in a receipt photo, picks the categories and splits the expense if needed. When off, receipts are read on this device only.",
-  "Trebaš vlastiti API ključ s kreditom (OpenAI: platform.openai.com/api-keys); obradu plaćaš pružatelju, oko 0,001 USD po računu. ChatGPT pretplata ne uključuje API. Provjera ključa šalje samo kratak probni upit.":
-    "You need your own API key with credit (OpenAI: platform.openai.com/api-keys); you pay the provider, about 0.001 USD per receipt. A ChatGPT subscription does not include the API. Checking the key sends only a short test question.",
+  "Trebaš vlastiti API ključ s kreditom (platform.openai.com/api-keys); obradu plaćaš pružatelju. ChatGPT pretplata ne uključuje API.":
+    "You need your own API key with credit (platform.openai.com/api-keys); you pay the provider. A ChatGPT subscription does not include the API.",
+  "Trebaš vlastiti API ključ s kreditom (platform.claude.com/keys/api-keys), izrađen za jedan workspace; obradu plaćaš pružatelju. Pretplata Claude Pro ne uključuje API, a Max, Ultra i Team imaju mjesečni kredit za API koji prvo treba zatražiti.":
+    "You need your own API key with credit (platform.claude.com/keys/api-keys), made for one workspace; you pay the provider. A Claude Pro subscription does not include the API; Max, Ultra and Team come with monthly API credit that you have to claim first.",
+  "Provjera ključa šalje samo kratak probni upit, a popis modela samo ključ.":
+    "Checking the key sends only a short test question, and reading the list of models only the key.",
   // What is sent, before turning it on
   "Slanje računa: {name}": "Sending receipts: {name}",
   "Kad slikaš ili otvoriš račun u obrascu za novu transakciju, {name} dobiva:": "When you take or open a receipt photo in the new transaction form, {name} receives:",
@@ -27,12 +48,17 @@ export const ai: Record<string, string> = {
   "nazive svih kategorija;": "the names of all your categories;",
   "nazive najviše 300 primatelja kojima najčešće plaćaš, među njima i osoba.": "the names of up to 300 payees you pay most often, including people.",
   "Ne šalju se stanja i nazivi tvojih računa (bankovnih, kartica, gotovine) ni transakcije.": "Your balances, account names and transactions are not sent.",
-  "Prema uvjetima za API, OpenAI podatke ne koristi za učenje modela, a zbog nadzora zlouporabe može ih čuvati do 30 dana. Ništa se ne sprema u bazu dok ne potvrdiš obrazac.":
-    "Under its API terms, OpenAI does not train its models on this data and may keep it for up to 30 days to monitor abuse. Nothing is saved in the database until you confirm the form.",
+  "Prema uvjetima za API, OpenAI podatke ne koristi za učenje modela, a zbog nadzora zlouporabe može ih čuvati do 30 dana.":
+    "Under its API terms, OpenAI does not train its models on this data and may keep it for up to 30 days to monitor abuse.",
+  "Prema uvjetima za API, Anthropic podatke ne koristi za učenje modela. Može ih čuvati do 30 dana, kod modela Opus i Fable najmanje 30 dana, a kod kršenja pravila do 2 godine.":
+    "Under its API terms, Anthropic does not train its models on this data. It may keep it for up to 30 days, with the Opus and Fable models for at least 30 days, and for up to 2 years if its rules are broken.",
+  "Ništa se ne sprema u bazu dok ne potvrdiš obrazac.": "Nothing is saved in the database until you confirm the form.",
   "Uključi": "Turn on",
   // New expense
   "Fotografija se šalje na obradu: {name}. Isključuje se u Postavkama.": "The photo is sent to {name}. You can turn this off in Settings.",
   "Čeka se odgovor: {name}…": "Waiting for {name}…",
+  "Nastavi bez AI": "Go on without AI",
+  "Nastavljeno bez AI. Fotografija mu je možda već poslana.": "Read without AI. The photo may already have been sent to it.",
   "Račun je pročitao {name}. Provjeri podatke prije spremanja.": "The receipt was read by {name}. Check the details before saving.",
   "AI nije pročitao račun, pa se koristi čitanje na uređaju. {reason}": "The AI did not read the receipt, so the reading on this device is used. {reason}",
   "AI i čitanje na uređaju ne slažu se oko iznosa: {ai} i {local}. Upisan je prvi.": "AI and the reading on this device disagree on the amount: {ai} and {local}. The first is filled in.",
@@ -52,7 +78,10 @@ export const ai: Record<string, string> = {
   "Na računu kod AI pružatelja nema kredita ili je dosegnuto ograničenje potrošnje.": "Your account with the AI provider has no credit left or reached a spending limit.",
   "Previše zahtjeva u kratkom vremenu. Pokušaj ponovno za minutu.": "Too many requests in a short time. Try again in a minute.",
   "AI pružatelj ne radi u ovoj zemlji.": "The AI provider is not available in this country.",
-  "AI model nije dostupan ovom API ključu.": "The AI model is not available to this API key.",
+  "AI model nije dostupan ovom API ključu ili ne podržava ovaj zahtjev. Odaberi drugi u Postavkama.":
+    "The AI model is not available to this API key or does not support this request. Choose another one in Settings.",
+  "AI pružatelj je odbio zahtjev. Provjeri je li ključ izrađen za jedan workspace i nije li dosegnuta tvoja granica potrošnje.":
+    "The AI provider refused the request. Check that the key was made for one workspace and that you have not reached your own spending limit.",
   "AI pružatelj trenutačno ima smetnje. Pokušaj ponovno kasnije.": "The AI provider is having problems. Try again later.",
   "AI je odbio obraditi ovu fotografiju.": "The AI refused to read this photo.",
   "AI nije dovršio odgovor.": "The AI did not finish its answer.",

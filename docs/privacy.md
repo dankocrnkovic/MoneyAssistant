@@ -90,9 +90,9 @@ On Android, text in photos is read with Google's ML Kit. The photo and its text 
 
 ## AI receipt reading (optional)
 
-This is **off by default**. It works only after you enter your own API key and turn it on in *Settings → AI receipt reading*, where the app first tells you what is sent. The only provider at this time is OpenAI.
+This is **off by default**. It works only after you enter your own API key and turn it on in *Settings → AI receipt reading*, where the app first tells you what is sent. You choose the provider: OpenAI or Anthropic. Only the one you choose gets anything.
 
-While it is on, each photo of a receipt or payment slip you take or open in the *New transaction* form is sent from your device directly to OpenAI (`api.openai.com`), together with what its model needs to fill in the form:
+While it is on, each photo of a receipt or payment slip you take or open in the *New transaction* form is sent from your device directly to that provider (OpenAI at `api.openai.com`, Anthropic at `api.anthropic.com`), together with what its model needs to fill in the form:
 
 - the **photo**, made smaller and without the data the camera adds to it (such as the place it was taken). Everything visible in the photo is sent, for example the shop, the items, and a loyalty card number or a name if they are printed on it. A payment slip or the letter above it can show your name, address and policy or customer number;
 - the **names of all your categories**;
@@ -100,11 +100,17 @@ While it is on, each photo of a receipt or payment slip you take or open in the 
 
 Account names, balances, transactions and the rest of your database are not sent. The photo is also read on your device as described above, and nothing is saved until you confirm the form.
 
-**What OpenAI does with it.** You use your own OpenAI account, so [OpenAI's terms and privacy policy](https://openai.com/policies/) apply between you and OpenAI. According to its [API documentation](https://developers.openai.com/api/docs/guides/your-data) (read in December 2026), data sent to the API is not used to train its models unless you choose to share it, and logs for monitoring abuse, which may contain the content, are kept for up to 30 days, or longer if the law requires it. The app asks OpenAI not to store the answer (`store: false`). OpenAI also scans images for child sexual abuse material and may keep an image it flags. The developer of Money Assistant receives none of this.
+**What OpenAI does with it.** You use your own OpenAI account, so [OpenAI's terms and privacy policy](https://openai.com/policies/) apply between you and OpenAI. According to its [API documentation](https://developers.openai.com/api/docs/guides/your-data) (read in December 2026), data sent to the API is not used to train its models unless you choose to share it, and logs for monitoring abuse, which may contain the content, are kept for up to 30 days, or longer if the law requires it. The app asks OpenAI not to store the answer (`store: false`). OpenAI also scans images for child sexual abuse material and may keep an image it flags. 
 
-**Your API key** is kept in the secure store of your system: Windows Credential Manager, the keychain on a Mac, iPhone or iPad, or on Android a file encrypted with a key in the Android Keystore. It is sent only to OpenAI, and it is never saved in the database, the settings or backups. It stays on that device, unless you use both sync and a password: then the app also puts it, encrypted, in your sync folder, so that your other devices get it. If you remove the password, the app removes the key from the folder. Sending photos is still turned on separately on each device. *Check key* sends one short test question without any of your data.
+**What Anthropic does with it.** You use your own Claude Console account, so [Anthropic's terms and privacy policy](https://www.anthropic.com/legal) apply between you and Anthropic. According to its [API documentation](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) and [privacy center](https://privacy.claude.com/en/articles/7996866) (read in December 2026), data sent to the API is not used to train its models without your express permission and is deleted within 30 days. The models Opus 5.6 and Fable 5.2 require it to be kept for at least 30 days. Content that breaks Anthropic's usage policy may be kept for up to 2 years, and the scores of its safety checks for up to 7 years.
 
-To stop, untick the option or delete the key in Settings. With sync and a password, deleting the key also deletes it from your other devices when they sync. Deleting the key there does not revoke it at OpenAI; do that at [platform.openai.com/api-keys](https://platform.openai.com/api-keys).
+The developer of Money Assistant receives none of this.
+
+**Your API key** is kept in the secure store of your system: Windows Credential Manager, the keychain on a Mac, iPhone or iPad, or on Android a file encrypted with a key in the Android Keystore. Each provider has its own key. It is sent only to that provider, and it is never saved in the database, the settings or backups. It stays on that device, unless you use both sync and a password: then the app also puts it, encrypted, in your sync folder, so that your other devices get it. If you remove the password, the app removes the key from the folder. Sending photos is still turned on separately on each device. *Check key* sends one short test question without any of your data.
+
+**The list of models** in Settings is read from the provider, at most once a day while Settings are open and when you click *Refresh the list*. Only your key is sent for it. The model and thinking effort you choose are saved in the database, so with sync your other devices use them too.
+
+To stop, untick the option or delete the key in Settings. With sync and a password, deleting the key also deletes it from your other devices when they sync. Deleting the key there does not revoke it at the provider; do that at [platform.openai.com/api-keys](https://platform.openai.com/api-keys) or [platform.claude.com/keys/api-keys](https://platform.claude.com/keys/api-keys).
 
 ## Sync between devices (optional)
 
@@ -113,7 +119,7 @@ Sync is off until you turn it on. You sign in to your personal OneDrive, where t
 - the changes you make to the database;
 - now and then, a full copy of the database (a snapshot), so another device can start from it;
 - the saved bills (including PDFs from Gmail and Outlook.com) and receipt photos, so you can open them on your other devices;
-- your OpenAI API key, only if a password protects the folder, and always encrypted;
+- your API keys for AI receipt reading, only if a password protects the folder, and always encrypted;
 - the name of this device and the version of the app on it, so other devices can tell where changes came from.
 
 With OneDrive the app itself connects to Microsoft, for sign-in and for the files (Microsoft Graph). Microsoft's sign-in asks you for the permission `Files.ReadWrite`, which covers all files in your OneDrive; the app reads and writes only its own folder. The sign-in stays on the device: on Android in the app's private storage, on a computer, iPhone or iPad in a file encrypted with a key in the system's secure store (Windows Credential Manager or Apple's keychain). *Sign out* in Settings removes it. You can also remove the app's access in your [Microsoft account](https://account.live.com/consent/Manage).
@@ -130,7 +136,7 @@ The app connects to the internet only for the following, and only directly from 
 - **European Central Bank** (`www.ecb.europa.eu`), for daily exchange rates. Nothing about you is sent.
 - **Google**, for Gmail, for sync if you sign in to Google Drive, and, on Android, technical data from ML Kit, as described above.
 - **Microsoft**, only if you connect Outlook.com or sign in to OneDrive for sync, as described above.
-- **OpenAI** (`api.openai.com`), only if you turn on AI receipt reading, as described above.
+- **OpenAI** (`api.openai.com`) or **Anthropic** (`api.anthropic.com`), only if you save an API key for AI receipt reading, as described above.
 - **GitHub** (`github.com`), to check for and download new versions of the app: on start (unless you turn this off in Settings) and when you click *Check for updates*. Only the release file is requested; nothing about you or your data is sent.
 
 Like any website, these services see your IP address and handle requests under their own privacy policies. If you don't use the portfolio, Gmail, Outlook.com, OneDrive or Google Drive sign-in, or AI receipt reading, the app makes no network requests for them, and with the update check turned off it makes none to GitHub.

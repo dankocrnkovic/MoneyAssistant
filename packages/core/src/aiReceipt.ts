@@ -187,7 +187,8 @@ export function parseAiReceipt(json: string, codes: AiCodes): AiReceipt | null {
     date: date && isValidDate(date) ? date : null,
     time,
     receiptNumber: text(r.receipt_number, 40),
-    payment: PAYMENTS.find((p) => p === r.payment) ?? null,
+    // Some models write a value of the list with other capitals.
+    payment: PAYMENTS.find((p) => p === String(r.payment).toLowerCase()) ?? null,
     total: total !== null && total > 0 ? total : null,
     items: (r.items as Record<string, unknown>[]).flatMap((i) => {
       const amount = cents(i?.amount);

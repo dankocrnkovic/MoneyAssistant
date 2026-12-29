@@ -7,6 +7,7 @@ import {
 import type { ReceiptPhoto } from "../bills/receipt.ts";
 import type { ReceiptReading } from "../bills/aiReceipt.ts";
 import { aiAvailable, aiErrorText, aiProviders, type AiProvider } from "../ai.ts";
+import { currentUse, knownModels, modelName } from "../aiModels.ts";
 import { inTauri, storedDbPath } from "../db.ts";
 import { saveReceiptPhoto } from "../bills/files.ts";
 import { loadSettings } from "../settings.ts";
@@ -58,10 +59,10 @@ function slipNotes(fields: ReceiptFields): Note[] {
 }
 
 /** The same for a receipt the AI read. */
-function aiNotesFor({ fields, ai }: ReceiptReading, provider: AiProvider | null, s: ReceiptSuggestion): Note[] {
+function aiNotesFor({ fields, ai }: ReceiptReading, name: string, s: ReceiptSuggestion): Note[] {
   const notes: Note[] = [];
   const warn = (text: string) => notes.push({ text, warn: true });
-  notes.push({ text: t("Račun je pročitao {name}. Provjeri podatke prije spremanja.", { name: providerName(provider) }), warn: false });
+  notes.push({ text: t("Račun je pročitao {name}. Provjeri podatke prije spremanja.", { name }), warn: false });
   if (fields.slip) notes.push(...slipNotes(fields));
   else {
     if (fields.total === null) warn(t("Iznos nije prepoznat."));
@@ -93,7 +94,8 @@ function aiNotesFor({ fields, ai }: ReceiptReading, provider: AiProvider | null,
 
 /** Cents the items may differ from the total without a note. */
 const ROUNDING = 2;
-const providerName = (p: AiProvider | null) => (p ? `${p.name} (${p.model})` : "AI");
+/** The provider and the model that is asked. */
+const aiName = (p: AiProvider | undefined, model: string) => (p ? `${p.name} (${modelName(p.id, model, knownModels(p.id))})` : "AI");
 
 /** What the user should know about the suggested payee and category, and a possible duplicate. */
 function suggestionNotes(s: ReceiptSuggestion): Note[] {
@@ -153,7 +155,13 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
   // Off unless the user turned it on in Settings.
   const [settings] = useState(loadSettings);
   const aiOn = aiAvailable && settings.aiReceipts;
-  const { data: provider } = useAsync(async () => (aiOn ? (await aiProviders()).find((p) => p.id === settings.aiProvider) ?? null : null), [aiOn]);
+  const { data: ai } = useAsync(async () => {
+    if (!aiOn) return null;
+    const use = await currentUse(db, settings.aiProvider);
+    return { use, name: aiName((await aiProviders()).find((p) => p.id === settings.aiProvider), use.model) };
+  }, [aiOn, db]);
+  // Set while an answer is awaited: goes on without it.
+  const skipAi = useRef<(() => void) | null>(null);
   // On a phone a focused field brings up the keyboard over half the form: no focus at first.
   const narrow = useNarrow();
 
@@ -175,11 +183,19 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
       const { askAi, readReceiptWithAi, reducedPhoto } = await import("../bills/aiReceipt.ts");
       const small = reducedPhoto(bytes).catch(() => null);
       setKept(small);
-      const ask = async () => askAi(settings.aiProvider, bytes, await listCategoryOptions(db), await listReceiptPayees(db));
-      const reading = await readReceiptWithAi(bytes, aiOn ? ask : null);
-      const { photo, fields, ai } = reading;
+      const ask = async () =>
+        askAi(settings.aiProvider, ai?.use ?? await currentUse(db, settings.aiProvider), bytes, await listCategoryOptions(db), await listReceiptPayees(db));
+      let skipped = false;
+      const skip = new Promise<null>((resolve) => {
+        skipAi.current = () => {
+          skipped = true;
+          resolve(null);
+        };
+      });
+      const reading = await readReceiptWithAi(bytes, aiOn ? ask : null, undefined, skip);
+      const { photo, fields, ai: read } = reading;
       const s = await suggestReceiptExpense(db, fields, {
-        accountId, today: todayIso(), ai: ai && { payeeId: ai.receipt.payeeId, lines: ai.lines.lines, note: ai.receipt.note },
+        accountId, today: todayIso(), ai: read && { payeeId: read.receipt.payeeId, lines: read.lines.lines, note: read.receipt.note },
       });
       setDraft(s.input);
       setReceipt(fields);
@@ -189,11 +205,13 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
       setNotes([
         ...(noPhoto ? [{ text: t("Ova vrsta slike ne može se spremiti uz transakciju. Spremi je kao JPG pa je ponovno otvori."), warn: true }] : []),
         ...(reading.aiError ? [{ text: t("AI nije pročitao račun, pa se koristi čitanje na uređaju. {reason}", { reason: aiErrorText(reading.aiError) }), warn: true }] : []),
-        ...(ai || !photo ? aiNotesFor(reading, provider ?? null, s) : notesFor(photo, fields, s)),
+        ...(skipped && !read ? [{ text: t("Nastavljeno bez AI. Fotografija mu je možda već poslana."), warn: false }] : []),
+        ...(read || !photo ? aiNotesFor(reading, ai?.name ?? "AI", s) : notesFor(photo, fields, s)),
       ]);
     } catch (err) {
       setError(tError(err));
     } finally {
+      skipAi.current = null;
       setBusy(false);
     }
   };
@@ -244,8 +262,8 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
           </div>
           {aiOn && (
             <p className="muted small-note expense-ai">
-              {busy ? t("Čeka se odgovor: {name}…", { name: providerName(provider ?? null) })
-                : t("Fotografija se šalje na obradu: {name}. Isključuje se u Postavkama.", { name: providerName(provider ?? null) })}
+              {busy ? <>{t("Čeka se odgovor: {name}…", { name: ai?.name ?? "AI" })} <button className="link" onClick={() => skipAi.current?.()}>{t("Nastavi bez AI")}</button></>
+                : t("Fotografija se šalje na obradu: {name}. Isključuje se u Postavkama.", { name: ai?.name ?? "AI" })}
             </p>
           )}
           {error && <div className="form-error">{error}</div>}

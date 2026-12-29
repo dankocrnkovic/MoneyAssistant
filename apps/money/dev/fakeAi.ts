@@ -2,16 +2,39 @@
  * Dev-only Vite plugin: a made-up AI provider for the browser-only dev mode, so the settings and
  * the receipt form can be tried without a key and without sending anything.
  * Same commands and errors as src-tauri/src/ai.rs. The "key" chooses what happens: one that
- * contains "offline", "timeout", "quota", "server"… (an error kind) fails that way, any other
- * works. Never part of a build.
+ * contains "offline", "timeout", "quota", "server"… (an error kind) fails that way, one with
+ * "slow" answers after 20 s, any other works. Never part of a build.
  */
 import type { Plugin } from "vite";
 
-const KINDS = ["offline", "timeout", "quota", "rate", "region", "model", "server", "refused", "incomplete", "key"];
-let key: string | null = null;
+const KINDS = ["offline", "timeout", "quota", "rate", "region", "model", "server", "refused", "incomplete", "request", "key"];
+const NAMES: Record<string, string> = { openai: "OpenAI", anthropic: "Anthropic" };
+const keys = new Map<string, string>();
+
+/** The lists as the providers give them, with models the app must leave out, and one it does not know. */
+const claude = (id: string, name: string, line: string, created: string, off = false, lifecycle = "active") => {
+  const yes = { supported: true };
+  return {
+    type: "model", id, display_name: name, line, created_at: `${created}T00:00:00Z`, lifecycle, deprecated_at: null, retires_at: null,
+    capabilities: {
+      image_input: yes, structured_outputs: yes, effort: { supported: true, low: yes, medium: yes, high: yes, xhigh: yes, max: yes },
+      thinking: { supported: true, types: { adaptive: yes, disabled: { supported: off } } },
+    },
+  };
+};
+const gpt = (id: string) => ({ id, object: "model", created: 1_780_000_000, owned_by: "system", shutdown_date: null });
+const MODELS: Record<string, unknown[]> = {
+  openai: ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-cyber", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.4-luna", "gpt-6-luna", "gpt-image-2.6-flare", "gpt-5.4-mini"].map(gpt),
+  anthropic: [
+    claude("claude-opus-5-6", "Claude Opus 5.6", "opus", "2026-12-10"), claude("claude-sonnet-5-6", "Claude Sonnet 5.6", "sonnet", "2026-12-10"),
+    claude("claude-mythos-5-2", "Claude Mythos 5.2", "mythos", "2026-11-20"), claude("claude-fable-5-2", "Claude Fable 5.2", "fable", "2026-11-20"),
+    claude("claude-haiku-5-5", "Claude Haiku 5.5", "haiku", "2026-10-07", true), claude("claude-sonnet-5-5", "Claude Sonnet 5.5", "sonnet", "2026-09-01"),
+  ],
+};
 
 interface Call {
   command: string;
+  provider?: string;
   key?: string;
   request?: { text: string; image: string };
 }
@@ -58,20 +81,23 @@ export function fakeAi(): Plugin {
           res.end(JSON.stringify(body));
         };
         const fail = (kind: string) => reply({ kind, code: "dev" }, 400);
-        if (c.command === "ai_providers") return reply([{ id: "openai", name: "OpenAI", model: "gpt-6-luna", hasKey: key !== null }]);
+        if (c.command === "ai_providers") return reply(Object.entries(NAMES).map(([id, name]) => ({ id, name, hasKey: keys.has(id) })));
+        const provider = c.provider ?? "";
         if (c.command === "ai_key_save") {
           if (!c.key || c.key.trim().length < 20) return fail("key_format");
-          key = c.key.trim();
+          keys.set(provider, c.key.trim());
           return reply(null);
         }
         if (c.command === "ai_key_delete") {
-          key = null;
+          keys.delete(provider);
           return reply(null);
         }
+        const key = keys.get(provider);
         if (!key) return fail("no_key");
-        await new Promise((r) => setTimeout(r, 800));
-        const kind = KINDS.find((k) => key!.includes(`-${k}-`));
+        await new Promise((r) => setTimeout(r, c.command === "ai_ask" && key.includes("-slow-") ? 20_000 : 800));
+        const kind = KINDS.find((k) => key.includes(`-${k}-`));
         if (kind) return fail(kind);
+        if (c.command === "ai_models") return reply(MODELS[provider]);
         return reply(c.command === "ai_ask" ? answer(c.request!.text) : null);
       });
     },

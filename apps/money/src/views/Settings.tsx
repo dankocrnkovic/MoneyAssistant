@@ -220,7 +220,7 @@ export function Settings({ db, dbPath, onSwitchDb, onSyncChanged }: Props) {
       ),
     },
     { id: "mail", label: t("Računi iz pošte"), content: <MailSettings db={db} dbPath={dbPath} /> },
-    aiAvailable && { id: "ai", label: t("AI obrada računa"), content: <AiSettings dbPath={dbPath} onKeyChanged={() => void syncNow(db, dbPath)} /> },
+    aiAvailable && { id: "ai", label: t("AI obrada računa"), content: <AiSettings db={db} dbPath={dbPath} onKeyChanged={() => void syncNow(db, dbPath)} /> },
     // iPhone and iPad: an app cannot update itself there.
     !onIos && {
       id: "updates", label: t("Ažuriranja"), content: (

@@ -18,9 +18,8 @@ use tauri::AppHandle;
 use zeroize::Zeroizing;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// For the short questions: the check of a key and the list of models.
 const TIMEOUT: Duration = Duration::from_secs(60);
-/// Longer than any receipt needs (about 200 items); bounds what one photo can cost.
-const MAX_OUTPUT_TOKENS: u32 = 8000;
 
 /// One question: a photo and a JSON schema the answer must follow.
 #[derive(Deserialize)]
@@ -32,6 +31,45 @@ pub struct AiRequest {
     image: String,
     schema_name: String,
     schema: Value,
+}
+
+/// How much the model thinks before it answers.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    /// Not at all; not every model allows it.
+    None,
+    Low,
+    Medium,
+    High,
+}
+
+impl Effort {
+    /// How long to wait for the answer.
+    fn timeout(self) -> Duration {
+        Duration::from_secs(match self { Effort::None | Effort::Low => 60, Effort::Medium => 120, Effort::High => 180 })
+    }
+    /// Bounds what one photo can cost. The longest receipts (about 200 items) need 8000 tokens;
+    /// thinking counts as output too.
+    fn max_output_tokens(self) -> u32 {
+        match self { Effort::None | Effort::Low => 8_000, Effort::Medium => 16_000, Effort::High => 25_000 }
+    }
+}
+
+/// The model that answers and how much it thinks. The web view offers them (src/aiModels.ts).
+#[derive(Deserialize, Debug, Clone)]
+pub struct Choice {
+    model: String,
+    effort: Effort,
+}
+
+impl Choice {
+    /// A model's id comes from the provider's list, or from another device through the database.
+    fn checked(self) -> Result<Self, AiError> {
+        let ok = (1..=80).contains(&self.model.len())
+            && self.model.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '.'));
+        if ok { Ok(self) } else { Err(AiError::with(Kind::Model, "id")) }
+    }
 }
 
 /// Why there is no answer; the web view has a text for each kind (apps/money/src/ai.ts).
@@ -51,7 +89,10 @@ pub enum Kind {
     Quota,
     Rate,
     Region,
+    /// No such model for this key, or one that cannot do what is asked.
     Model,
+    /// The provider refused the request for a reason only its message tells.
+    Request,
     Server,
     Refused,
     Incomplete,
@@ -81,18 +122,19 @@ trait Provider: Sync {
     /// Also the name of its key in the system's store ("ai-<id>").
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
-    fn model(&self) -> &'static str;
     fn url(&self) -> &'static str;
+    /// The list of models the key may use.
+    fn models_url(&self) -> &'static str;
     fn sign_in(&self, req: reqwest::RequestBuilder, key: &str) -> reqwest::RequestBuilder;
-    fn body(&self, request: &AiRequest) -> Value;
+    fn body(&self, request: &AiRequest, choice: &Choice) -> Value;
     /// The smallest question that shows whether the key, the credit and the model work.
-    fn check_body(&self) -> Value;
+    fn check_body(&self, choice: &Choice) -> Value;
     /// The JSON text of a successful answer.
     fn answer(&self, body: &Value) -> Result<String, AiError>;
     fn error(&self, status: u16, body: &Value) -> AiError;
 }
 
-static PROVIDERS: &[&dyn Provider] = &[&OpenAi];
+static PROVIDERS: &[&dyn Provider] = &[&OpenAi, &Anthropic];
 
 fn provider(id: &str) -> Result<&'static dyn Provider, AiError> {
     PROVIDERS.iter().copied().find(|p| p.id() == id).ok_or_else(|| AiError::with(Kind::Response, "provider"))
@@ -109,23 +151,23 @@ impl Provider for OpenAi {
     fn name(&self) -> &'static str {
         "OpenAI"
     }
-    fn model(&self) -> &'static str {
-        "gpt-6-luna"
-    }
     fn url(&self) -> &'static str {
         "https://api.openai.com/v1/responses"
+    }
+    fn models_url(&self) -> &'static str {
+        "https://api.openai.com/v1/models"
     }
     fn sign_in(&self, req: reqwest::RequestBuilder, key: &str) -> reqwest::RequestBuilder {
         req.bearer_auth(key)
     }
 
-    fn body(&self, r: &AiRequest) -> Value {
+    fn body(&self, r: &AiRequest, choice: &Choice) -> Value {
         json!({
-            "model": self.model(),
+            "model": choice.model,
             // The answer is not kept for later retrieval (by default it would be, for 30 days).
             "store": false,
-            "reasoning": { "effort": "none" },
-            "max_output_tokens": MAX_OUTPUT_TOKENS,
+            "reasoning": { "effort": openai_effort(choice.effort) },
+            "max_output_tokens": choice.effort.max_output_tokens(),
             "instructions": r.instructions,
             "input": [{ "role": "user", "content": [
                 { "type": "input_text", "text": r.text },
@@ -135,11 +177,11 @@ impl Provider for OpenAi {
         })
     }
 
-    fn check_body(&self) -> Value {
+    fn check_body(&self, choice: &Choice) -> Value {
         json!({
-            "model": self.model(),
+            "model": choice.model,
             "store": false,
-            "reasoning": { "effort": "none" },
+            "reasoning": { "effort": openai_effort(choice.effort) },
             "max_output_tokens": 16,
             "input": "Reply with OK.",
         })
@@ -171,8 +213,127 @@ impl Provider for OpenAi {
             403 if code.contains("country") || code.contains("region") => Kind::Region,
             403 => Kind::Key,
             404 => Kind::Model,
+            // This model does not take the effort, or a photo.
+            400 if code.starts_with("unsupported_") => Kind::Model,
             429 if billing => Kind::Quota,
             429 => Kind::Rate,
+            500.. => Kind::Server,
+            _ => Kind::Response,
+        };
+        AiError::with(kind, if code.is_empty() { format!("HTTP {status}") } else { format!("HTTP {status}, {code}") })
+    }
+}
+
+fn openai_effort(effort: Effort) -> &'static str {
+    match effort {
+        Effort::None => "none",
+        Effort::Low => "low",
+        Effort::Medium => "medium",
+        Effort::High => "high",
+    }
+}
+
+// ---------- Anthropic (Messages API) ----------
+
+struct Anthropic;
+
+/// The version of the API the requests and answers below are written for.
+const ANTHROPIC_VERSION: &str = "2026-10-21";
+
+/// The body with the model and how much it thinks. Not thinking is a switch of its own there,
+/// and goes with the lowest effort.
+fn anthropic_body(choice: &Choice, max_tokens: u32, content: Value) -> Value {
+    let effort = match choice.effort {
+        Effort::None | Effort::Low => "low",
+        Effort::Medium => "medium",
+        Effort::High => "high",
+    };
+    let mut body = json!({
+        "model": choice.model,
+        "max_tokens": max_tokens,
+        "messages": [{ "role": "user", "content": content }],
+        "output_config": { "effort": effort },
+    });
+    if choice.effort == Effort::None {
+        body["thinking"] = json!({ "type": "disabled" });
+    }
+    body
+}
+
+/// The schema as Anthropic takes it: a list of values that may also be null becomes a choice
+/// between the list and null.
+fn anthropic_schema(schema: &Value) -> Value {
+    match schema {
+        Value::Object(o) => {
+            if let (Some(Value::Array(types)), Some(Value::Array(values))) = (o.get("type"), o.get("enum")) {
+                if let Some(of) = types.iter().find(|t| *t != "null") {
+                    let values: Vec<&Value> = values.iter().filter(|v| !v.is_null()).collect();
+                    return json!({ "anyOf": [{ "type": of, "enum": values }, { "type": "null" }] });
+                }
+            }
+            Value::Object(o.iter().map(|(k, v)| (k.clone(), anthropic_schema(v))).collect())
+        }
+        Value::Array(a) => Value::Array(a.iter().map(anthropic_schema).collect()),
+        other => other.clone(),
+    }
+}
+
+impl Provider for Anthropic {
+    fn id(&self) -> &'static str {
+        "anthropic"
+    }
+    fn name(&self) -> &'static str {
+        "Anthropic"
+    }
+    fn url(&self) -> &'static str {
+        "https://api.anthropic.com/v1/messages"
+    }
+    fn models_url(&self) -> &'static str {
+        "https://api.anthropic.com/v1/models?limit=1000"
+    }
+    fn sign_in(&self, req: reqwest::RequestBuilder, key: &str) -> reqwest::RequestBuilder {
+        req.header("x-api-key", key).header("anthropic-version", ANTHROPIC_VERSION)
+    }
+
+    fn body(&self, r: &AiRequest, choice: &Choice) -> Value {
+        let mut body = anthropic_body(choice, choice.effort.max_output_tokens(), json!([
+            { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": r.image } },
+            { "type": "text", "text": r.text },
+        ]));
+        body["system"] = json!(r.instructions);
+        body["output_config"]["format"] = json!({ "type": "json_schema", "schema": anthropic_schema(&r.schema) });
+        body
+    }
+
+    fn check_body(&self, choice: &Choice) -> Value {
+        anthropic_body(choice, 16, json!("Reply with OK."))
+    }
+
+    fn answer(&self, body: &Value) -> Result<String, AiError> {
+        let reason = body["stop_reason"].as_str().map(clean_code).unwrap_or_default();
+        match reason.as_str() {
+            "end_turn" => {}
+            "refusal" => return Err(AiError::new(Kind::Refused)),
+            "max_tokens" | "model_context_window_exceeded" => return Err(AiError::with(Kind::Incomplete, reason)),
+            _ => return Err(AiError::with(Kind::Response, reason)),
+        }
+        // Thinking comes in blocks of its own.
+        let text: String = body["content"].as_array().into_iter().flatten()
+            .filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect();
+        if text.is_empty() { Err(AiError::with(Kind::Response, "empty")) } else { Ok(text) }
+    }
+
+    fn error(&self, status: u16, body: &Value) -> AiError {
+        let error = &body["error"];
+        let code = error["details"]["error_code"].as_str().or(error["type"].as_str()).map(clean_code).unwrap_or_default();
+        let kind = match status {
+            401 | 403 => Kind::Key,
+            402 => Kind::Quota,
+            404 => Kind::Model,
+            429 if code.ends_with("_spend_limit_reached") => Kind::Quota,
+            429 => Kind::Rate,
+            // Also the user's own spending limit, and a key that needs a workspace named.
+            400 => Kind::Request,
             500.. => Kind::Server,
             _ => Kind::Response,
         };
@@ -191,7 +352,8 @@ fn clean_code(code: &str) -> String {
 
 // ---------- sending ----------
 
-async fn send(p: &dyn Provider, url: &str, key: &str, body: &Value, connect: Duration, timeout: Duration) -> Result<Value, AiError> {
+/// Sends `body`, or only asks for the address without one.
+async fn send(p: &dyn Provider, url: &str, key: &str, body: Option<&Value>, connect: Duration, timeout: Duration) -> Result<Value, AiError> {
     let failed = |e: reqwest::Error| {
         AiError::new(if e.is_connect() { Kind::Offline } else if e.is_timeout() { Kind::Timeout } else { Kind::Offline })
     };
@@ -203,7 +365,10 @@ async fn send(p: &dyn Provider, url: &str, key: &str, body: &Value, connect: Dur
         .timeout(timeout)
         .build()
         .map_err(|_| AiError::with(Kind::Response, "client"))?;
-    let req = client.post(url).header("Content-Type", "application/json").body(body.to_string());
+    let req = match body {
+        Some(body) => client.post(url).header("Content-Type", "application/json").body(body.to_string()),
+        None => client.get(url),
+    };
     let res = p.sign_in(req, key).send().await.map_err(failed)?;
     let status = res.status();
     let text = res.text().await.map_err(failed)?;
@@ -235,7 +400,6 @@ fn tidy_key(key: &str) -> Result<&str, AiError> {
 pub struct ProviderInfo {
     id: &'static str,
     name: &'static str,
-    model: &'static str,
     has_key: bool,
 }
 
@@ -244,7 +408,7 @@ pub struct ProviderInfo {
 pub async fn ai_providers(app: AppHandle) -> Result<Vec<ProviderInfo>, AiError> {
     PROVIDERS.iter().map(|p| {
         let has_key = secrets::get(&app, &secret_name(*p)).map_err(|e| AiError::with(Kind::Store, e))?.is_some();
-        Ok(ProviderInfo { id: p.id(), name: p.name(), model: p.model(), has_key })
+        Ok(ProviderInfo { id: p.id(), name: p.name(), has_key })
     }).collect()
 }
 
@@ -393,18 +557,33 @@ pub async fn ai_key_sync(app: AppHandle, provider: String, folder_key: String, s
 
 /// Asks the provider one short question without any of the user's data; Ok when it answers.
 #[tauri::command]
-pub async fn ai_key_check(app: AppHandle, provider: String) -> Result<(), AiError> {
+pub async fn ai_key_check(app: AppHandle, provider: String, choice: Choice) -> Result<(), AiError> {
+    let p = self::provider(&provider)?;
+    let choice = choice.checked()?;
+    let key = stored_key(&app, p)?;
+    send(p, p.url(), &key, Some(&p.check_body(&choice)), CONNECT_TIMEOUT, TIMEOUT).await.map(|_| ())
+}
+
+/// The models the key may use, as the provider lists them; src/aiModels.ts picks those that can
+/// read a receipt. Nothing but the key is sent.
+#[tauri::command]
+pub async fn ai_models(app: AppHandle, provider: String) -> Result<Value, AiError> {
     let p = self::provider(&provider)?;
     let key = stored_key(&app, p)?;
-    send(p, p.url(), &key, &p.check_body(), CONNECT_TIMEOUT, TIMEOUT).await.map(|_| ())
+    let mut list = send(p, p.models_url(), &key, None, CONNECT_TIMEOUT, TIMEOUT).await?;
+    match list["data"].take() {
+        models @ Value::Array(_) => Ok(models),
+        _ => Err(AiError::with(Kind::Response, "models")),
+    }
 }
 
 /// The provider's answer to `request`: JSON text that follows its schema.
 #[tauri::command]
-pub async fn ai_ask(app: AppHandle, provider: String, request: AiRequest) -> Result<String, AiError> {
+pub async fn ai_ask(app: AppHandle, provider: String, choice: Choice, request: AiRequest) -> Result<String, AiError> {
     let p = self::provider(&provider)?;
+    let choice = choice.checked()?;
     let key = stored_key(&app, p)?;
-    p.answer(&send(p, p.url(), &key, &p.body(&request), CONNECT_TIMEOUT, TIMEOUT).await?)
+    p.answer(&send(p, p.url(), &key, Some(&p.body(&request, &choice)), CONNECT_TIMEOUT, choice.effort.timeout()).await?)
 }
 
 #[cfg(test)]
@@ -420,6 +599,10 @@ mod tests {
             instructions: "Read".into(), text: "c1 Hrana".into(), image: "QUJD".into(),
             schema_name: "receipt".into(), schema: json!({ "type": "object" }),
         }
+    }
+
+    fn choice(model: &str, effort: Effort) -> Choice {
+        Choice { model: model.into(), effort }
     }
 
     /// Answers one request with `response` (after `delay`); returns the address and what came in.
@@ -443,19 +626,96 @@ mod tests {
     }
 
     fn run(url: &str, timeout: Duration) -> Result<Value, AiError> {
-        tauri::async_runtime::block_on(send(&OpenAi, url, KEY, &OpenAi.body(&request()), Duration::from_secs(2), timeout))
+        tauri::async_runtime::block_on(send(&OpenAi, url, KEY, Some(&OpenAi.body(&request(), &choice("gpt-6-luna", Effort::None))), Duration::from_secs(2), timeout))
     }
 
     #[test]
     fn asks_without_storing_and_without_reasoning() {
-        let b = OpenAi.body(&request());
+        let luna = choice("gpt-6-luna", Effort::None);
+        let b = OpenAi.body(&request(), &luna);
         assert_eq!(b["model"], "gpt-6-luna");
         assert_eq!(b["store"], false);
         assert_eq!(b["reasoning"]["effort"], "none");
         assert_eq!(b["text"]["format"]["strict"], true);
         assert_eq!(b["input"][0]["content"][1]["image_url"], "data:image/jpeg;base64,QUJD");
-        assert_eq!(OpenAi.check_body()["store"], false);
-        assert!(PROVIDERS.iter().all(|p| p.url().starts_with("https://")));
+        assert_eq!(b["max_output_tokens"], 8000);
+        assert_eq!(OpenAi.check_body(&luna)["store"], false);
+        assert_eq!(OpenAi.body(&request(), &choice("gpt-6.2-sol", Effort::High))["reasoning"]["effort"], "high");
+        assert!(PROVIDERS.iter().all(|p| p.url().starts_with("https://") && p.models_url().starts_with("https://")));
+    }
+
+    #[test]
+    fn asks_anthropic_in_its_own_format() {
+        let b = Anthropic.body(&request(), &choice("claude-haiku-5-5", Effort::Low));
+        assert_eq!(b["model"], "claude-haiku-5-5");
+        assert_eq!(b["system"], "Read");
+        assert_eq!(b["max_tokens"], 8000);
+        assert_eq!(b["output_config"], json!({ "effort": "low", "format": { "type": "json_schema", "schema": { "type": "object" } } }));
+        assert_eq!(b["messages"][0]["content"], json!([
+            { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": "QUJD" } },
+            { "type": "text", "text": "c1 Hrana" },
+        ]));
+        assert!(b.get("thinking").is_none());
+        let off = Anthropic.body(&request(), &choice("claude-haiku-5-5", Effort::None));
+        assert_eq!(off["thinking"]["type"], "disabled");
+        assert_eq!(Anthropic.check_body(&choice("claude-opus-5-6", Effort::High))["max_tokens"], 16);
+    }
+
+    #[test]
+    fn more_thinking_gets_more_time_and_room() {
+        let all = [Effort::None, Effort::Low, Effort::Medium, Effort::High];
+        assert!(all.is_sorted_by_key(|e| e.timeout()) && all.is_sorted_by_key(|e| e.max_output_tokens()));
+    }
+
+    #[test]
+    fn a_list_of_values_or_null_becomes_a_choice_for_anthropic() {
+        let schema = json!({ "type": "object", "properties": {
+            "payment": { "type": ["string", "null"], "enum": ["cash", "card", null] },
+            "items": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": ["string", "null"] } } } },
+        }, "required": ["payment", "items"] });
+        let s = anthropic_schema(&schema);
+        assert_eq!(s["properties"]["payment"], json!({ "anyOf": [{ "type": "string", "enum": ["cash", "card"] }, { "type": "null" }] }));
+        assert_eq!(s["properties"]["items"], schema["properties"]["items"]);
+        assert_eq!(s["required"], schema["required"]);
+    }
+
+    #[test]
+    fn takes_only_what_can_be_a_models_id() {
+        for id in ["gpt-6.2-sol", "claude-haiku-5-5"] {
+            assert!(choice(id, Effort::Low).checked().is_ok());
+        }
+        for id in ["", "gpt 6", "../models", "GPT-6", "x\ny"] {
+            assert_eq!(choice(id, Effort::Low).checked().unwrap_err().kind, Kind::Model);
+        }
+        assert_eq!(serde_json::from_value::<Choice>(json!({ "model": "m", "effort": "none" })).unwrap().effort, Effort::None);
+        assert!(serde_json::from_value::<Choice>(json!({ "model": "m", "effort": "max" })).is_err());
+    }
+
+    #[test]
+    fn reads_anthropic_answers() {
+        let answer = |stop: &str| Anthropic.answer(&json!({ "stop_reason": stop, "content": [
+            { "type": "thinking", "thinking": "" }, { "type": "text", "text": "{\"a\":1}" },
+        ]}));
+        assert_eq!(answer("end_turn").unwrap(), "{\"a\":1}");
+        assert_eq!(answer("refusal").unwrap_err().kind, Kind::Refused);
+        assert_eq!(answer("max_tokens").unwrap_err(), AiError::with(Kind::Incomplete, "max_tokens"));
+        assert_eq!(answer("schema_enforcement_failed").unwrap_err().kind, Kind::Response);
+        assert_eq!(Anthropic.answer(&json!({ "stop_reason": "end_turn", "content": [] })).unwrap_err().kind, Kind::Response);
+        assert_eq!(Anthropic.answer(&Value::Null).unwrap_err().kind, Kind::Response);
+    }
+
+    #[test]
+    fn tells_anthropic_errors_apart_without_its_text() {
+        let error = |status, type_: &str, code: Option<&str>| Anthropic.error(status,
+            &json!({ "type": "error", "error": { "type": type_, "message": "invalid x-api-key sk-ant-ab", "details": { "error_code": code } } }));
+        assert_eq!(error(401, "authentication_error", None), AiError::with(Kind::Key, "HTTP 401, authentication_error"));
+        assert_eq!(error(402, "billing_error", None).kind, Kind::Quota);
+        assert_eq!(error(404, "not_found_error", None).kind, Kind::Model);
+        assert_eq!(error(429, "rate_limit_error", None).kind, Kind::Rate);
+        assert_eq!(error(429, "rate_limit_error", Some("enforced_spend_limit_reached")), AiError::with(Kind::Quota, "HTTP 429, enforced_spend_limit_reached"));
+        assert_eq!(error(400, "invalid_request_error", None).kind, Kind::Request);
+        assert_eq!(error(529, "overloaded_error", None).kind, Kind::Server);
+        assert_eq!(Anthropic.error(502, &Value::Null), AiError::with(Kind::Server, "HTTP 502"));
     }
 
     #[test]
@@ -480,6 +740,7 @@ mod tests {
         assert_eq!(error(401, "invalid_request_error", "invalid_api_key"), AiError::with(Kind::Key, "HTTP 401, invalid_api_key"));
         assert_eq!(error(403, "request_forbidden", "unsupported_country_region_territory").kind, Kind::Region);
         assert_eq!(error(404, "invalid_request_error", "model_not_found").kind, Kind::Model);
+        assert_eq!(error(400, "invalid_request_error", "unsupported_value").kind, Kind::Model);
         assert_eq!(error(429, "insufficient_quota", "credit_balance_exhausted").kind, Kind::Quota);
         assert_eq!(error(429, "rate_limit_error", "project_spend_limit_exceeded").kind, Kind::Quota);
         assert_eq!(error(429, "rate_limit_error", "rate_limit_exceeded").kind, Kind::Rate);
@@ -539,6 +800,16 @@ mod tests {
         let got = server.join().unwrap();
         assert!(got.to_lowercase().contains(&format!("authorization: bearer {KEY}")));
         assert!(!got.split("\r\n\r\n").nth(1).unwrap().contains(KEY));
+    }
+
+    #[test]
+    fn asks_anthropic_for_its_models_with_the_key_in_its_header() {
+        let (url, server) = fake("HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"data\":[]}", Duration::ZERO);
+        let got = tauri::async_runtime::block_on(send(&Anthropic, &url, KEY, None, Duration::from_secs(2), Duration::from_secs(5)));
+        assert_eq!(got.unwrap()["data"], json!([]));
+        let sent = server.join().unwrap().to_lowercase();
+        assert!(sent.starts_with("get "));
+        assert!(sent.contains(&format!("x-api-key: {KEY}")) && sent.contains("anthropic-version: 2026-10-21") && !sent.contains("authorization"));
     }
 
     #[test]

@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AiReceiptQuestion } from "@money/core";
 import type { SyncStore } from "@money/db";
+import { rememberModels, usableModels, type AiUse } from "./aiModels.ts";
 import { inTauri } from "./db.ts";
 import { t } from "./i18n/index.ts";
-import { saveSettings } from "./settings.ts";
+import { loadSettings, saveSettings } from "./settings.ts";
 
 /**
  * The AI provider for receipt photos. Rust holds the API key and makes the
@@ -13,7 +14,6 @@ import { saveSettings } from "./settings.ts";
 export interface AiProvider {
   id: string;
   name: string;
-  model: string;
   hasKey: boolean;
 }
 
@@ -60,15 +60,21 @@ export async function syncAiKeys(store: SyncStore, folderKey: string | null): Pr
       "ai_key_sync", { provider: id, folderKey, sealed: await store.readText(path) });
     if (r.write) await store.writeText(path, r.write);
     // Deleted on another device: receipts are read here without AI again.
-    if (r.changed && !r.hasKey) saveSettings({ aiReceipts: false });
+    if (r.changed && !r.hasKey && id === loadSettings().aiProvider) saveSettings({ aiReceipts: false });
   }
 }
 
 /** Asks the provider a short question without the user's data; throws an AiFailure when it does not work. */
-export const aiKeyCheck = (provider: string) => call<void>("ai_key_check", { provider });
+export const aiKeyCheck = (provider: string, choice: AiUse) => call<void>("ai_key_check", { provider, choice });
+/** Reads the provider's list of models anew and keeps those that can read a receipt. Sends nothing but the key. */
+export async function readAiModels(provider: string): Promise<void> {
+  const models = usableModels(provider, await call<unknown>("ai_models", { provider }), new Date().toISOString().slice(0, 10));
+  if (!models.length) throw new AiFailure("response", "models");
+  rememberModels(provider, models);
+}
 /** The answer to a question about a photo (JPEG, base64): JSON text that follows the question's schema. */
-export const aiAsk = (provider: string, question: AiReceiptQuestion, image: string) =>
-  call<string>("ai_ask", { provider, request: { ...question, image } });
+export const aiAsk = (provider: string, choice: AiUse, question: AiReceiptQuestion, image: string) =>
+  call<string>("ai_ask", { provider, choice, request: { ...question, image } });
 
 /** A failure as a sentence for the user. */
 export function aiErrorText(e: unknown): string {
@@ -88,7 +94,8 @@ function reason(kind: string): string {
     case "quota": return t("Na računu kod AI pružatelja nema kredita ili je dosegnuto ograničenje potrošnje.");
     case "rate": return t("Previše zahtjeva u kratkom vremenu. Pokušaj ponovno za minutu.");
     case "region": return t("AI pružatelj ne radi u ovoj zemlji.");
-    case "model": return t("AI model nije dostupan ovom API ključu.");
+    case "model": return t("AI model nije dostupan ovom API ključu ili ne podržava ovaj zahtjev. Odaberi drugi u Postavkama.");
+    case "request": return t("AI pružatelj je odbio zahtjev. Provjeri je li ključ izrađen za jedan workspace i nije li dosegnuta tvoja granica potrošnje.");
     case "server": return t("AI pružatelj trenutačno ima smetnje. Pokušaj ponovno kasnije.");
     case "refused": return t("AI je odbio obraditi ovu fotografiju.");
     case "incomplete": return t("AI nije dovršio odgovor.");

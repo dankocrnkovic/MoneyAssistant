@@ -4,6 +4,7 @@ import {
 } from "@money/core";
 import type { CategoryOption } from "@money/db";
 import { aiAsk, AiFailure } from "../ai.ts";
+import type { AiUse } from "../aiModels.ts";
 import { decodeImage, fitSize } from "./image.ts";
 import { readReceiptPhoto, type ReceiptPhoto } from "./receipt.ts";
 
@@ -35,14 +36,14 @@ export async function reducedPhoto(bytes: Uint8Array): Promise<string> {
 
 /** Sends the photo with the names to choose from to the provider; throws an AiFailure. */
 export async function askAi(
-  provider: string, bytes: Uint8Array, categories: readonly CategoryOption[], payees: readonly { id: string; name: string }[],
+  provider: string, use: AiUse, bytes: Uint8Array, categories: readonly CategoryOption[], payees: readonly { id: string; name: string }[],
   ask = aiAsk, prepare = reducedPhoto,
 ): Promise<AiReceipt> {
   const { question, codes } = askAboutReceipt(categories, payees);
   const image = await prepare(bytes).catch(() => {
     throw new AiFailure("image");
   });
-  const answer = await ask(provider, question, image);
+  const answer = await ask(provider, use, question, image);
   let receipt: AiReceipt | null;
   try {
     receipt = parseAiReceipt(answer, codes);
@@ -72,11 +73,13 @@ export interface ReceiptReading {
 /**
  * Reads the photo on the device and, when `ask` is given, with the AI at the same time. The AI
  * only adds: without its answer the receipt is read as always. Fails only when neither read it.
+ * `skip` settles when the user no longer waits for the AI; the photo is sent by then.
  */
 export async function readReceiptWithAi(
   bytes: Uint8Array, ask: (() => Promise<AiReceipt>) | null, readLocal: (bytes: Uint8Array) => Promise<ReceiptPhoto> = readReceiptPhoto,
+  skip?: Promise<null>,
 ): Promise<ReceiptReading> {
-  const [device, answer] = await Promise.allSettled([readLocal(bytes), ask ? ask() : null]);
+  const [device, answer] = await Promise.allSettled([readLocal(bytes), ask ? (skip ? Promise.race([ask(), skip]) : ask()) : null]);
   const receipt = answer.status === "fulfilled" ? answer.value : null;
   const aiError: unknown = answer.status === "rejected" ? answer.reason : null;
   if (device.status === "rejected" && !receipt) throw device.reason;

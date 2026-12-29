@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseHub3, type FiscalQr } from "@money/core";
 import type { CategoryOption } from "@money/db";
-import { aiAsk, aiErrorText, AiFailure } from "../src/ai.ts";
+import type { SyncStore } from "@money/db";
+import { aiAsk, aiErrorText, AiFailure, syncAiKeys } from "../src/ai.ts";
+import { loadSettings, saveSettings } from "../src/settings.ts";
 import { askAi, readReceiptWithAi } from "../src/bills/aiReceipt.ts";
 import type { ReceiptPhoto } from "../src/bills/receipt.ts";
 import { setLang } from "../src/i18n/index.ts";
@@ -15,8 +17,9 @@ const reply = (over: Record<string, unknown> = {}) => JSON.stringify({
   is_receipt: true, merchant: "Primjer", oib: null, payee: "p1", date: "2026-12-21", time: null, receipt_number: null, payment: null, total: 10,
   items: [{ name: "Kruh", amount: 4, category: "c1" }, { name: "Sapun", amount: 6, category: "c2" }], note: "kruh i sapun", ...over,
 });
+const use = { model: "claude-haiku-5-5", effort: "low" } as const;
 /** The AI with a made-up provider answer. */
-const ai = (answer: () => Promise<string>) => () => askAi("openai", bytes, categories, [{ id: "shop", name: "Primjer" }], answer, async () => "QUJD");
+const ai = (answer: () => Promise<string>) => () => askAi("anthropic", use, bytes, categories, [{ id: "shop", name: "Primjer" }], answer, async () => "QUJD");
 
 describe("readReceiptWithAi", () => {
   it("does not ask when AI is off", async () => {
@@ -26,10 +29,10 @@ describe("readReceiptWithAi", () => {
 
   it("sends the photo and names, and splits by the answer's categories", async () => {
     const ask = vi.fn(async (..._: Parameters<typeof aiAsk>) => reply());
-    const r = await readReceiptWithAi(bytes, () => askAi("openai", bytes, categories, [{ id: "shop", name: "Primjer" }], ask, async () => "QUJD"), local());
+    const r = await readReceiptWithAi(bytes, () => askAi("anthropic", use, bytes, categories, [{ id: "shop", name: "Primjer" }], ask, async () => "QUJD"), local());
     expect(ask).toHaveBeenCalledOnce();
-    const [provider, question, image] = ask.mock.calls[0];
-    expect([provider, image]).toEqual(["openai", "QUJD"]);
+    const [provider, choice, question, image] = ask.mock.calls[0];
+    expect([provider, choice, image]).toEqual(["anthropic", use, "QUJD"]);
     expect(question.text).toContain("c2 Dom");
     expect(r.ai?.receipt).toMatchObject({ payeeId: "shop", note: "kruh i sapun" });
     expect(r.ai?.lines.lines.map((l) => [l.categoryId, l.amount])).toEqual([["home", 600], ["food", 400]]);
@@ -74,9 +77,15 @@ describe("readReceiptWithAi", () => {
       expect(r).toMatchObject({ ai: null, fields: { total: 1000 }, aiError: { kind } });
     });
 
+  it("goes on without the AI when the user no longer waits", async () => {
+    const never = () => new Promise<never>(() => undefined);
+    const r = await readReceiptWithAi(bytes, never, local(), Promise.resolve(null));
+    expect(r).toMatchObject({ ai: null, aiError: null, fields: { total: 1000 } });
+  });
+
   it("sends nothing when the photo cannot be prepared", async () => {
     const ask = vi.fn();
-    await expect(askAi("openai", bytes, categories, [], ask, () => Promise.reject(new Error("decode")))).rejects.toMatchObject({ kind: "image" });
+    await expect(askAi("anthropic", use, bytes, categories, [], ask, () => Promise.reject(new Error("decode")))).rejects.toMatchObject({ kind: "image" });
     expect(ask).not.toHaveBeenCalled();
   });
 
@@ -96,5 +105,23 @@ describe("AI errors", () => {
     expect(aiErrorText(new AiFailure("quota", "HTTP 429, credit_balance_exhausted")))
       .toBe("Na računu kod AI pružatelja nema kredita ili je dosegnuto ograničenje potrošnje. (HTTP 429, credit_balance_exhausted)");
     expect(aiErrorText(new Error("sk-secret"))).toBe("AI je vratio neispravan odgovor.");
+  });
+});
+
+describe("a key deleted on another device", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([["anthropic", true], ["openai", false]])("turns AI off only when it is the key in use: %s", async (aiProvider, stays) => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v) });
+    vi.stubGlobal("fetch", async (_: string, init: { body: string }) => {
+      const { command, provider } = JSON.parse(init.body) as { command: string; provider?: string };
+      return Response.json(command === "ai_providers"
+        ? [{ id: "openai", name: "OpenAI", hasKey: true }, { id: "anthropic", name: "Anthropic", hasKey: true }]
+        : { write: null, changed: provider === "openai", hasKey: provider !== "openai" });
+    });
+    saveSettings({ aiReceipts: true, aiProvider });
+    await syncAiKeys({ readText: async () => null } as unknown as SyncStore, "folder");
+    expect(loadSettings().aiReceipts).toBe(stays);
   });
 });
