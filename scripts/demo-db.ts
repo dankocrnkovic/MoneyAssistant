@@ -1,11 +1,15 @@
 /**
  * Builds a demo database with made-up data, for screenshots and trying the app out:
  *   node scripts/demo-db.ts [data/demo.db]
+ * Next to it go three made-up statements of the Checking account, to try the import: demo-statement.csv
+ * as Revolut makes it, demo-statement-zaba.xls as Zagrebačka banka does and demo-statement-pbz.xls as PBZ does.
  * Everything in it is invented (names, payees, IBANs, amounts) and generated from a fixed seed,
  * so the same day gives the same database. Any existing file at the path is replaced.
  */
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { addDays, addMonths, todayIso, type IsoDate } from "../packages/core/src/index.ts";
+import { xlsFile } from "../packages/core/test/xlsFile.ts";
 import { NodeDb } from "../packages/db/src/node.ts";
 import {
   addInboxBill, linkBill, migrate, newId, saveHolding, saveHoldingTxn, savePrices, saveRecurring, saveTransaction,
@@ -269,3 +273,79 @@ for (const [category, group, amount] of plan) {
 
 const [{ n }] = await db.select<{ n: number }>("SELECT count(*) AS n FROM txn");
 console.log(`${path}: ${n} transactions up to ${TODAY}.`);
+
+// ---------- a bank statement of the last weeks: most of it is entered already ----------
+type Line = { type: string; date: IsoDate; name: string; cents: number; state?: string; roundUp?: boolean };
+const from = addDays(TODAY, -40), to = addDays(TODAY, -1);
+const entered = await db.select<{ date: IsoDate; amount: number; payee: string | null }>(
+  "SELECT t.date, t.amount, p.name AS payee FROM txn t LEFT JOIN payee p ON p.id = t.payee_id WHERE t.account_id = ? AND t.date BETWEEN ? AND ? ORDER BY t.date, t.id",
+  [checking, from, to]);
+const lines: Line[] = entered.map((e) => ({
+  type: e.payee && e.amount < 0 ? "Card Payment" : "Transfer", date: e.date, name: e.payee ?? "To another account", cents: e.amount }));
+// One was entered a little too low; the rest is new to the app.
+const wrong = lines.findLast((l) => l.name === "Fuel Stop");
+if (wrong) wrong.cents -= 120;
+const extra = (daysAgo: number, name: string, cents: number, type = "Card Payment", state?: string) =>
+  lines.push({ type, date: addDays(TODAY, -daysAgo), name, cents, state });
+for (const [ago, cents] of [[33, -340], [21, -515], [12, -290]]) {
+  extra(ago, "Lunar Bakehouse", cents);
+  // Rounded up to a whole euro, booked a second later.
+  lines.push({ type: "Transfer", date: addDays(TODAY, -ago), name: "Spare change to savings", cents: -(100 - (-cents % 100)), roundUp: true });
+}
+extra(26, "Bookworm", -1890);
+extra(17, "Restaurant Old Mill", -4250);
+extra(14, "To Alex Demo", -5000, "Transfer");
+extra(9, "Top-up by *0000", 20000, "Topup");
+extra(6, "Trattoria Sole", -3120);
+extra(5, "City Water", -2683, "Transfer");
+extra(3, "Harbor Grill", -2700, "Card Payment", "REVERTED");
+extra(1, "Fresh Market", -2215, "Card Payment", "PENDING");
+lines.sort((a, b) => a.date.localeCompare(b.date));
+const [{ start }] = await db.select<{ start: number }>(
+  "SELECT a.opening_balance + coalesce((SELECT sum(amount) FROM txn WHERE account_id = a.id AND date < ?), 0) AS start FROM account a WHERE a.id = ?", [from, checking]);
+const euros = (cents: number) => (cents / 100).toFixed(2);
+let balance = start;
+const statement = ["Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance"];
+let minute = -1;
+for (const l of lines) {
+  if (!l.roundUp) minute++;
+  const booked = !l.state;
+  if (booked) balance += l.cents;
+  const clock = `${String(8 + Math.floor(minute / 60) % 12).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}:0${l.roundUp ? 1 : 0}`;
+  const at = `${l.date} ${clock}`;
+  statement.push([l.type, "Current", at, booked ? at : "", l.name, euros(l.cents), "0.00", "EUR", l.state ?? "COMPLETED", booked ? euros(balance) : ""].join(","));
+}
+const statementPath = join(dirname(path), "demo-statement.csv");
+writeFileSync(statementPath, statement.join("\n") + "\n");
+console.log(`${statementPath}: ${lines.length} lines.`);
+
+// The same payments as Zagrebačka banka writes them: a card payment is booked a day later.
+const cardText = (l: Line) => `Kupovina ${l.name.toLowerCase()} zagreb hr alex demo `;
+const transferText = (l: Line) => (l.name.startsWith("Top-up") ? "M-zaba uplata sam demo za ručak "
+  : `Kreditni transfer nacionalni u eurima on-line bankarstvom (m-zaba) ${l.name.replace(/^To /, "").toLowerCase()}${l.name.startsWith("To ") ? " hr0000000000000000001 prijenos " : " d.o.o. hr0000000000000000002 hr01 1-2-3 račun "}`);
+const zaba = lines.filter((l) => !l.state && !l.roundUp)
+  .map((l) => ({ ...l, date: l.type === "Card Payment" ? addDays(l.date, 1) : l.date })).sort((a, b) => a.date.localeCompare(b.date));
+let zabaBalance = start;
+const zabaPath = join(dirname(path), "demo-statement-zaba.xls");
+writeFileSync(zabaPath, xlsFile([
+  ["Prometi za razdoblje"], ["Račun: HR0000000000000000000"], [], [],
+  ["Datum", "Referencija", "Opis", "Uplata", "Isplata", "Saldo", "Valuta"],
+  ...zaba.map((l, i) => {
+    zabaBalance += l.cents;
+    return [{ date: l.date }, `B${String(i + 1).padStart(9, "0")}`, l.type === "Card Payment" ? cardText(l) : transferText(l),
+      Math.max(l.cents, 0) / 100, Math.max(-l.cents, 0) / 100, zabaBalance / 100, "EUR"];
+  }),
+]));
+console.log(`${zabaPath}: ${zaba.length} lines.`);
+
+// And as PBZ writes them: the newest first, without a balance, with a payment that is only reserved.
+const pbzRow = (l: Line) => (l.type === "Card Payment" ? ["POS plaćanje", `POS ${l.name.toUpperCase()} ZAGREB`]
+  : l.name.startsWith("Top-up") ? ["#WithPay uplata", "Plaćeno preko #withPAY"] : ["Ostalo", l.name.replace(/^To /, "")]);
+const pbzPath = join(dirname(path), "demo-statement-pbz.xls");
+writeFileSync(pbzPath, xlsFile([
+  ["", "TRANSAKCIJSKI RAČUN:"], ["", "HR0000000000000000000"], [],
+  ["DATUM", "VRSTA TRANSAKCIJE", "OPIS PLAĆANJA", "IZNOS", "VALUTA"],
+  [{ date: TODAY }, "POS plaćanje", "REZERVACIJA POS PLAĆANJE FRESH MARKET        ZAGREB        HR", -22.15, " EUR "],
+  ...[...zaba].reverse().map((l) => [{ date: l.date }, ...pbzRow(l), l.cents / 100, " EUR "]),
+]));
+console.log(`${pbzPath}: ${zaba.length + 1} lines.`);

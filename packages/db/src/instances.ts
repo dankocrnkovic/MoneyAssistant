@@ -118,7 +118,9 @@ export interface UpcomingInstance {
   overridden: boolean;
   accountId: string;
   account: string;
+  payeeId: string | null;
   payee: string | null;
+  transferAccountId: string | null;
   /** Category path, "[Account]" for transfers, "(split)" for splits. */
   category: string | null;
   amount: Cents;
@@ -171,7 +173,9 @@ export async function listUpcomingInstances(
       out.push({
         recurringId: r.id, instance, dueDate: o?.date ?? scheduled, scheduledDate: scheduled, isNext: i === 0,
         overridden: !!o, accountId: r.account_id, account: accounts.get(r.account_id) ?? "?",
+        payeeId: o ? o.payeeId : r.payee_id,
         payee: (o ? o.payeeId : r.payee_id) ? payees.get((o ? o.payeeId : r.payee_id)!) ?? null : null,
+        transferAccountId: o ? o.transferAccountId : r.transfer_account_id,
         category: o
           ? label(o.transferAccountId, o.splits.length > 0, o.categoryId)
           : label(r.transfer_account_id, r.nsplit > 0, r.category_id),

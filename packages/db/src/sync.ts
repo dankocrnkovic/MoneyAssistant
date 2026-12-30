@@ -753,6 +753,32 @@ async function columns(db: Db, table: string): Promise<Set<string>> {
   return cols;
 }
 
+/** Columns that say nothing about what the user entered: the order within a day, and ids of lines. */
+const NOT_CONTENT = new Set(["seq", "id"]);
+
+/** A condition that holds unless a transaction, payee or setting that arrives is the same as the one here. */
+async function unlikeHere(db: Db, e: Entry): Promise<{ sql: string; params: SqlValue[] }> {
+  const none = { sql: "", params: [] };
+  if (!["txn", "payee", "setting"].includes(e.t) || e.d || !e.row || e.ch?.security_trade?.length) return none;
+  const compared = async (table: string) => [...await columns(db, table)].filter((c) => !NOT_CONTENT.has(c));
+  const own = await compared(e.t);
+  // The other device has a column that this one does not know: they may differ in it.
+  if (Object.keys(e.row).some((c) => !NOT_CONTENT.has(c) && !own.includes(c))) return none;
+  let sql = `SELECT 1 FROM ${q(e.t)} x WHERE x.${q(SYNC_TABLES[e.t].pk[0])} = ?${own.map((c) => ` AND x.${q(c)} IS ?`).join("")}`;
+  const params: SqlValue[] = [e.k[0], ...own.map((c) => e.row![c] ?? null)];
+  if (e.t === "txn") {
+    const lines = [...e.ch?.txn_split ?? []].sort((a, b) => Number(a.line_no) - Number(b.line_no));
+    const cols = await compared("txn_split");
+    sql += ` AND (SELECT count(*) FROM txn_split WHERE transaction_id = x.id) = ?`;
+    params.push(lines.length);
+    for (const l of lines) {
+      sql += ` AND EXISTS (SELECT 1 FROM txn_split s WHERE ${cols.map((c) => `s.${q(c)} IS ?`).join(" AND ")})`;
+      params.push(...cols.map((c) => l[c] ?? null));
+    }
+  }
+  return { sql: ` AND NOT EXISTS (${sql})`, params };
+}
+
 /** Statements that apply one entry, each guarded so it only runs when the entry is newer. */
 async function entryStatements(db: Db, e: Entry): Promise<Statement[]> {
   const def = SYNC_TABLES[e.t];
@@ -762,14 +788,16 @@ async function entryStatements(db: Db, e: Entry): Promise<Statement[]> {
   const gp: SqlValue[] = [e.t, ...e.k, e.h, e.h, e.r];
   const stmts: Statement[] = [];
 
+  const same = await unlikeHere(db, e);
   // The local version is newer: keep it, and keep the other one for the conflict list (unless it is
-  // an old version of this device's own, sent back with a merged bill, or only something the app wrote by itself).
+  // an old version of this device's own, sent back with a merged bill, only something the app wrote
+  // by itself, or the same as here: a statement imported on both devices).
   if (!isAutoRow(e.t, e.k[0], e.d ? null : e.row ?? null)) stmts.push({
     sql: `INSERT INTO sync_conflict (at, tbl, pk, local_hlc, remote_hlc, remote_replica, remote_json)
           SELECT ?, tbl, pk, hlc, ?, ?, ? FROM sync_row
            WHERE tbl = ? AND pk = ${pkArr} AND (hlc > ? OR (hlc = ? AND replica > ?)) AND ${NOT_MERGED}
-             AND ? <> (SELECT replica_id FROM sync_meta)`,
-    params: [nowIso(), e.h, e.r, JSON.stringify(e), e.t, ...e.k, e.h, e.h, e.r, e.r],
+             AND ? <> (SELECT replica_id FROM sync_meta)${same.sql}`,
+    params: [nowIso(), e.h, e.r, JSON.stringify(e), e.t, ...e.k, e.h, e.h, e.r, e.r, ...same.params],
   });
 
   // A bill's file_sha256 may be on another row here: the same bill, read on this device too.
@@ -1063,8 +1091,12 @@ export async function clearSyncConflicts(db: Db): Promise<void> {
  * Id of the transaction entered for one instance of a recurring item. Every device derives the
  * same id, so an instance entered automatically on two devices before they sync becomes one row.
  */
-export async function recurringInstanceId(recurringId: string, instance: number, part: "txn" | "peer"): Promise<string> {
-  const data = new TextEncoder().encode(`money-recurring:${recurringId}:${instance}:${part}`);
+export const recurringInstanceId = (recurringId: string, instance: number, part: "txn" | "peer"): Promise<string> =>
+  derivedId(`money-recurring:${recurringId}:${instance}:${part}`);
+
+/** An id made from a text: the same on every device. */
+export async function derivedId(text: string): Promise<string> {
+  const data = new TextEncoder().encode(text);
   const b = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", data)).slice(0, 16);
   b[6] = (b[6] & 0x0f) | 0x80; // UUID version 8 (custom)
   b[8] = (b[8] & 0x3f) | 0x80;

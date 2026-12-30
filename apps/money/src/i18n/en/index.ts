@@ -13,6 +13,7 @@ import { bills } from "./bills.ts";
 import { sync } from "./sync.ts";
 import { ai } from "./ai.ts";
 import { protection } from "./protection.ts";
+import { statement } from "./statement.ts";
 
 export const EN: Record<string, string> = {
   ...common,
@@ -26,4 +27,5 @@ export const EN: Record<string, string> = {
   ...sync,
   ...ai,
   ...protection,
+  ...statement,
 };

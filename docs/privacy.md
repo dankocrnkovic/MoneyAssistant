@@ -84,6 +84,10 @@ When you add an expense from a photo of a receipt or payment slip, the photo is 
 
 This is all that happens unless you turn on AI receipt reading.
 
+## Bank statements
+
+You can import a bank statement (a CSV or XLS file you downloaded from your bank). The file is read entirely on your device. It is not copied, changed or sent anywhere, and the app does not connect to your bank. What you confirm is entered as ordinary transactions. The database also keeps the bank's description of each imported payment (without account numbers and the name on the card), a short code that lets the app recognize it the next time, and the payee and category you chose for such payments. If you turn on sync, these reach your other devices with the rest of the database.
+
 ## Text recognition on Android
 
 On Android, text in photos is read with Google's ML Kit. The photo and its text are processed on the phone and are not sent to Google. ML Kit itself sends Google technical data for diagnostics and usage analytics, such as the phone's model and Android version, the app's name and version, an identifier of this installation, and how long the reading took. Google describes it in the [ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure). The developer of Money Assistant receives none of it.

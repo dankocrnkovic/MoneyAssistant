@@ -1,5 +1,6 @@
 import type { IsoDate } from "@money/core";
 import type { Db, Statement } from "./driver.ts";
+import { replaceInRules } from "./statementRules.ts";
 
 export interface PayeeDetails {
   id: string;
@@ -85,6 +86,7 @@ export async function deletePayee(db: Db, id: string, replacementId: string | nu
     sql: `UPDATE ${table} SET payee_id = ? WHERE payee_id = ?`,
     params: [replacementId, id],
   }));
+  stmts.push(...(await replaceInRules(db, "payee", id, replacementId)));
   stmts.push({ sql: "DELETE FROM payee WHERE id = ?", params: [id] });
   await db.batch(stmts);
 }

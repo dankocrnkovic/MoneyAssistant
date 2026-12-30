@@ -18,7 +18,7 @@ pnpm install
 pnpm app                        # desktop app (Tauri dev, own identifier hr.money.app.dev)
 pnpm --filter money dev         # UI only, in the browser, on data/money.db through the Vite server
 pnpm --filter money dev:test    # the same on data/money-test.db, for experiments
-pnpm demo:db                    # a demo database with made-up data, data/demo.db
+pnpm demo:db                    # a demo database with made-up data, data/demo.db, and statements to import, data/demo-statement*
 pnpm --filter money dev:demo    # the UI on the demo database, http://localhost:1440 (AI answers are made up)
 pnpm icons                      # the app icon for all systems, drawn in scripts/icons.mjs
 pnpm screenshots                # the README screenshots from the demo (needs dev:demo running)
@@ -53,6 +53,7 @@ Personal financial data (`*.mny`, `data/`) is git-ignored and must never be comm
 - **Migrations.** When a database opens, the app first copies it next to itself (`<name>.backup-<time>.db`) and then applies the new schema migrations. Each migration runs in a single transaction.
 - **Encryption.** SQLite is built as SQLCipher with LibTomCrypt from a small local copy of `libsqlite3-sys` (`src-tauri/vendor`), so no OpenSSL or Perl is needed. A database without a password stays an ordinary SQLite file. Sync files and saved bills are sealed with XChaCha20-Poly1305 (`src-tauri/src/crypt.rs`); the key for the sync folder is made from the password with Argon2id.
 - **Sync.** Triggers record every changed row, and each device writes its changes as files into its own subfolder, so no two devices write the same file. The other devices apply a row when it is newer than theirs (`packages/db/src/sync.ts`). A bill that two devices read before syncing becomes one, with its link and "paid" (`billMerge.ts`).
+- **Statement import.** `packages/core/src/statement.ts` reads the file (CSV, or `.xls` with the small reader in `xls.ts`), tells the bank by the names of the columns, and `statementMatch.ts` pairs its rows with transactions and upcoming items. `packages/db/src/statements.ts` makes the review and writes it, with the import records and the remembered choices as synced rows of `setting` (`statementImport:…`, `statementRule:…`). New rows get ids made from the statement's row, so the same statement imported on two devices before they sync does not double. To add a bank, add its columns and a function that makes rows of them to `statement.ts`; `statementZaba.ts` and `statementPbz.ts` show how a description with everything in one text is taken apart.
 - **Money import.** A Java exporter (Jackcess) reads the `.mny` file. The Rust command `mny_export` loads its output into a temporary SQLite database of raw tables. The conversion and verification are the same TypeScript code as `pnpm run import-mny`. The installer bundles a small jlink Java runtime (about 43 MB) as the `mny-export` resource.
 - **Translation.** UI strings are written in Croatian inside `t()` (`apps/money/src/i18n`), and English lives in the dictionaries `i18n/en/*.ts`. The test `apps/money/test/i18n.test.ts` reports every string that has no translation.
 

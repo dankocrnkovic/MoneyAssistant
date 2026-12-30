@@ -2,11 +2,12 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rename
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { readStatement } from "@money/core";
 import { NodeDb } from "../src/node.ts";
 import {
   adoptSnapshot, connectReplica, countBillsToHandle, createCategory, deleteCategory, deleteTransaction, enterAutoEntries, exportChanges, folderState, getSyncMeta, getSyncStatus,
   getInboxBill, getTransaction, importChanges, linkBill, listAccounts, listCategoryTree, listDevices, listSnapshots, markBillsSeen, migrate, QUOTE_SOURCE, recurringInstanceId, removeDevice,
-  savePrices, saveRecurring, saveTransaction,
+  defaultChoice, importStatement, newChoice, reviewStatement, savePrices, saveRecurring, saveTransaction,
   setDefaultAccount, SyncError, writeSnapshot, type SyncStore, type TransactionInput,
 } from "../src/index.ts";
 
@@ -329,6 +330,55 @@ describe("sync", () => {
     }
     const [{ id: rid }] = await a.select<{ id: string }>("SELECT id FROM recurring");
     expect((await a.select<{ id: string }>("SELECT id FROM txn"))[0].id).toBe(await recurringInstanceId(rid, 0, "txn"));
+  });
+
+  it("makes one set of transactions of a statement imported on both devices before syncing, and no conflicts", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    // Made up.
+    const statement = readStatement([
+      "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance",
+      "Card Payment,Current,2026-12-01 08:00:00,2026-12-02 08:00:00,Kiosk Primjer,-9.00,0.00,EUR,COMPLETED,91.00",
+      "Card Payment,Current,2026-12-02 08:00:00,2026-12-03 08:00:00,Trgovina Primjer,-20.00,0.00,EUR,COMPLETED,71.00",
+      "Transfer,Current,2026-12-03 08:00:00,2026-12-03 08:00:00,Transfer to Ana Primjer,-5.00,0.00,EUR,COMPLETED,66.00",
+    ].join("\n"), "EUR");
+    // An older transaction of one device only: the order of the rows differs between them.
+    await saveTransaction(b, tx({ date: "2026-10-01", memo: "samo na mobitelu" }));
+    for (const db of [a, b]) {
+      const review = await reviewStatement(db, statement, "A", "2026-12-20");
+      await importStatement(db, statement, review, new Map([
+        [0, defaultChoice(review.rows[0])!],
+        [1, { ...newChoice(review.rows[1]), splits: [{ categoryId: "food", amount: -1500, memo: "č \"a\"" }, { categoryId: "home", amount: -500, memo: null }] }],
+        [2, { ...newChoice(review.rows[2]), payeeName: null, transferAccountId: "G" }],
+      ]));
+    }
+    for (let i = 0; i < 2; i++) for (const db of [a, b]) await sync(db, store);
+    for (const db of [a, b]) {
+      expect(await db.select("SELECT account_id, amount FROM txn WHERE date > '2026-11-01' ORDER BY date, account_id")).toEqual([
+        { account_id: "A", amount: -900 }, { account_id: "A", amount: -2000 }, { account_id: "A", amount: -500 }, { account_id: "G", amount: 500 },
+      ]);
+      expect(await db.select("SELECT count(*) AS n FROM txn_split")).toEqual([{ n: 2 }]);
+      expect(await db.select("SELECT count(*) AS n FROM payee WHERE name LIKE '% Primjer'")).toEqual([{ n: 2 }]);
+      expect((await reviewStatement(db, statement, "A", "2026-12-20")).rows.map((r) => r.state)).toEqual(["imported", "imported", "imported"]);
+      expect((await getSyncStatus(db)).conflicts).toBe(0);
+    }
+  });
+
+  it("still tells of a conflict when the two sides differ in a split line", async () => {
+    const store = setup();
+    const a = await firstDevice(store);
+    const id = await saveTransaction(a, tx());
+    await sync(a, store);
+    const b = await joinFromSnapshot(store, "dev-phone");
+    await sync(b, store);
+    const split = (memo: string) => tx({ id, categoryId: null, splits: [{ categoryId: "food", amount: -400, memo }, { categoryId: "home", amount: -600, memo: null }] });
+    await saveTransaction(a, split("jedan"));
+    await later(b, Date.now() + 60_000);
+    await saveTransaction(b, split("dva"));
+    await sync(a, store);
+    await sync(b, store);
+    expect((await getSyncStatus(b)).conflicts).toBe(1);
   });
 
   it("clears a reference to a payee deleted on the other device", async () => {

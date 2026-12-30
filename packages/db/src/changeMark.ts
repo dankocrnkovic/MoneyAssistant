@@ -1,5 +1,6 @@
 import { SEEN_PREFIX, UNLINKED_PREFIX } from "./billMerge.ts";
 import type { Db } from "./driver.ts";
+import { IMPORT_PREFIX } from "./statementRules.ts";
 
 /** Settings the app writes by itself when it opens; the user changed nothing. */
 export const AUTO_SETTINGS = {
@@ -18,13 +19,16 @@ const isAutoSetting = (key: unknown): boolean =>
 /** A mark on a bill is only ever set, always to the same value: two devices cannot disagree on it. */
 const isBillMark = (key: unknown): boolean => [SEEN_PREFIX, UNLINKED_PREFIX].some((p) => String(key).startsWith(p));
 
+/** The same statement imported on two devices: each writes a record of it, and one of them is enough. */
+const isImportRecord = (key: unknown): boolean => String(key).startsWith(IMPORT_PREFIX);
+
 /**
  * Whether a synced row (`row`: null when deleted) is only what the app wrote by itself: such a
- * setting, a mark on a bill, or a downloaded price. Devices each write their own, so an older one
+ * setting, a mark on a bill, a record of an import, or a downloaded price. Devices each write their own, so an older one
  * that is not applied is nothing to tell the user.
  */
 export const isAutoRow = (tbl: string, key: unknown, row: Record<string, unknown> | null): boolean =>
-  (tbl === "setting" && (isAutoSetting(key) || isBillMark(key))) || (tbl === "holding_price" && row?.source === QUOTE_SOURCE);
+  (tbl === "setting" && (isAutoSetting(key) || isBillMark(key) || isImportRecord(key))) || (tbl === "holding_price" && row?.source === QUOTE_SOURCE);
 
 /** When mail was last checked: the latest complete scan of any mailbox (ISO), or null. */
 export async function lastMailScan(db: Db): Promise<string | null> {

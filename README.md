@@ -31,6 +31,7 @@ The app is not signed with a paid certificate and is not in an app store, so eac
 
 - [Bills from Gmail](docs/bills-from-gmail.md)
 - [Bills from Outlook.com](docs/bills-from-outlook.md)
+- [Import a bank statement](docs/import-statement.md)
 - [Sync through OneDrive or Google Drive](docs/sync.md)
 
 ## Features
@@ -72,6 +73,19 @@ On a phone, *Take a photo* opens the camera. You check the form and save. A smal
 3. Tick *Send receipt photos to AI* and confirm what is sent: the photo, your category names and the names of up to 300 payees. You do this on each device separately.
 
 You can leave the model and the thinking effort on *Recommended*: a receipt then costs about 0.001 to 0.002 USD (an estimate). Or choose another model from the provider's current list; next to it is about what a receipt costs with it. The choice applies on all your synced devices. If an answer takes too long, *Go on without AI* uses the reading on your device.
+
+### Import a bank statement
+
+*Import statement…* in an account's register reads the statement of that account and enters what is missing. On a phone it is in *New transaction*. It reads the statements of Revolut (CSV), Zagrebačka banka (XLS) and PBZ (XLS), and tells by itself which bank a file is from.
+
+- Payments you have entered already are recognized and skipped, and the same file can be imported again without duplicates. Where the app is not sure, it asks.
+- A payment that belongs to an upcoming item is entered as that item, and a linked bill is marked paid.
+- New payments get a payee and a category from what you chose before, from your history or from the kind of shop. You can change them, split them, or do it for several at once. What you choose is remembered for the next statement.
+- Purchases rounded up into savings become one transfer a month to the account you pick.
+- The balance on the statement is compared with the account, and a difference is explained.
+- An import can be undone as a whole, also later. The file is not copied or sent anywhere.
+
+Step by step: [Import a bank statement](docs/import-statement.md).
 
 ### Upcoming
 

@@ -555,7 +555,11 @@ export async function getBillDraft(db: Db, billId: string): Promise<BillDraft> {
   const draft = await getRecurringDraft(db, bill.recurringId);
   if (!draft || bill.instance < draft.instance) throw new Error("Ova pojava je već unesena ili preskočena.");
   if (bill.instance > draft.instance) throw new Error("Prvo unesi raniju pojavu ove stavke.");
+  return withBill(db, bill, draft);
+}
 
+/** An instance's draft with what the bill linked to it says. */
+export async function withBill(db: Db, bill: InboxBill, draft: RecurringDraft): Promise<BillDraft> {
   const notes: string[] = [];
   const t = draft.input;
   const amount = bill.amount === null ? t.amount : (t.amount > 0 ? 1 : -1) * bill.amount;
@@ -564,7 +568,7 @@ export async function getBillDraft(db: Db, billId: string): Promise<BillDraft> {
   if (bill.splits) {
     splits = bill.splits.map((s) => ({ ...s }));
   } else if (t.splits.length && amount !== t.amount) {
-    const [rule] = (await listBillRules(db, bill.recurringId)).filter((r) => !bill.iban || r.iban === bill.iban);
+    const [rule] = (await listBillRules(db, draft.recurringId)).filter((r) => !bill.iban || r.iban === bill.iban);
     const adjusted = adjustSplits(t.splits, amount, rule?.variableLine ?? null);
     if (adjusted) splits = adjusted;
     else notes.push("Raspodjelu splita treba ručno uskladiti s iznosom računa.");

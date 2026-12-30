@@ -10,3 +10,5 @@ export * from "./bills.ts";
 export * from "./billText.ts";
 export * from "./receipt.ts";
 export * from "./aiReceipt.ts";
+export * from "./statement.ts";
+export * from "./statementMatch.ts";

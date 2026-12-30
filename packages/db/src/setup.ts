@@ -2,6 +2,7 @@ import type { Cents } from "@money/core";
 import type { Db, Statement } from "./driver.ts";
 import { setSetting } from "./portfolio.ts";
 import { DEFAULT_ACCOUNT_KEY } from "./queries.ts";
+import { dropSetting, IMPORT_PREFIX, loadSettings, replaceInRules } from "./statementRules.ts";
 import { newId } from "./write.ts";
 
 export type AccountType = "bank" | "savings" | "credit" | "cash";
@@ -155,7 +156,11 @@ export async function deleteAccount(db: Db, id: string): Promise<void> {
   );
   if (tables.has("recurring_instance")) stmts.push({ sql: `DELETE FROM recurring_instance WHERE recurring_id IN (${myRecurring})`, params: [id] });
   if (tables.has("bill_rule")) stmts.push({ sql: `DELETE FROM bill_rule WHERE recurring_id IN (${myRecurring})`, params: [id] });
+  for (const [key, value] of await loadSettings(db, IMPORT_PREFIX)) {
+    if (value.includes(`"accountId":"${id}"`)) stmts.push(dropSetting(key));
+  }
   stmts.push(
+    ...(await replaceInRules(db, "account", id, null)),
     { sql: "DELETE FROM recurring WHERE account_id = ?", params: [id] },
     { sql: "DELETE FROM setting WHERE key = ? AND value = ?", params: [DEFAULT_ACCOUNT_KEY, id] },
     { sql: "DELETE FROM account WHERE id = ?", params: [id] },

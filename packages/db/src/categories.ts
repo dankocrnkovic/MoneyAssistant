@@ -1,5 +1,6 @@
 import type { Db, Statement } from "./driver.ts";
 import { loadCategoryRows, MAX_CATEGORY_DEPTH, type CategoryRow } from "./categoryTree.ts";
+import { replaceInRules } from "./statementRules.ts";
 import type { CategoryOption } from "./write.ts";
 
 export interface CategoryNode extends CategoryRow {
@@ -279,6 +280,7 @@ export async function deleteCategory(db: Db, id: string, replacementId: string |
     });
     stmts.push({ sql: "UPDATE budget_item SET category_id = ? WHERE category_id = ?", params: [replacementId, id] });
   }
+  stmts.push(...(await replaceInRules(db, "category", id, replacementId)));
   stmts.push({ sql: "DELETE FROM category WHERE id = ?", params: [id] });
   await db.batch(stmts);
 }

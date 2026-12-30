@@ -120,13 +120,15 @@ function suggestionNotes(s: ReceiptSuggestion): Note[] {
  * A new transaction (expense, income or transfer), typed in or read from a photo of a receipt: the
  * QR code and the text fill the transaction editor, the user corrects them and saves.
  */
-export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSaved }: {
+export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSaved, onImportStatement }: {
   db: Db;
   accounts: AccountSummary[];
   /** Account chosen at first (the register's own). */
   defaultAccountId?: string;
   onClose: () => void;
   onSaved: () => void;
+  /** Offers to import a bank statement into the chosen account instead. */
+  onImportStatement?: (accountId: string) => void;
 }) {
   const open = accounts.filter((a) => !a.closed);
   const title = t("Nova transakcija");
@@ -251,6 +253,11 @@ export function AddExpenseDialog({ db, accounts, defaultAccountId, onClose, onSa
             <button className="btn" onClick={() => fileRef.current?.click()} disabled={busy}>
               <Icon name="image" size={16} /> {hasCamera ? t("Odaberi sliku") : t("Otvori sliku računa")}
             </button>
+            {onImportStatement && (
+              <button className="btn" onClick={() => onImportStatement(accountId)} disabled={busy}>
+                <Icon name="statement" size={16} /> {t("Uvezi izvod…")}
+              </button>
+            )}
             <span className="muted">{busy ? t("Čitam račun…") : t("Fotografija računa ili uplatnice popunit će obrazac i ostati uz transakciju.")}</span>
             {/* `capture` opens the camera at once; without it Android offers the gallery and files. */}
             <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e)} />

@@ -8,6 +8,7 @@ import {
   getTransaction,
   listAttachments,
   listPayees,
+  statementDescriptions,
   type AccountSummary,
   type Db,
   type RegisterRow,
@@ -25,6 +26,7 @@ import { isBillImage } from "../bills/files.ts";
 import { viewFile } from "../components/FileViewer.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { AddExpenseDialog } from "../components/AddExpenseDialog.tsx";
+import { StatementImport } from "../components/StatementImport.tsx";
 import { useNarrow } from "../narrow.ts";
 
 /** Height of the sticky column header inside the scroll area (see .register .grid-head). */
@@ -53,6 +55,8 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
   const { data: bills } = useAsync(() => billsByTransaction(db, account.id), [db, account.id, version]);
   /** Receipt photos kept with expenses. */
   const { data: photos } = useAsync(() => listAttachments(db, account.id), [db, account.id, version]);
+  /** What the bank called the payments that came from a statement. */
+  const { data: fromBank } = useAsync(() => statementDescriptions(db, account.id), [db, account.id, version]);
   const filesOf = (id: string): string[] => !inTauri ? [] : [
     ...[bills?.get(id)?.filePath ?? []].flat(), ...(photos?.get(id) ?? []).map((a) => a.filePath)];
   const [filter, setFilter] = useState("");
@@ -63,6 +67,8 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
   const filtered = !!(filter.trim() || year || month);
   const clearPeriod = () => { setYear(""); setMonth(""); };
   const [addingExpense, setAddingExpense] = useState(false);
+  /** The account a statement is being imported into. */
+  const [importing, setImporting] = useState<AccountSummary | null>(null);
   const narrow = useNarrow();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
@@ -213,6 +219,11 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
               <Icon name="plus" size={15} /> {t("Dodaj transakciju")}
             </button>
           )}
+          {!account.closed && !narrow && (
+            <button className="btn home-add" onClick={() => setImporting(account)} title={t("Transakcije iz izvoda banke")}>
+              <Icon name="statement" size={15} /> {t("Uvezi izvod…")}
+            </button>
+          )}
           <SearchField placeholder={t("Traži primatelja, kategoriju, bilješku…")} value={filter} onChange={setFilter} />
           <div className="register-period">
             <select className={"cell select" + (month ? " on" : "")} aria-label={t("Mjesec")} value={month} onChange={(e) => setMonth(e.target.value)}>
@@ -338,7 +349,7 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
                   />
                 ) : (
                   <RegisterLine row={r} expanded={expanded.has(r.id)} onToggle={() => toggle(r.id)} showBalance={!filter}
-                    onEdit={() => { setSelected(r.id); void startEdit(r.id, true); }} files={filesOf(r.id)} />
+                    onEdit={() => { setSelected(r.id); void startEdit(r.id, true); }} files={filesOf(r.id)} fromBank={fromBank?.get(r.id)} />
                 )}
               </div>
             );
@@ -363,6 +374,7 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
               ))}
             </div>
           )}
+          {fromBank?.has(editing.id) && <p className="muted modal-hint">{t("S izvoda: {text}", { text: fromBank.get(editing.id)! })}</p>}
           <TransactionEditor
             key={editing.id}
             db={db}
@@ -421,7 +433,11 @@ export function Register({ db, account, accounts, version, onChanged, onSelectAc
       )}
       {addingExpense && (
         <AddExpenseDialog db={db} accounts={accounts} defaultAccountId={account.id} onClose={() => setAddingExpense(false)}
-          onSaved={() => { setAddingExpense(false); onChanged(); }} />
+          onSaved={() => { setAddingExpense(false); onChanged(); }}
+          onImportStatement={narrow ? (id) => { setAddingExpense(false); setImporting(accounts.find((a) => a.id === id) ?? account); } : undefined} />
+      )}
+      {importing && (
+        <StatementImport db={db} accounts={accounts} account={importing} onChanged={onChanged} onClose={() => setImporting(null)} />
       )}
     </section>
   );
@@ -474,17 +490,19 @@ function RegisterCards({ rows, showBalance, selected, onOpen }: {
   );
 }
 
-function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, files }: {
+function RegisterLine({ row: r, expanded, onToggle, showBalance, onEdit, files, fromBank }: {
   row: RegisterRow; expanded: boolean; onToggle: () => void; showBalance: boolean; onEdit: () => void;
   /** The bill (from mail or added) this transaction paid, and its receipt photos. */
   files: readonly string[];
+  /** The description on the bank statement it came from. */
+  fromBank?: string;
 }) {
   return (
     <>
       <div className="reg-cols line">
         <span className="date">{formatDate(r.date)}</span>
         <span className="muted">{r.number}</span>
-        <span className="ellipsis">{r.payee}</span>
+        <span className="ellipsis" title={fromBank && t("S izvoda: {text}", { text: fromBank })}>{r.payee}</span>
         <span className={"ellipsis" + (r.isTransfer || r.isPortfolio ? " transfer" : "")}>
           {r.isSplit ? (
             <button className="split-toggle" onClick={(e) => { e.stopPropagation(); onToggle(); }}>

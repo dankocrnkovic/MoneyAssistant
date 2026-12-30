@@ -72,6 +72,23 @@ const NEXT_SEQ = "(SELECT coalesce(max(seq), 0) + 1 FROM txn)";
  * the mirrored transaction in the other account. Returns the transaction id.
  */
 export async function saveTransaction(db: Db, t: TransactionInput): Promise<string> {
+  const { id, stmts } = await transactionStatements(db, t);
+  await db.batch(stmts);
+  return id;
+}
+
+/** What several transactions saved in one batch need to know of each other. */
+export interface TransactionStatementsOptions {
+  /** Ids for a new transaction and the other side of its transfer, instead of random ones. */
+  ids?: { txn: string; peer: string };
+  /** Instances of the same recurring item that the batch enters before this one. */
+  enteredBefore?: number;
+}
+
+/** The statements of saveTransaction, for a caller that saves more in the same batch. */
+export async function transactionStatements(
+  db: Db, t: TransactionInput, opts: TransactionStatementsOptions = {},
+): Promise<{ id: string; stmts: Statement[] }> {
   const errors = validateTransaction(t);
   if (errors.length) throw new Error(errors.join(" "));
 
@@ -94,7 +111,7 @@ export async function saveTransaction(db: Db, t: TransactionInput): Promise<stri
     const x = await recurringInstanceId(rec!.id, rec!.instance, part);
     return (await db.select("SELECT 1 FROM txn WHERE id = ?", [x])).length ? newId() : x;
   };
-  const id = t.id ?? (rec ? await derived("txn") : newId());
+  const id = t.id ?? (rec ? await derived("txn") : opts.ids?.txn ?? newId());
 
   // Transfer peer: keep, create or remove.
   let peerId = existing?.transfer_peer_id ?? null;
@@ -106,7 +123,7 @@ export async function saveTransaction(db: Db, t: TransactionInput): Promise<stri
         params: [t.transferAccountId, t.date, -t.amount, payeeId, memo, number, t.accountId, id, peerId],
       });
     } else {
-      peerId = rec ? await derived("peer") : newId();
+      peerId = rec ? await derived("peer") : (!existing && opts.ids?.peer) || newId();
     }
   } else if (peerId) {
     stmts.push({ sql: "DELETE FROM txn WHERE id = ?", params: [peerId] });
@@ -151,7 +168,7 @@ export async function saveTransaction(db: Db, t: TransactionInput): Promise<stri
     }));
 
   if (rec) {
-    stmts.push(...(await advanceRecurring(db, rec.id, rec.instance)));
+    stmts.push(...(await advanceRecurring(db, rec.id, rec.instance, opts.enteredBefore)));
     // A bill linked to this instance is now entered (guarded: only if the insert above happened).
     stmts.push({
       sql: `UPDATE inbox_bill SET status = 'entered', txn_id = ?
@@ -160,8 +177,7 @@ export async function saveTransaction(db: Db, t: TransactionInput): Promise<stri
     });
   }
 
-  await db.batch(stmts);
-  return id;
+  return { id, stmts };
 }
 
 interface RecurringRow {
@@ -172,14 +188,14 @@ interface RecurringRow {
 /**
  * Statements that move a recurring item past `instance` (entered or skipped) and mark it
  * finished when no further instance is due. Guarded by next_instance so a stale UI cannot
- * advance the same instance twice.
+ * advance the same instance twice. `enteredBefore`: instances the same batch enters before it.
  */
-export async function advanceRecurring(db: Db, recurringId: string, instance: number): Promise<Statement[]> {
+export async function advanceRecurring(db: Db, recurringId: string, instance: number, enteredBefore = 0): Promise<Statement[]> {
   const [r] = await db.select<RecurringRow>(
     `SELECT frequency, interval, anchor_date, anchor_instance, next_instance, end_date, max_count
        FROM recurring WHERE id = ?`, [recurringId]);
   if (!r) throw new Error("Ponavljajuća stavka ne postoji.");
-  if (r.next_instance !== instance) throw new Error("Ova pojava je već unesena ili preskočena.");
+  if (r.next_instance + enteredBefore !== instance) throw new Error("Ova pojava je već unesena ili preskočena.");
   const finished = nextDue({
     frequency: r.frequency, interval: r.interval, anchorDate: r.anchor_date, anchorInstance: r.anchor_instance,
     nextInstance: instance + 1, endDate: r.end_date, maxCount: r.max_count,
@@ -198,17 +214,17 @@ export async function advanceRecurring(db: Db, recurringId: string, instance: nu
 export async function deleteTransaction(db: Db, id: string): Promise<void> {
   const [row] = await db.select<{ transfer_peer_id: string | null }>("SELECT transfer_peer_id FROM txn WHERE id = ?", [id]);
   if (!row) return;
-  const ids = [id, ...(row.transfer_peer_id ? [row.transfer_peer_id] : [])];
-  const stmts: Statement[] = [];
-  for (const x of ids) {
-    stmts.push({ sql: "UPDATE inbox_bill SET txn_id = NULL WHERE txn_id = ?", params: [x] });
-    stmts.push({ sql: "DELETE FROM holding_txn WHERE cash_txn_id = ?", params: [x] });
-    stmts.push({ sql: "DELETE FROM txn_split WHERE transaction_id = ?", params: [x] });
-    stmts.push({ sql: "DELETE FROM security_trade WHERE transaction_id = ?", params: [x] });
-    stmts.push({ sql: "DELETE FROM txn WHERE id = ?", params: [x] });
-  }
-  await db.batch(stmts);
+  await db.batch(deletionStatements([id, ...(row.transfer_peer_id ? [row.transfer_peer_id] : [])]));
 }
+
+/** Statements that delete these transactions; the other sides of transfers have to be among them. */
+export const deletionStatements = (ids: readonly string[]): Statement[] => ids.flatMap((x) => [
+  { sql: "UPDATE inbox_bill SET txn_id = NULL WHERE txn_id = ?", params: [x] },
+  { sql: "DELETE FROM holding_txn WHERE cash_txn_id = ?", params: [x] },
+  { sql: "DELETE FROM txn_split WHERE transaction_id = ?", params: [x] },
+  { sql: "DELETE FROM security_trade WHERE transaction_id = ?", params: [x] },
+  { sql: "DELETE FROM txn WHERE id = ?", params: [x] },
+]);
 
 /** Loads a transaction as editor input. */
 export async function getTransaction(db: Db, id: string): Promise<TransactionInput | null> {
