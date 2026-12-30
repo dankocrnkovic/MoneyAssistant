@@ -58,12 +58,16 @@ export function isValidDate(date: string): boolean {
 /**
  * Parses Croatian date input relative to `ref` (default today):
  * "19.12.2026." / "19.12.2026" / "19.12.26" / "19.12." / "19.12" / "19" (day of ref's month) / ISO.
+ * For a numeric keypad also digits only, in the order formatDate shows them: "1912" (ref's year) /
+ * "191226" / "19122026", and a comma instead of the dot. Three digits are not taken: "112" could be
+ * 1.12. or 11.2.
  * Returns null when the input is not a valid date.
  */
 export function parseHrDate(input: string, ref: IsoDate = todayIso()): IsoDate | null {
   const s = input.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return isValidDate(s) ? s : null;
-  const m = /^(\d{1,2})(?:\.\s*(\d{1,2})(?:\.\s*(\d{2}|\d{4})?)?)?\.?$/.exec(s);
+  const m = /^(\d{2})(\d{2})(\d{2}|\d{4})?$/.exec(s)
+    ?? /^(\d{1,2})(?:[.,]\s*(\d{1,2})(?:[.,]\s*(\d{2}|\d{4})?)?)?[.,]?$/.exec(s);
   if (!m) return null;
   const [ry, rm] = parts(ref);
   const d = Number(m[1]);

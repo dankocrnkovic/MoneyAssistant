@@ -4,7 +4,7 @@ import { addDays, addMonths, formatDate, parseHrDate, todayIso, type IsoDate } f
 import { getLang, t } from "../i18n/index.ts";
 
 interface Props {
-  /** Text as typed ("19.12.2026.", "5.1.27", "7" …). */
+  /** Text as typed ("19.12.2026.", "5.1.27", "1912", "7" …). */
   value: string;
   onChange: (text: string) => void;
   ariaLabel?: string;
@@ -33,9 +33,9 @@ const firstOfMonth = (d: IsoDate): IsoDate => `${d.slice(0, 7)}-01`;
 const weekday = (d: IsoDate) => (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
 
 /**
- * Date field that keeps free typing (parsed with parseHrDate) and adds a calendar, opened with
- * the 📅 button or Alt+↓. In the calendar: arrows move by a day/week, PgUp/PgDn by a month,
- * Enter picks, Esc closes.
+ * Date field that keeps free typing (parsed with parseHrDate; "1208" is 12.8. of this year), shows
+ * the whole date when it is left, and adds a calendar, opened with the 📅 button or Alt+↓. In the
+ * calendar: arrows move by a day/week, PgUp/PgDn by a month, Enter picks, Esc closes.
  */
 export const DateInput = forwardRef<HTMLInputElement, Props>(function DateInput(
   { value, onChange, ariaLabel, placeholder, className, id, onKeyDown },
@@ -131,9 +131,13 @@ export const DateInput = forwardRef<HTMLInputElement, Props>(function DateInput(
         aria-label={ariaLabel}
         placeholder={placeholder}
         value={value}
+        inputMode="decimal"
         onChange={(e) => onChange(e.target.value)}
         onFocus={(e) => e.target.select()}
-        onBlur={() => setOpen(false)}
+        onBlur={() => {
+          if (selected && value !== formatDate(selected)) onChange(formatDate(selected));
+          setOpen(false);
+        }}
         onKeyDown={handleKey}
       />
       <button

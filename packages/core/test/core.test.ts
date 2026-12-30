@@ -118,6 +118,16 @@ describe("budget", () => {
 import { parseHrDate } from "../src/index.ts";
 
 describe("parseHrDate", () => {
+  it("reads what a numeric keypad can type: digits only, or a comma for the dot", () => {
+    const ref = "2026-12-30";
+    expect(parseHrDate("1208", ref)).toBe("2026-08-12");
+    expect(parseHrDate("0101", ref)).toBe("2026-01-01");
+    expect(parseHrDate("120825", ref)).toBe("2025-08-12");
+    expect(parseHrDate("12082025", ref)).toBe("2025-08-12");
+    expect(parseHrDate("12,8", ref)).toBe("2026-08-12");
+    expect(parseHrDate("12,8,25", ref)).toBe("2025-08-12");
+  });
+
   const ref = "2026-12-19";
   it("accepts full, partial and ISO input", () => {
     expect(parseHrDate("19.12.2026.", ref)).toBe("2026-12-19");
@@ -130,6 +140,7 @@ describe("parseHrDate", () => {
   });
   it("rejects invalid dates", () => {
     expect(parseHrDate("31.2.2026", ref)).toBeNull();
+    for (const s of ["3102", "1213", "112", "12082", "1208202", "0008"]) expect(parseHrDate(s, ref), s).toBeNull();
     expect(parseHrDate("abc", ref)).toBeNull();
     expect(parseHrDate("", ref)).toBeNull();
   });

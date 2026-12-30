@@ -43,7 +43,7 @@ A dashboard for the day: total balance, alerts (overdue items, categories over b
 
 ![Register of a checking account](docs/screenshots/register.png)
 
-- Fast entry by keyboard, with splits and transfers between accounts. A payee you pick fills in the category, amount and memo from its last transaction.
+- Fast entry by keyboard (a date can be typed as digits only: `1208` is 12 August), with splits and transfers between accounts. A payee you pick fills in the category, amount and memo from its last transaction.
 - Amount fields work as a calculator (`12,50+7,30`, `3*19,99`), and date fields have a calendar.
 - The running balance, search by payee, category or memo, and the bill behind a payment one click away (PDF or photo).
 - Every account is in the menu, one click away. On a phone, *Transactions* opens your default account, and the account name at the top switches to another one. If only one account is open, it is the default.
