@@ -70,7 +70,11 @@ export function SplitDialog({ db, categories, splits, total, sign, initialCatego
   if (filled.length < 2) errors.push(t("Split treba barem dvije stavke."));
   if (remaining !== 0) errors.push(t("Ostatak za raspodjelu mora biti 0."));
 
+  /** All lines cleared: saving makes a split transaction an ordinary one again. */
+  const unsplit = filled.length === 0 && splits.length > 0;
+
   const save = () => {
+    if (unsplit) return onSave([], target);
     if (errors.length) return;
     onSave(parsed.map((l) => ({ categoryId: l.categoryId, amount: l.amount! * sign, memo: l.memo || null, payeeId: l.payeeId })), target);
   };
@@ -117,11 +121,12 @@ export function SplitDialog({ db, categories, splits, total, sign, initialCatego
         <span className={remaining ? "warn" : ""}>{t("Ostatak:")} <Amount cents={remaining * sign} signed={false} /></span>
       </div>
       {filled.length > 0 && errors.length > 0 && <div className="form-error">{errors[0]}</div>}
+      {unsplit && <div className="sub">{t("Bez stavki: kad spremiš, transakcija više neće biti podijeljena.")}</div>}
       <div className="modal-actions">
-        <button className="btn" onClick={() => onSave([], target)}>{t("Ukloni split")}</button>
+        <button className="btn" onClick={() => setLines([emptyLine()])}>{t("Isprazni sve")}</button>
         <span className="spacer" />
         <button className="btn" onClick={onClose}>{t("Odustani")}</button>
-        <button className="btn primary" disabled={errors.length > 0} onClick={save}>{t("Spremi split")}</button>
+        <button className="btn primary" disabled={errors.length > 0 && !unsplit} onClick={save}>{t("Spremi split")}</button>
       </div>
     </Modal>
   );

@@ -96,7 +96,8 @@ export const entry: Record<string, string> = {
   "Ukupno transakcije:": "Transaction total:",
   "Raspodijeljeno:": "Assigned:",
   "Ostatak:": "Remaining:",
-  "Ukloni split": "Remove split",
+  "Isprazni sve": "Clear all",
+  "Bez stavki: kad spremiš, transakcija više neće biti podijeljena.": "No lines: once you save, the transaction is no longer split.",
   "Spremi split": "Save split",
 
   // Recurring item dialog
