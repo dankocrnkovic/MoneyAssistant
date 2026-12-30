@@ -306,6 +306,28 @@ describe("housekeeping", () => {
     expect(await listBillRules(db)).toEqual([]);
   });
 
+  it("leaves a bill unlinked by the user alone until the user links it", async () => {
+    await linkBill(db, (await addInboxBill(db, bill({ reference: "1234567-2611" })))!.id, "HEP");
+    const b = (await addInboxBill(db, bill({ reference: "1234567-2612", receivedAt: "2027-01-10" })))!;
+    expect(b.status).toBe("linked");
+    await unlinkBill(db, b.id);
+    // The screen does this right after, and so does every scan.
+    expect(await reconcileBills(db)).toEqual({ paid: 0, linked: 0 });
+    expect(await getInboxBill(db, b.id)).toMatchObject({ status: "new", recurringId: null, instance: null });
+    // Other bills of the issuer still link themselves, and this one again by hand.
+    expect((await addInboxBill(db, bill({ reference: "1234567-2701", receivedAt: "2027-02-10" })))?.status).toBe("linked");
+    await linkBill(db, b.id, "HEP");
+    expect((await getInboxBill(db, b.id))?.status).toBe("linked");
+  });
+
+  it("does not move the bill of a skipped instance to the next one by itself", async () => {
+    const a = (await addInboxBill(db, bill()))!;
+    await linkBill(db, a.id, "HEP");
+    await skipRecurring(db, "HEP", 11);
+    await reconcileBills(db);
+    expect(await getInboxBill(db, a.id)).toMatchObject({ status: "new", recurringId: null });
+  });
+
   it("ignores a bill, hides it from the default list and brings it back", async () => {
     const a = await addInboxBill(db, bill());
     await ignoreBill(db, a!.id);

@@ -2,7 +2,7 @@ import {
   addDays, adjustSplits, formatHub3Reference, matchBill, nextDue, payeeNameFromMerchant, payeeNamesMatch, referencePrefix, senderKey, suggestRecurring,
   type BillRuleKey, type Cents, type Frequency, type IsoDate, type BillSplit,
 } from "@money/core";
-import { SEEN_PREFIX } from "./billMerge.ts";
+import { SEEN_PREFIX, UNLINKED_PREFIX, unlinkStatements } from "./billMerge.ts";
 import type { Db, Statement } from "./driver.ts";
 import { listUpcoming, type UpcomingBill } from "./queries.ts";
 import { suggestReceiptExpense } from "./receipts.ts";
@@ -246,8 +246,12 @@ export async function addInboxBill(db: Db, b: NewInboxBill): Promise<InboxBill |
   return getInboxBill(db, id);
 }
 
-/** Links an unlinked bill when exactly one item's rules match it strongly; true when linked. */
+/**
+ * Links an unlinked bill when exactly one item's rules match it strongly; true when linked. Not a
+ * bill that was taken off its item (unlinkBill, a skipped instance): that one is the user's to link.
+ */
 async function autoLink(db: Db, bill: InboxBill): Promise<boolean> {
+  if ((await db.select("SELECT 1 FROM setting WHERE key = ?", [UNLINKED_PREFIX + bill.id])).length) return false;
   const match = matchBill(bill, await listBillRules(db));
   if (!match.recurringId || (await nextFreeInstance(db, match.recurringId, bill.id)) === null) return false;
   await linkBill(db, bill.id, match.recurringId);
@@ -403,11 +407,12 @@ export async function reconcileBills(db: Db): Promise<{ paid: number; linked: nu
   return { paid, linked };
 }
 
-/** Takes a linked bill back to the unlinked list. Rules learned from it stay. */
+/**
+ * Takes a linked bill back to the unlinked list, where it waits for the user: it does not link
+ * itself again. Rules learned from it stay, for the issuer's other bills.
+ */
 export async function unlinkBill(db: Db, billId: string): Promise<void> {
-  await db.execute(
-    "UPDATE inbox_bill SET status = 'new', recurring_id = NULL, instance = NULL WHERE id = ? AND status = 'linked'",
-    [billId]);
+  await db.batch(unlinkStatements("id = ?", [billId]));
 }
 
 /** Marks a bill as not belonging to any recurring item (or not a bill at all). */

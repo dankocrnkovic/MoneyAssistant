@@ -238,6 +238,26 @@ describe("the same bill read on two devices before syncing", () => {
     for (const db of [a, b]) expect(await countBillsToHandle(db)).toBe(0);
   });
 
+  eitherWay("does not link a bill again that was unlinked on one device", async (a, b, store) => {
+    const id = await read(a, 0);
+    await linkBill(a, id, "R");
+    await unlinkBill(a, id);
+    await read(b, 1);
+    await settle(store, [a, b]);
+    // The rule learned on the first device is on both by now, and so is the mark.
+    for (const db of [a, b]) expect(await reconcileBills(db)).toEqual({ paid: 0, linked: 0 });
+    expect(await same([a, b])).toMatchObject([{ status: "new", recurringId: null }]);
+  });
+
+  it("is no conflict when the same bill is seen on two devices before they sync", async () => {
+    const { store, all: [a, b] } = await devices(2);
+    const id = (await addInboxBill(a, bill()))!.id;
+    await settle(store, [a, b]);
+    for (const db of [a, b]) await markBillsSeen(db, [id]);
+    await settle(store, [a, b]);
+    await same([a, b]);
+  });
+
   it("leaves one bill on three devices", async () => {
     const { store, all } = await devices(3);
     for (const [i, db] of all.entries()) {

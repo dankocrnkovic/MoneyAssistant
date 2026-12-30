@@ -19,6 +19,8 @@ import type { Statement } from "./driver.ts";
 
 /** Setting that marks a bill as seen (see markBillsSeen in bills.ts). */
 export const SEEN_PREFIX = "billSeen:";
+/** Setting that marks a bill taken off its item: only the user links it again (see unlinkBill in bills.ts). */
+export const UNLINKED_PREFIX = "billUnlinked:";
 
 /** Follows the replica of a merged-away version in sync_row: just after that version, before any later one. */
 const MERGED_AWAY = "~";
@@ -67,14 +69,14 @@ export function mergeBillStatements(id: string, sha: string): Statement[] {
               AND EXISTS (SELECT 1 FROM inbox_bill WHERE file_sha256 = ?)`,
       params: [sha, id, sha + LOSES],
     },
-    // Seen under the id that goes: also under the one that stays, as an ordinary change.
+    // Marked under the id that goes: also under the one that stays, as an ordinary change.
     { sql: "UPDATE sync_meta SET applying = 0" },
-    {
-      sql: `INSERT INTO setting (key, value) SELECT '${SEEN_PREFIX}' || min(w.id, l.id), '1' FROM ${PAIR}
-             WHERE EXISTS (SELECT 1 FROM setting WHERE key = '${SEEN_PREFIX}' || max(w.id, l.id))
+    ...[SEEN_PREFIX, UNLINKED_PREFIX].map((prefix) => ({
+      sql: `INSERT INTO setting (key, value) SELECT '${prefix}' || min(w.id, l.id), '1' FROM ${PAIR}
+             WHERE EXISTS (SELECT 1 FROM setting WHERE key = '${prefix}' || max(w.id, l.id))
             ON CONFLICT (key) DO NOTHING`,
       params: pair,
-    },
+    })),
     { sql: "UPDATE sync_meta SET applying = 1" },
     {
       // The times of both rows. A merged version is named after the one its content is from, so the
@@ -109,5 +111,20 @@ export function mergeBillStatements(id: string, sha: string): Statement[] {
       params: [sha + LOSES, sha, sha + LOSES],
     },
     { sql: "DELETE FROM inbox_bill WHERE file_sha256 = ?", params: [sha + LOSES] },
+  ];
+}
+
+/**
+ * Statements that unlink the linked bills matching a condition and mark them (a setting per bill,
+ * not a column, for the reasons given at markBillsSeen in bills.ts), so autoLink leaves them alone.
+ */
+export function unlinkStatements(where: string, params: (string | number)[]): Statement[] {
+  return [
+    {
+      sql: `INSERT INTO setting (key, value) SELECT '${UNLINKED_PREFIX}' || id, '1' FROM inbox_bill WHERE status = 'linked' AND ${where}
+            ON CONFLICT (key) DO NOTHING`,
+      params,
+    },
+    { sql: `UPDATE inbox_bill SET status = 'new', recurring_id = NULL, instance = NULL WHERE status = 'linked' AND ${where}`, params },
   ];
 }

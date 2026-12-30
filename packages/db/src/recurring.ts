@@ -1,6 +1,7 @@
 import {
   addDays, isValidDate, nextDue, occurrenceDate, type Cents, type Frequency, type IsoDate,
 } from "@money/core";
+import { unlinkStatements } from "./billMerge.ts";
 import type { Db, Statement } from "./driver.ts";
 import { getInstanceOverride } from "./instances.ts";
 import {
@@ -90,12 +91,8 @@ export async function getRecurringDraft(db: Db, recurringId: string, instance?: 
 export async function skipRecurring(db: Db, recurringId: string, instance: number): Promise<void> {
   await db.batch([
     ...(await advanceRecurring(db, recurringId, instance)),
-    // A bill linked to the skipped instance goes back to the unlinked list.
-    {
-      sql: `UPDATE inbox_bill SET status = 'new', recurring_id = NULL, instance = NULL
-             WHERE recurring_id = ? AND instance = ? AND status = 'linked'`,
-      params: [recurringId, instance],
-    },
+    // A bill linked to the skipped instance goes back to the unlinked list, not to the next instance.
+    ...unlinkStatements("recurring_id = ? AND instance = ?", [recurringId, instance]),
   ]);
 }
 
