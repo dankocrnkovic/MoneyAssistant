@@ -1,5 +1,5 @@
 import { billFieldsFromHub3, dueDateNear, extractBillText, isPayableText } from "@money/core";
-import { addInboxBill, getInboxBill, getSetting, getSyncMeta, knownMessageIds, reconcileBills, setSetting, unusedFiles, type Db, type InboxBill, type NewInboxBill } from "@money/db";
+import { addInboxBill, getInboxBill, getSetting, getSyncMeta, knownMessageIds, reconcileBills, restoreBillOfFile, setSetting, unusedFiles, type Db, type InboxBill, type NewInboxBill } from "@money/db";
 import { gmailSources } from "../gmail.ts";
 import { lastScanHere, loadUnfinished, saveScanHere, saveUnfinished, type MailSource } from "../mail.ts";
 import { outlookSources } from "../outlook.ts";
@@ -255,6 +255,8 @@ export interface ImportSummary {
   bills: InboxBill[];
   /** Bills already stored before (same PDF and slip). */
   duplicates: number;
+  /** Bills that were ignored and are open again, because their file was added again. */
+  restored: number;
   /** Files without payment details. */
   notBills: number;
   failed: { file: string; error: string }[];
@@ -281,7 +283,7 @@ export interface PdfInput {
 export async function importBillPdfs(
   db: Db, inputs: readonly PdfInput[], readPdf: ScanDeps["readPdf"] = defaultDeps.readPdf,
 ): Promise<ImportSummary> {
-  const summary: ImportSummary = { files: inputs.length, bills: [], duplicates: 0, notBills: 0, failed: [], paid: 0, linked: 0 };
+  const summary: ImportSummary = { files: inputs.length, bills: [], duplicates: 0, restored: 0, notBills: 0, failed: [], paid: 0, linked: 0 };
   for (const input of [...inputs].sort((a, b) => a.receivedMs - b.receivedMs)) {
     try {
       const origin: BillOrigin = { messageId: null, receivedMs: input.receivedMs, from: null, subject: input.fileName, source: "file" };
@@ -291,6 +293,7 @@ export async function importBillPdfs(
       for (const bill of bills) {
         const stored = await addInboxBill(db, bill);
         if (stored) summary.bills.push(stored);
+        else if (bill.fileSha256 && await restoreBillOfFile(db, bill.fileSha256)) summary.restored++;
         else summary.duplicates++;
       }
     } catch (e) {

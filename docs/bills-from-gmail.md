@@ -67,7 +67,7 @@ You do this once for each sender. The app remembers it and links the next bills 
 
 A bill that asks for payment to **another account** than the earlier bills of that item is never linked by itself, even when the sender and the payment reference look right, because anyone can copy those. It waits to be linked, and when you link it the app shows both accounts. Check the new account with the issuer before you pay; once you link the bill, later bills to that account link themselves.
 
-If it is not a bill you want to follow, open the **⋯** menu and choose *Ignore*.
+If it is not a bill you want to follow, open the **⋯** menu and choose *Ignore*. To bring it back, click *Restore* under *Ignored*, or add its PDF again.
 
 ## Pay a bill
 

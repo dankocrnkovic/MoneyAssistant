@@ -105,6 +105,7 @@ export const bills: Record<string, string> = {
   "Dodano računa: {n} (povezano: {linked}).": "Bills added: {n} (linked: {linked}).",
   "Nije dodan nijedan račun.": "No bills added.",
   "Već dodano: {n}.": "Already added: {n}.",
+  "Vraćeno iz zanemarenih: {n}.": "Brought back from ignored: {n}.",
   "Bez uplatnice: {n}.": "Without a payment slip: {n}.",
   "{file}: {error}": "{file}: {error}",
   "Nije PDF.": "Not a PDF.",

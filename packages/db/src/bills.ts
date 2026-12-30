@@ -428,6 +428,17 @@ export async function restoreBill(db: Db, billId: string): Promise<void> {
 }
 
 /**
+ * Brings the ignored bill of a file back when the user adds that file again; true when there was
+ * one. A slip for 0,00 stays ignored: there is nothing to pay.
+ */
+export async function restoreBillOfFile(db: Db, fileSha256: string): Promise<boolean> {
+  const [b] = await db.select<{ id: string }>(
+    "SELECT id FROM inbox_bill WHERE file_sha256 = ? AND status = 'ignored' AND amount IS NOT 0", [fileSha256]);
+  if (b) await restoreBill(db, b.id);
+  return !!b;
+}
+
+/**
  * Which bills the user has seen on the "Pristigli računi" screen: a setting per bill, not a column
  * of inbox_bill. Rows sync whole and the newer wins, so a column would let merely looking at the
  * list on one device undo a link made on another; and a new schema version would stop the sync to

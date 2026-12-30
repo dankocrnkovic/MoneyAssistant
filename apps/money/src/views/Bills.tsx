@@ -92,9 +92,10 @@ export function Bills({ db, dbPath, version, accounts, onChanged, onOpenSettings
 
   const report = (s: ImportSummary) => {
     const linked = s.bills.filter((b) => b.status === "linked").length + s.linked;
-    const parts = [s.bills.length
-      ? t("Dodano računa: {n} (povezano: {linked}).", { n: s.bills.length, linked })
-      : t("Nije dodan nijedan račun.")];
+    const parts: string[] = [];
+    if (s.bills.length) parts.push(t("Dodano računa: {n} (povezano: {linked}).", { n: s.bills.length, linked }));
+    else if (!s.restored) parts.push(t("Nije dodan nijedan račun."));
+    if (s.restored) parts.push(t("Vraćeno iz zanemarenih: {n}.", { n: s.restored }));
     if (s.paid) parts.push(t("Već plaćeno: {n}.", { n: s.paid }));
     if (s.duplicates) parts.push(t("Već dodano: {n}.", { n: s.duplicates }));
     if (s.notBills) parts.push(t("Bez uplatnice: {n}.", { n: s.notBills }));

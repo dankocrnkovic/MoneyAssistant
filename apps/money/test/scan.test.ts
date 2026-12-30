@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NodeDb } from "../../../packages/db/src/node.ts";
-import { getSetting, lastMailScan, linkBill, listInboxBills, migrate } from "@money/db";
+import { getSetting, ignoreBill, lastMailScan, linkBill, listInboxBills, migrate } from "@money/db";
 import { billsFromPdf, aboutRun, importBillPdfs, scanAllMail, scanMail, scanStart, type ScanDeps } from "../src/bills/scan.ts";
 import type { MailSource, ScannedMessage, ScanResult } from "../src/mail.ts";
 
@@ -244,7 +244,23 @@ describe("bills from mail", () => {
     expect([s.notBills, s.failed.map((f) => f.file)]).toEqual([1, ["broken.pdf"]]);
     // The same PDF again is not added twice.
     const again = await importBillPdfs(db, [pdf("uplatnica.pdf", "a1")], read);
-    expect([again.bills.length, again.duplicates]).toEqual([0, 1]);
+    expect([again.bills.length, again.duplicates, again.restored]).toEqual([0, 1, 0]);
+    // Ignored and then added again, also under another name: the user wants it after all.
+    await ignoreBill(db, s.bills[0].id);
+    const back = await importBillPdfs(db, [pdf("kopija.pdf", "a1")], async () => ({ hub3Raw: HUB3, text: TEXT }));
+    expect([back.bills.length, back.duplicates, back.restored]).toEqual([0, 0, 1]);
+    expect((await listInboxBills(db)).map((b) => [b.id, b.status])).toEqual([[s.bills[0].id, "new"]]);
+  });
+
+  it("leaves a slip for 0,00 ignored when its PDF is added again", async () => {
+    const nothing = {
+      fileName: "nula.pdf", path: null, sha256: "z0", receivedMs: Date.UTC(2026, 11, 5), bytes: async () => new Uint8Array(),
+    };
+    const read = async () => ({ hub3Raw: HUB3.replace("000000000004648", "000000000000000"), text: "" });
+    await importBillPdfs(db, [nothing], read);
+    const again = await importBillPdfs(db, [nothing], read);
+    expect([again.duplicates, again.restored]).toEqual([1, 0]);
+    expect((await listInboxBills(db, ["ignored"])).length).toBe(1);
   });
 
   it("reads photos with their own reader: barcode, and the due date from the OCR text", async () => {
